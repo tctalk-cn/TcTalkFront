@@ -1,7 +1,13 @@
 <template>
   <div class="album-create">
     <HeaderTop go-back="true" :head-title="profileTitle"></HeaderTop>
-    <section class="album-create__upload">
+
+    <!--专辑封面-->
+    <section class="album-create__card album-create__cover">
+      <div class="card-head">
+        <span class="card-head__title">专辑封面</span>
+        <span class="card-head__tip">优质封面更容易吸引用户收听</span>
+      </div>
       <van-uploader
           v-model="fileList"
           :after-read="uploadAlbumCover"
@@ -9,104 +15,127 @@
           accept="image/*"
           :preview-image="true"
           :preview-full-image="true"
-      />
+      >
+        <div class="cover-trigger">
+          <van-icon name="photograph"/>
+          <span>上传封面</span>
+        </div>
+      </van-uploader>
     </section>
-    <section class="album-create__info">
-      <!--专辑主题-->
-      <header class="album_header">
-        <span>专辑主题</span>
-      </header>
-      <router-link :to='{path: "/creative/albumCreate/albumSetTitle"}' class="album_title">
-        <span>{{ draftAlbumInfo.name || '清晰填写主题，容易获得更多收听' }}</span>
+
+    <!--基本信息-->
+    <section class="album-create__card">
+      <router-link :to='{path: "/creative/albumCreate/albumSetTitle"}' class="form-row">
+        <span class="form-row__label">专辑主题</span>
+        <span class="form-row__value ellipsis" :class="{placeholder: !draftAlbumInfo.name}">
+          {{ draftAlbumInfo.name || '点击填写，清晰的主题更易被收听' }}
+        </span>
+        <van-icon name="arrow" class="form-row__arrow"/>
       </router-link>
-      <!--专辑分类-->
-      <header class="album_header" @click="showCategoryDialog = !showCategoryDialog">
-        <span>分类</span>
-        <div class="more_type">
-          <span class="ellipsis">{{ draftAlbumInfo.channelName }} <van-icon name="arrow"/></span>
-        </div>
+
+      <header class="form-row" @click="showCategoryDialog = !showCategoryDialog">
+        <span class="form-row__label">分类</span>
+        <span class="form-row__value ellipsis" :class="{placeholder: !draftAlbumInfo.channelName}">
+          {{ draftAlbumInfo.channelName || '请选择' }}
+        </span>
+        <van-icon name="arrow" class="form-row__arrow"/>
       </header>
-      <router-link :to='{path: "/creative/albumCreate/albumSetAttributes",query:{channelId:draftAlbumInfo.channelId}}'>
-        <header class="album_header">
-          <span>标签</span>
-          <div class="more_type">
-            <span class="ellipsis"> <van-icon name="arrow"/></span>
-          </div>
+
+      <router-link
+          :to='{path: "/creative/albumCreate/albumSetAttributes",query:{channelId:draftAlbumInfo.channelId}}'
+          class="form-block">
+        <header class="form-row">
+          <span class="form-row__label">标签</span>
+          <span class="form-row__value ellipsis placeholder">
+            {{ attrWithVals && attrWithVals.length ? '' : '选择标签，让作品更易被找到' }}
+          </span>
+          <van-icon name="arrow" class="form-row__arrow"/>
         </header>
-        <div class="region_tag">
-            <span class="flex flex-wrap gap-1.5">
-              <van-tag v-for="(attrWithVal, index) in attrWithVals"
-                       :key="index"
-                       plain
-                       round
-                       color="#ffe1e1"
-                       text-color="#ad0000">
-                {{ attrWithVal.attributeValueName }}
-              </van-tag>
-             </span>
+        <div class="tag-list" v-if="attrWithVals && attrWithVals.length">
+          <span class="tag-item" v-for="(attrWithVal, index) in attrWithVals" :key="index">
+            {{ attrWithVal.attributeValueName }}
+          </span>
         </div>
       </router-link>
-      <header class="album_header">
-        <span>专辑卖点</span>
+
+      <header class="form-row">
+        <span class="form-row__label">专辑卖点</span>
         <van-field
             v-model="draftAlbumInfo.sellPoint"
             placeholder="作品有卖点才有吸引力"
             clearable
+            class="form-row__input"
         />
       </header>
-      <header class="album_header">
-        <span>简介</span>
-      </header>
-      <router-link :to='{path: "/creative/albumCreate/albumSetRemark"}' class="album_remark">
-        <span v-html="formattedDescription||'前150字为外显简介部分，建议将重要信息前置'"></span>
+    </section>
+
+    <!--简介-->
+    <section class="album-create__card">
+      <router-link :to='{path: "/creative/albumCreate/albumSetRemark"}' class="form-block">
+        <header class="form-row">
+          <span class="form-row__label">简介</span>
+          <span class="form-row__value ellipsis placeholder"
+                v-if="!draftAlbumInfo.description">前150字为外显简介部分，建议将重要信息前置</span>
+          <van-icon name="arrow" class="form-row__arrow"/>
+        </header>
+        <p class="remark-preview" v-if="draftAlbumInfo.description" v-html="formattedDescription"></p>
       </router-link>
-      <header class="album_header" @click="showUpdateVoicePicker = true">
-        <span>声音类型</span>
-        <div class="more_type">
-          <span class="ellipsis">{{ draftAlbumInfo.voiceTypeText || '请选择' }} <van-icon name="arrow"/></span>
-        </div>
+    </section>
+
+    <!--内容设置-->
+    <section class="album-create__card">
+      <header class="form-row" @click="showUpdateVoicePicker = true">
+        <span class="form-row__label">声音类型</span>
+        <span class="form-row__value ellipsis" :class="{placeholder: !draftAlbumInfo.voiceTypeText}">
+          {{ draftAlbumInfo.voiceTypeText || '请选择' }}
+        </span>
+        <van-icon name="arrow" class="form-row__arrow"/>
       </header>
-      <header class="album_header" @click="showUpdateDurationPicker = true">
-        <span>时长类型</span>
-        <div class="more_type">
-          <span class="ellipsis">{{ draftAlbumInfo.durationTypeText || '请选择' }} <van-icon name="arrow"/></span>
-        </div>
+      <header class="form-row" @click="showUpdateDurationPicker = true">
+        <span class="form-row__label">时长类型</span>
+        <span class="form-row__value ellipsis" :class="{placeholder: !draftAlbumInfo.durationTypeText}">
+          {{ draftAlbumInfo.durationTypeText || '请选择' }}
+        </span>
+        <van-icon name="arrow" class="form-row__arrow"/>
       </header>
-      <header class="album_header" @click="showUpdatePicker = true">
-        <span>更新频率</span>
-        <div class="more_type">
-          <span class="ellipsis">{{ draftAlbumInfo.updateFrequencyTypeText || '请选择' }} <van-icon name="arrow"/></span>
-        </div>
+      <header class="form-row" @click="showUpdatePicker = true">
+        <span class="form-row__label">更新频率</span>
+        <span class="form-row__value ellipsis"
+              :class="{placeholder: !draftAlbumInfo.updateFrequencyTypeText}">
+          {{ draftAlbumInfo.updateFrequencyTypeText || '请选择' }}
+        </span>
+        <van-icon name="arrow" class="form-row__arrow"/>
       </header>
-      <header class="album_header">
-        <span>创作团队</span>
-        <van-icon name="plus"/>
+    </section>
+
+    <!--更多设置-->
+    <section class="album-create__card">
+      <header class="form-row">
+        <span class="form-row__label">创作团队</span>
+        <van-icon name="plus" class="form-row__arrow form-row__arrow--plus"/>
       </header>
-      <header class="album_header">
-        <span>是否原创</span>
-        <van-switch v-model="draftAlbumInfo.original" size="1rem"/>
+      <header class="form-row">
+        <span class="form-row__label">是否原创</span>
+        <van-switch v-model="draftAlbumInfo.original" size="1.1rem"/>
       </header>
-      <header class="album_header" @click="showPermissions = !showPermissions">
-        <span>设为私密</span>
-        <div class="more_type">
-          <span class="ellipsis">
-            {{
-              draftAlbumInfo?.permissions === 0 ? '无限制' : draftAlbumInfo?.permissions === 1 ? '仅自己可见' : '公开后不可设置私密'
-            }}
-          <van-icon name="arrow"/>
-          </span>
-        </div>
+      <header class="form-row" @click="showPermissions = !showPermissions">
+        <span class="form-row__label">设为私密</span>
+        <span class="form-row__value ellipsis">
+          {{ draftAlbumInfo?.permissions === 0 ? '无限制' : draftAlbumInfo?.permissions === 1 ? '仅自己可见' : '公开后不可设置私密' }}
+        </span>
+        <van-icon name="arrow" class="form-row__arrow"/>
       </header>
-      <header class="album_header">
-        <span></span>
-        <van-checkbox v-model="draftAlbumInfo.intellectualPromise"
-                      shape="square"
-                      @change="onChange"
-                      icon-size="0.6rem"
-                      class="album_copyright">
-          我承诺不侵犯任何第三方的知识产权。我已阅读并同意《知识产权承诺》
-        </van-checkbox>
-      </header>
+    </section>
+
+    <!--版权承诺-->
+    <section class="album-create__card album-create__promise">
+      <van-checkbox v-model="draftAlbumInfo.intellectualPromise"
+                    shape="square"
+                    @change="onChange"
+                    icon-size="0.65rem"
+                    class="album_copyright">
+        我承诺不侵犯任何第三方的知识产权。我已阅读并同意《知识产权承诺》
+      </van-checkbox>
     </section>
 
     <section class="album-create__confirm">
@@ -119,50 +148,47 @@
       <router-view></router-view>
     </transition>
     <!--选择分类-->
-    <section class="album-create__channel">
-      <van-popup v-model:show="showCategoryDialog" round position="bottom" :style="{height:'45%'}">
-        <div class="popup-header">
-          <span>请选择专辑分类</span>
-          <van-icon name="close" @click="showCategoryDialog = false" class="close-icon"/>
-        </div>
-        <div class="popup-content">
-          <van-grid :column-num="4" :border="false">
-            <van-grid-item v-for="(channel) in allChannels" :key="channel.id"
-                           style="--van-grid-item-content-background: transparent; --van-grid-item-content-padding: 0.4rem;">
-              <van-button
-                  :type="selectedChannelId === channel.id ? 'danger' : 'default'"
-                  plain
-                  class="w-full"
-                  size="small"
-                  @click="selectChannel(channel.id,channel.name)">
-                {{ channel.name }}
-              </van-button>
-            </van-grid-item>
-          </van-grid>
-        </div>
-        <div>
-          <van-button type="primary" round class="mt-2" size="small" block @click="finishedChannel">完成</van-button>
-        </div>
-      </van-popup>
-    </section>
+    <van-popup v-model:show="showCategoryDialog" round position="bottom" :style="{height:'45%'}">
+      <div class="popup-header">
+        <span>选择专辑分类</span>
+        <van-icon name="cross" class="popup-header__close" @click="showCategoryDialog = false"/>
+      </div>
+      <div class="popup-body">
+        <van-grid :column-num="4" :border="false" class="channel-grid">
+          <van-grid-item v-for="(channel) in allChannels" :key="channel.id">
+            <div class="channel-btn"
+                 :class="{active: selectedChannelId === channel.id}"
+                 @click="selectChannel(channel.id, channel.name)">
+              {{ channel.name }}
+            </div>
+          </van-grid-item>
+        </van-grid>
+      </div>
+      <div class="popup-footer">
+        <van-button type="primary" round block @click="finishedChannel">完成</van-button>
+      </div>
+    </van-popup>
     <!--权限选择-->
-    <section>
-      <van-popup v-model:show="showPermissions" round position="bottom" :style="{height:'25%'}"
-                 @close="showPermissions = false"
-                 closeable
-                 close-icon="close"
-                 :close-on-click-overlay="false">
-        <van-cell-group inset class="mt-1">
-          <van-cell title="公开" clickable @click="changePermission(0)"></van-cell>
-          <van-cell title="仅自己可见" clickable @click="changePermission(1)"></van-cell>
-        </van-cell-group>
-        <van-button type="primary" round class="mt-1" size="small" block @click="showPermissions = false">取消
-        </van-button>
-      </van-popup>
-    </section>
+    <van-popup v-model:show="showPermissions" round position="bottom" :style="{height:'30%'}">
+      <div class="popup-header">
+        <span>选择可见范围</span>
+        <van-icon name="cross" class="popup-header__close" @click="showPermissions = false"/>
+      </div>
+      <div class="perm-list">
+        <div class="perm-item" @click="changePermission(0)">
+          <span>公开</span>
+          <van-icon v-if="draftAlbumInfo?.permissions === 0" name="success" class="perm-item__check"/>
+        </div>
+        <div class="perm-item" @click="changePermission(1)">
+          <span>仅自己可见</span>
+          <van-icon v-if="draftAlbumInfo?.permissions === 1" name="success" class="perm-item__check"/>
+        </div>
+      </div>
+    </van-popup>
     <!--更新频率选择-->
     <van-popup v-model:show="showUpdatePicker" position="bottom" round :style="{height: '40%'}">
       <van-picker
+          title="选择更新频率"
           v-model="selectedUpdatePreference"
           :columns="updatePreferenceOptions"
           @confirm="onUpdatePreferenceConfirm"
@@ -172,23 +198,26 @@
     <!--声音类型选择-->
     <van-popup v-model:show="showUpdateVoicePicker" position="bottom" round :style="{height: '40%'}">
       <van-picker
+          title="选择声音类型"
           v-model="selectedVoiceType"
           :columns="voiceTypeOptions"
-          @confirm="onUpdateVoiceTypeConfirm"
+          @confirm="onVoiceTypeConfirm"
           @cancel="showUpdateVoicePicker = false"
       />
     </van-popup>
     <!--时长类型选择-->
     <van-popup v-model:show="showUpdateDurationPicker" position="bottom" round :style="{height: '40%'}">
       <van-picker
+          title="选择时长类型"
           v-model="selectedDurationType"
           :columns="durationTypeOptions"
-          @confirm="onUpdateDurationTypeConfirm"
+          @confirm="onDurationTypeConfirm"
           @cancel="showUpdateDurationPicker = false"
       />
     </van-popup>
   </div>
 </template>
+
 <script setup lang="ts">
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {computed, onMounted, ref} from "vue";
@@ -365,148 +394,280 @@ const onChange = (val: boolean) => {
 
 <style lang="scss" scoped>
 .album-create {
-  padding-bottom: 3rem;
+  --hairline: rgba(128, 128, 128, 0.15);
+  min-height: 100vh;
+  padding: 0.5rem 0.6rem 4.8rem;
   background-color: $body-bg;
-  font-size: $font-size-sm;
+  font-size: $font-size;
 
-  &__upload {
-    padding: 0.6rem 1rem;
-    background-color: #fff;
-    border-bottom: 0.05rem solid #eee;
+  &__card {
+    background-color: $module-bg;
+    border-radius: $border-radius-mx;
+    margin-bottom: 0.55rem;
+    padding: 0 0.9rem;
+    overflow: hidden;
   }
 
-  &__info {
-    margin-top: .6rem;
-    padding: 0.6rem 0.5rem;
-    background-color: #fff;
+  &__cover {
+    padding-top: 0.75rem;
+    padding-bottom: 0.85rem;
+  }
 
-    .album_header {
-      @include fj;
-      line-height: 1.2rem;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.6rem 0;
-      border-bottom: 0.01rem solid #f0f0f0;
+  &__promise {
+    padding: 0.65rem 0.9rem;
+  }
 
-      span:first-of-type {
-        font-size: $font-size;
-        font-weight: 500;
-        color: #333;
-      }
+  .card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 0.65rem;
 
-      .more_type {
-        display: flex;
-        align-items: center;
-        gap: 0.3rem;
-
-        span {
-          font-size: 0.7rem;
-          color: #888;
-          max-width: 8rem;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-      }
-
-      .van-field {
-        flex: 1;
-      }
+    &__title {
+      font-size: $font-size;
+      font-weight: 600;
+      color: $text;
     }
 
-    .album_title {
-      display: block;
-      padding: 0.7rem 0;
-      border-bottom: 0.025rem solid #f5f5f5;
+    &__tip {
+      font-size: $font-size-xs;
+      color: $text-secondary;
+    }
+  }
+
+  .cover-trigger {
+    width: 4.4rem;
+    height: 4.4rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    border: 1px dashed var(--border);
+    border-radius: $border-radius-md;
+    background-color: $body-bg;
+    font-size: $font-size-xs;
+    color: $text-secondary;
+
+    .van-icon {
+      font-size: 1.1rem;
+      color: #c8c9cc;
+    }
+  }
+
+  :deep(.van-uploader__preview-image) {
+    border-radius: $border-radius-md;
+  }
+
+  .form-block {
+    display: block;
+  }
+
+  .form-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.4rem;
+    padding: 0.55rem 0;
+
+    &:not(:last-child) {
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    &__label {
+      flex-shrink: 0;
+      width: 3.8rem;
+      font-size: $font-size;
+      font-weight: 500;
+      color: $text;
+    }
+
+    &__value {
+      flex: 1;
+      min-width: 0;
+      text-align: right;
       font-size: $font-size-sm;
-      color: #888;
-    }
+      color: $text;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
 
-    .album_remark {
-      display: block;
-      padding: 0.7rem 0;
-      border-bottom: 0.025rem solid #f5f5f5;
-      font-size: $font-size-sm;
-      color: #888;
-    }
-
-    .region_tag {
-      margin: 0.5rem 0 1rem;
-
-      span {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem;
+      &.placeholder {
+        color: #c8c9cc;
       }
     }
 
-    .album_copyright {
-      @include sc(.6rem, #aaa);
-      line-height: 1.5;
-      color: #999;
-      padding: 0.4rem 0;
+    &__arrow {
+      flex-shrink: 0;
+      color: #c8c9cc;
+
+      &--plus {
+        font-size: 0.85rem;
+      }
     }
+
+    &__input {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+
+  :deep(.form-row__input .van-field__control) {
+    text-align: right;
+    font-size: $font-size-sm;
+  }
+
+  .tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    padding: 0.15rem 0 0.7rem;
+  }
+
+  .tag-item {
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    font-size: $font-size-xs;
+    color: $primary;
+    background-color: rgba(226, 82, 74, 0.08);
+    border: 1px solid rgba(226, 82, 74, 0.25);
+  }
+
+  .remark-preview {
+    padding: 0.15rem 0 0.75rem;
+    font-size: $font-size-sm;
+    line-height: 1.55;
+    color: $text-secondary;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .album_copyright {
+    font-size: $font-size-xs;
+    color: $text-secondary;
+    line-height: 1.6;
   }
 
   &__confirm {
-    display: flex;
     position: fixed;
+    left: 0;
+    right: 0;
     bottom: 0;
-    width: 100%;
-    height: 3.2rem;
     z-index: 1000;
-    background-color: #fff;
-    box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.06);
+    display: flex;
+    gap: 0.7rem;
+    padding: 0.55rem 0.9rem calc(0.55rem + env(safe-area-inset-bottom));
+    background-color: $module-bg;
+    box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.07);
 
     p {
       flex: 1;
-      line-height: 3.2rem;
-      font-size: 0.8rem;
+      height: 2.35rem;
+      line-height: 2.35rem;
       text-align: center;
+      font-size: $font-size;
+      font-weight: 500;
+      border-radius: 999px;
+      transition: opacity $transition-time-fast;
+
+      &:active {
+        opacity: 0.8;
+      }
     }
 
     p:first-child {
-      background-color: #f0f0f0;
-      color: #333;
+      color: $text;
+      background-color: $body-bg;
     }
 
     p:last-child {
-      background-color: #56d176;
       color: #fff;
+      background-color: $primary;
     }
   }
 
-  &__channel {
-    .popup-header {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-      font-size: 0.9rem;
-      font-weight: bold;
-      padding: 0.7rem 0;
-      border-bottom: 1px solid #eee;
-    }
+  .popup-header {
+    position: relative;
+    padding: 0.9rem 0 0.7rem;
+    text-align: center;
+    font-size: $font-size-md;
+    font-weight: 600;
+    color: $text;
+    border-bottom: 1px solid var(--hairline);
 
-    .close-icon {
+    &__close {
       position: absolute;
       right: 1rem;
       top: 50%;
       transform: translateY(-50%);
-    }
-
-    .popup-content {
-      padding: 0.5rem 1rem 1rem;
-    }
-
-    .van-button {
-      font-size: 0.7rem;
+      color: $text-secondary;
     }
   }
-}
 
-::v-deep(.van-field__control::placeholder) {
-  font-size: 0.6rem !important;
-  color: #ccc !important;
+  .popup-body {
+    height: calc(100% - 4.6rem);
+    overflow-y: auto;
+    padding: 0.8rem 0.8rem 0.4rem;
+  }
+
+  .popup-footer {
+    padding: 0.55rem 0.9rem calc(0.55rem + env(safe-area-inset-bottom));
+  }
+
+  :deep(.channel-grid .van-grid-item__content) {
+    background-color: transparent;
+    padding: 0.35rem;
+  }
+
+  .channel-btn {
+    width: 100%;
+    padding: 0.45rem 0;
+    text-align: center;
+    font-size: $font-size-sm;
+    color: $text;
+    background-color: $body-bg;
+    border-radius: $border-radius;
+    border: 1px solid transparent;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    &.active {
+      color: $primary;
+      background-color: rgba(226, 82, 74, 0.08);
+      border-color: $primary;
+      font-weight: 500;
+    }
+  }
+
+  .perm-list {
+    padding: 0.5rem 0.9rem;
+  }
+
+  .perm-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.85rem 0.2rem;
+    font-size: $font-size;
+    color: $text;
+    border-bottom: 1px solid var(--hairline);
+
+    &:last-child {
+      border-bottom: none;
+    }
+
+    &__check {
+      color: $primary;
+      font-size: 0.9rem;
+    }
+  }
+
+  :deep(.van-field__control::placeholder) {
+    font-size: $font-size-xs;
+    color: #c8c9cc;
+  }
 }
 </style>

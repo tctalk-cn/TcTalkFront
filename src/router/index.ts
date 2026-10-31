@@ -132,6 +132,9 @@ const router = createRouter({
                         path: '/creative/albumCreate',
                         name: Pages.albumCreate,
                         component: () => import("@/views/creation/album/Create.vue"),
+                        meta: {
+                            showTabBar: false
+                        },
                         children: [
                             {
                                 path: 'albumSetTitle',
