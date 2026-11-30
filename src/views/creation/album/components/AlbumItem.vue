@@ -1,50 +1,50 @@
 <template>
-  <div class="album-card">
-    <div class="album-card__header">
-      <router-link
-          class="album-card__cover"
-          :to="{ path: '/creative/albumCreativeDetail', query: { albumId: id, albumCreatorMemberId } }"
-      >
-        <van-image :src="coverUrl" :alt="name"/>
-      </router-link>
+  <article class="album-card">
+    <router-link
+        class="album-card__cover"
+        :to="detailRoute"
+        aria-label="查看专辑详情"
+    >
+      <van-image :src="coverUrl" :alt="name" fit="cover"/>
+    </router-link>
 
-      <div class="album-card__info">
-        <div class="album-card__title">{{ name }}</div>
-        <div class="album-card__stats">
-          <p v-if="showPlayCount" @click="navigateToDetail">
-            <IconPark :icon="Play" theme="filled" :size="12"/>
-            <span>{{ useNumberFormat(playCount || 0) }}</span>
-          </p>
-          <p v-if="showCommentCount">
-            <IconPark :icon="Comment" theme="filled" :size="12"/>
-            <span>{{ commentCount }}</span>
-          </p>
-          <p v-if="showLikeCount">
-            <IconPark :icon="Like" theme="filled" :size="12"/>
-            <span>{{ likeCount }}</span>
-          </p>
-          <p v-if="showSubscriptionCount">
-            <IconPark :icon="Rss" theme="filled" :size="12"/>
-            <span>{{ subscriptionCount }}</span>
-          </p>
-          <p v-if="showBarrageCount">
-            <IconPark :icon="AlarmClock" theme="filled" :size="12"/>
-            <span>{{ barrageCount }}</span>
-          </p>
-        </div>
+    <div class="album-card__content">
+      <div class="album-card__heading">
+        <router-link class="album-card__title" :to="detailRoute">{{ name }}</router-link>
+        <span class="album-card__time">{{ formatDateTime(updateTime) }}</span>
       </div>
 
-      <div class="album-card__update-time">{{ formatDateTime(updateTime) }}</div>
-    </div>
+      <div class="album-card__stats">
+        <span v-if="showPlayCount" class="album-card__stat album-card__stat--link" @click="navigateToDetail">
+          <IconPark :icon="Play" theme="filled" :size="12"/>
+          <span>{{ useNumberFormat(playCount || 0) }}</span>
+        </span>
+        <span v-if="showCommentCount" class="album-card__stat">
+          <IconPark :icon="Comment" theme="filled" :size="12"/>
+          <span>{{ commentCount }}</span>
+        </span>
+        <span v-if="showLikeCount" class="album-card__stat">
+          <IconPark :icon="Like" theme="filled" :size="12"/>
+          <span>{{ likeCount }}</span>
+        </span>
+        <span v-if="showSubscriptionCount" class="album-card__stat">
+          <IconPark :icon="Rss" theme="filled" :size="12"/>
+          <span>{{ subscriptionCount }}</span>
+        </span>
+        <span v-if="showBarrageCount" class="album-card__stat">
+          <IconPark :icon="AlarmClock" theme="filled" :size="12"/>
+          <span>{{ barrageCount }}</span>
+        </span>
+      </div>
 
-    <div class="album-card__actions">
-      <van-button type="primary" size="mini" @click="props.onShare">分享</van-button>
-      <van-button type="default" size="mini" @click="props.onViewData">数据</van-button>
-      <van-button type="default" size="mini" @click="props.onEdit">编辑</van-button>
-      <van-button type="default" size="mini" @click="props.onMore">...</van-button>
+      <div class="album-card__actions">
+        <button type="button" class="album-card__action album-card__action--primary" @click="() => props.onViewData?.()">数据</button>
+        <button type="button" class="album-card__action" @click="() => props.onEdit?.()">编辑</button>
+        <button type="button" class="album-card__action" @click="() => props.onShare?.()">分享</button>
+        <button type="button" class="album-card__action album-card__action--more" aria-label="更多操作" @click="() => props.onMore?.()">···</button>
+      </div>
     </div>
-
-  </div>
+  </article>
 </template>
 
 <script setup lang="ts">
@@ -82,8 +82,13 @@ const props = defineProps({
   onMore: Function,
 })
 
+const detailRoute = () => ({
+  path: '/creative/albumCreativeDetail',
+  query: {albumId: props.id, albumCreatorMemberId: props.albumCreatorMemberId}
+})
+
 const formatDateTime = (time?: string) => {
-  if (!time) return 'N/A'
+  if (!time) return '暂无更新'
   const now = Date.now()
   const updated = new Date(time).getTime()
   const diffMin = (now - updated) / 60000
@@ -99,87 +104,170 @@ const formatDateTime = (time?: string) => {
 }
 
 const navigateToDetail = () => {
-  router.push({
-    path: '/creative/albumCreativeDetail',
-    query: {albumId: props.id, albumCreatorMemberId: props.albumCreatorMemberId}
-  })
+  router.push(detailRoute())
 }
 </script>
 
 <style lang="scss" scoped>
-
 .album-card {
   display: flex;
-  flex-direction: column;
-  background: $fc;
-  border-radius: 0.4rem;
-  box-shadow: 0 0.2rem 0.4rem rgba(0, 0, 0, 0.1);
-  overflow: hidden;
-  padding-bottom: 0.5rem;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: var(--module-bg, $fc);
+  border: 1px solid rgba(0, 0, 0, 0.04);
+  border-radius: 0.75rem;
+  box-shadow: 0 2px 10px rgba(17, 24, 39, 0.05);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
 
-  &__header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 1rem;
-    padding: 0.5rem 0.2rem;
+  &:active {
+    transform: translateY(1px);
+    box-shadow: 0 1px 4px rgba(17, 24, 39, 0.06);
   }
 
   &__cover {
-    width: 7rem;
-    height: 5rem;
-    border-radius: 0.2rem;
+    position: relative;
+    flex: 0 0 6.5rem;
+    width: 6.5rem;
+    height: 4.875rem;
+    border-radius: 0.5rem;
     overflow: hidden;
-    background: #e7e7e7 url('@/assets/images/tv.png') no-repeat 1.5rem 0 / 4rem 4rem;
+    background: var(--body-bg, #f0f0f0) url('@/assets/images/tv.png') no-repeat center / 2.5rem;
+
+    :deep(.van-image),
+    :deep(img) {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    :deep(img) {
+      object-fit: cover;
+    }
   }
 
-  &__info {
-    flex-grow: 1;
+  &__content {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    height: 5rem;
+  }
+
+  &__heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
   }
 
   &__title {
-    margin-left: 0.5rem;
-    font-size: $font-size-mx;
-    font-family: 'Helvetica Neue', Tahoma, Arial, serif;
-    white-space: nowrap;
+    flex: 1;
+    min-width: 0;
+    color: var(--text, #333);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
+    word-break: break-all;
+  }
+
+  &__time {
+    flex-shrink: 0;
+    margin-top: 0.1rem;
+    color: var(--text-secondary, #999);
+    font-size: 0.6875rem;
+    line-height: 1.4;
+    white-space: nowrap;
   }
 
   &__stats {
     display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.4rem;
+  }
+
+  &__stat {
+    display: inline-flex;
+    align-items: center;
     gap: 0.2rem;
-    font-size: $font-size;
-    color: #999;
-    margin: auto 0 0.8rem 0.5rem;
+    padding: 0.1rem 0.35rem;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.035);
+    color: var(--text-secondary, #999);
+    font-size: 0.6875rem;
+    line-height: 1.4;
 
-    p {
-      display: flex;
-      align-items: center;
-      margin-right: 0.4rem;
+    :deep(svg) {
+      flex-shrink: 0;
+    }
 
-      span {
-        margin-left: 0.2rem;
+    &--link {
+      cursor: pointer;
+
+      &:active {
+        background: rgba(210, 57, 49, 0.12);
       }
     }
   }
 
-  &__update-time {
-    font-size: $font-size;
-    color: #999;
-    flex-shrink: 0;
-    margin-left: 1rem;
-  }
-
   &__actions {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    justify-content: flex-end;
+    gap: 0.4rem;
+    margin-top: 0.6rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid rgba(0, 0, 0, 0.06);
+  }
+
+  &__action {
+    flex: 1;
+    min-width: 0;
+    height: 1.75rem;
+    padding: 0 0.35rem;
+    border: 1px solid var(--border, #e5e5e5);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-secondary, #666);
+    font-size: 0.75rem;
+    line-height: 1;
+    white-space: nowrap;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+
+    &:active {
+      transform: scale(0.97);
+      opacity: 0.75;
+    }
+
+    &--primary {
+      border-color: var(--primary, #d23931);
+      background: var(--primary, #d23931);
+      color: #fff;
+    }
+
+    &--more {
+      flex: 0 0 2rem;
+      font-size: 1rem;
+      letter-spacing: 0.05rem;
+    }
+  }
+}
+
+:global(#root-body.dark) .album-card {
+  border-color: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+
+  .album-card__stat {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .album-card__actions {
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .album-card__action {
+    border-color: rgba(255, 255, 255, 0.18);
   }
 }
 </style>

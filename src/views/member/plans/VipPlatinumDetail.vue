@@ -1,3 +1,7 @@
 <template>
- 白金会员
+  <VipDetail/>
 </template>
+
+<script setup lang="ts">
+import VipDetail from "./VipDetail.vue";
+</script>

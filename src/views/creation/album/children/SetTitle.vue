@@ -52,7 +52,12 @@ const confirm = () => {
   z-index: 9999;
   display: flex;
   flex-direction: column;
-  background-color: #f5f5f5;
+  // 与创建专辑页、简介页统一的浅蓝白渐变底色
+  background-color: #f5f8fc;
+  background-image:
+          radial-gradient(120% 42% at 50% -6%, rgba(49, 144, 232, 0.16) 0%, rgba(49, 144, 232, 0) 72%),
+          linear-gradient(180deg, #f4f8fd 0%, #f8fafd 46%, #f2f5fa 100%);
+  background-repeat: no-repeat;
 
   .album-title-input {
     flex: 1 !important;

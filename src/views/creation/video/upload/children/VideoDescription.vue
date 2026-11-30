@@ -2,7 +2,7 @@
   <div class="video-description-container">
     <HeaderTop head-title="简介" go-back='true'>
       <template #actions>
-        <van-icon @click="confirm">确认</van-icon>
+        <span class="confirm-text" @click="confirm">确认</span>
       </template>
     </HeaderTop>
     <section class="video-description-input">
@@ -105,6 +105,23 @@ const addText = (text: string) => {
         }
       }
     }
+  }
+
+  // 头部右侧“确认”：放开 HeaderTop 里固定 1.2rem 的圆形尺寸，文字不换行
+  :deep(#head_top .head-right .actions-wrapper) {
+    width: auto;
+    min-width: 1.2rem;
+    height: 1.2rem;
+    padding: 0 0.45rem;
+    border-radius: 0.6rem;
+  }
+
+  .confirm-text {
+    color: #fff;
+    font-size: 0.7rem;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
   }
 }
 

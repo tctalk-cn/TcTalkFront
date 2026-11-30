@@ -151,7 +151,8 @@
       <router-view></router-view>
     </transition>
     <!--选择分类-->
-    <van-popup v-model:show="showCategoryDialog" round position="bottom" :style="{height:'45%'}">
+    <van-popup v-model:show="showCategoryDialog" round position="bottom" class="category-popup"
+               :style="{height:'50%'}">
       <div class="popup-header">
         <span>选择专辑分类</span>
         <van-icon name="cross" class="popup-header__close" @click="showCategoryDialog = false"/>
@@ -204,7 +205,7 @@
           title="选择声音类型"
           v-model="selectedVoiceType"
           :columns="voiceTypeOptions"
-          @confirm="onVoiceTypeConfirm"
+          @confirm="onUpdateVoiceTypeConfirm"
           @cancel="showUpdateVoicePicker = false"
       />
     </van-popup>
@@ -214,7 +215,7 @@
           title="选择时长类型"
           v-model="selectedDurationType"
           :columns="durationTypeOptions"
-          @confirm="onDurationTypeConfirm"
+          @confirm="onUpdateDurationTypeConfirm"
           @cancel="showUpdateDurationPicker = false"
       />
     </van-popup>
@@ -261,7 +262,7 @@ const updatePreferenceOptions = [
   {text: '每日更新', value: 'daily'}
 ];
 const showUpdatePicker = ref(false);
-const selectedUpdatePreference = ref([draftAlbumInfo.value.updateFrequencyType]);
+const selectedUpdatePreference = ref([draftAlbumInfo.value.updateFrequencyType || updatePreferenceOptions[0].value]);
 // 声音类型
 const voiceTypeOptions = [
   {text: '男声', value: 'male'},
@@ -279,7 +280,8 @@ const voiceTypeOptions = [
   {text: '其他', value: 'other'},
 ];
 const showUpdateVoicePicker = ref(false);
-const selectedVoiceType = ref([draftAlbumInfo.value.voiceType]);
+// 初始值必须落在 options 里，否则 vant picker 的 selectedIndex 为 -1、点“确认”拿不到值
+const selectedVoiceType = ref([draftAlbumInfo.value.voiceType || voiceTypeOptions[0].value]);
 // 时长类型
 const durationTypeOptions = [
   {text: '超短篇', value: 'micro'},
@@ -290,7 +292,7 @@ const durationTypeOptions = [
   {text: '其他', value: 'other'},
 ];
 const showUpdateDurationPicker = ref(false);
-const selectedDurationType = ref([draftAlbumInfo.value.durationType]);
+const selectedDurationType = ref([draftAlbumInfo.value.durationType || durationTypeOptions[0].value]);
 // 专辑描述的HTML文本
 const descriptionHtml = ref("");
 const router = useRouter();
@@ -354,25 +356,28 @@ const changePermission = (permissions: number) => {
 }
 
 const onUpdatePreferenceConfirm = ({selectedValues}) => {
-  draftAlbumInfo.value.updateFrequencyType = selectedValues.join(','); // 保存选择结果
+  const value = selectedValues?.[0] ?? updatePreferenceOptions[0].value;
+  draftAlbumInfo.value.updateFrequencyType = value; // 保存选择结果
   // Header 或页面展示中文
-  const selected = updatePreferenceOptions.find(item => item.value === draftAlbumInfo.value.updateFrequencyType);
+  const selected = updatePreferenceOptions.find(item => item.value === value);
   draftAlbumInfo.value.updateFrequencyTypeText = selected?.text || '';
   showUpdatePicker.value = false; // 关闭 Picker
 };
 
 const onUpdateVoiceTypeConfirm = ({selectedValues}) => {
-  draftAlbumInfo.value.voiceType = selectedValues.join(','); // 保存选择结果
+  const value = selectedValues?.[0] ?? voiceTypeOptions[0].value;
+  draftAlbumInfo.value.voiceType = value; // 保存选择结果
   // Header 或页面展示中文
-  const selected = voiceTypeOptions.find(item => item.value === draftAlbumInfo.value.voiceType);
+  const selected = voiceTypeOptions.find(item => item.value === value);
   draftAlbumInfo.value.voiceTypeText = selected?.text || '';
   showUpdateVoicePicker.value = false; // 关闭 Picker
 }
 
 const onUpdateDurationTypeConfirm = ({selectedValues}) => {
-  draftAlbumInfo.value.durationType = selectedValues.join(','); // 保存选择结果
+  const value = selectedValues?.[0] ?? durationTypeOptions[0].value;
+  draftAlbumInfo.value.durationType = value; // 保存选择结果
   // Header 或页面展示中文
-  const selected = durationTypeOptions.find(item => item.value === draftAlbumInfo.value.durationType);
+  const selected = durationTypeOptions.find(item => item.value === value);
   draftAlbumInfo.value.durationTypeText = selected?.text || '';
   showUpdateDurationPicker.value = false; // 关闭 Picker
 }
@@ -417,11 +422,24 @@ const onChange = (val: boolean) => {
 
 <style lang="scss" scoped>
 .album-create {
-  --hairline: rgba(128, 128, 128, 0.15);
+  // 本页配色统一走局部变量：全局主题变量当前未注入，会退化成父容器的灰色底
+  --hairline: rgba(20, 32, 56, 0.06);
+  --ac-primary: #f75b52;
+  --ac-text: #25272c;
+  --ac-text-sub: #8a93a3;
+  --ac-text-placeholder: #b9c1cd;
+  --ac-inset-bg: #f5f7fb;
+  --ac-card-shadow: 0 0.1rem 0.6rem rgba(31, 51, 82, 0.06), 0 0.02rem 0.12rem rgba(31, 51, 82, 0.04);
   min-height: 100vh;
   // 顶部不留白、导航栏通栏：上内边距置 0，左右内边距由 :deep(#head_top) 负边距抵消
   padding: 0 0.6rem 4.8rem;
-  background-color: $body-bg;
+  // 浅蓝白渐变 + 顶部一层极淡的品牌蓝光晕，替代原来的纯灰底，整体更通透干净
+  background-color: #f5f8fc;
+  background-image:
+          radial-gradient(120% 42% at 50% -6%, rgba(49, 144, 232, 0.16) 0%, rgba(49, 144, 232, 0) 72%),
+          linear-gradient(180deg, #f4f8fd 0%, #f8fafd 46%, #f2f5fa 100%);
+  background-repeat: no-repeat;
+  color: var(--ac-text);
   font-size: $font-size;
 
   // 导航栏通栏：抵消容器左右内边距，贴顶无留白
@@ -430,11 +448,13 @@ const onChange = (val: boolean) => {
   }
 
   &__card {
-    background-color: $module-bg;
+    background-color: #fff;
     border-radius: $border-radius-mx;
     margin-bottom: 0.55rem;
     padding: 0 0.9rem;
     overflow: hidden;
+    // 白色卡片 + 极轻投影，与浅色底形成清晰层级，不再是通篇一片灰
+    box-shadow: var(--ac-card-shadow);
   }
 
   &__cover {
@@ -455,12 +475,12 @@ const onChange = (val: boolean) => {
     &__title {
       font-size: $font-size;
       font-weight: 600;
-      color: $text;
+      color: var(--ac-text);
     }
 
     &__tip {
       font-size: $font-size-xs;
-      color: $text-secondary;
+      color: var(--ac-text-sub);
     }
   }
 
@@ -472,15 +492,15 @@ const onChange = (val: boolean) => {
     align-items: center;
     justify-content: center;
     gap: 0.3rem;
-    border: 1px dashed var(--border);
+    border: 1px dashed #d6deeb;
     border-radius: $border-radius-md;
-    background-color: $body-bg;
+    background-color: var(--ac-inset-bg);
     font-size: $font-size-xs;
-    color: $text-secondary;
+    color: var(--ac-text-sub);
 
     .van-icon {
       font-size: 1.1rem;
-      color: #c8c9cc;
+      color: #b3bcc9;
     }
   }
 
@@ -508,7 +528,7 @@ const onChange = (val: boolean) => {
       width: 3.8rem;
       font-size: $font-size;
       font-weight: 500;
-      color: $text;
+      color: var(--ac-text);
     }
 
     &__value {
@@ -516,19 +536,19 @@ const onChange = (val: boolean) => {
       min-width: 0;
       text-align: right;
       font-size: $font-size-sm;
-      color: $text;
+      color: var(--ac-text);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
 
       &.placeholder {
-        color: #c8c9cc;
+        color: var(--ac-text-placeholder);
       }
     }
 
     &__arrow {
       flex-shrink: 0;
-      color: #c8c9cc;
+      color: #c2c9d4;
 
       &--plus {
         font-size: 0.85rem;
@@ -557,16 +577,16 @@ const onChange = (val: boolean) => {
     padding: 0.22rem 0.6rem;
     border-radius: 999px;
     font-size: $font-size-xs;
-    color: $primary;
-    background-color: rgba(226, 82, 74, 0.08);
-    border: 1px solid rgba(226, 82, 74, 0.25);
+    color: var(--ac-primary);
+    background-color: rgba(247, 91, 82, 0.08);
+    border: 1px solid rgba(247, 91, 82, 0.22);
   }
 
   .remark-preview {
     padding: 0.15rem 0 0.75rem;
     font-size: $font-size-sm;
     line-height: 1.55;
-    color: $text-secondary;
+    color: #6d7684;
     display: -webkit-box;
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
@@ -575,7 +595,7 @@ const onChange = (val: boolean) => {
 
   .album_copyright {
     font-size: $font-size-xs;
-    color: $text-secondary;
+    color: var(--ac-text-sub);
     line-height: 1.6;
   }
 
@@ -588,8 +608,10 @@ const onChange = (val: boolean) => {
     display: flex;
     gap: 0.7rem;
     padding: 0.55rem 0.9rem calc(0.55rem + env(safe-area-inset-bottom));
-    background-color: $module-bg;
-    box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.07);
+    background-color: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    border-top: 1px solid rgba(20, 32, 56, 0.06);
+    box-shadow: 0 -0.12rem 0.7rem rgba(31, 51, 82, 0.07);
 
     p {
       flex: 1;
@@ -607,13 +629,14 @@ const onChange = (val: boolean) => {
     }
 
     p:first-child {
-      color: $text;
-      background-color: $body-bg;
+      color: #4c5866;
+      background-color: var(--ac-inset-bg);
     }
 
     p:last-child {
       color: #fff;
-      background-color: $primary;
+      background-color: var(--ac-primary);
+      box-shadow: 0 0.1rem 0.45rem rgba(247, 91, 82, 0.3);
     }
   }
 
@@ -623,7 +646,7 @@ const onChange = (val: boolean) => {
     text-align: center;
     font-size: $font-size-md;
     font-weight: 600;
-    color: $text;
+    color: var(--ac-text);
     border-bottom: 1px solid var(--hairline);
 
     &__close {
@@ -631,18 +654,41 @@ const onChange = (val: boolean) => {
       right: 1rem;
       top: 50%;
       transform: translateY(-50%);
-      color: $text-secondary;
+      color: var(--ac-text-sub);
     }
   }
 
   .popup-body {
-    height: calc(100% - 4.6rem);
+    // 高度交给 flex 分配，避免固定高度把底部按钮顶出弹窗
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
     padding: 0.8rem 0.8rem 0.4rem;
   }
 
   .popup-footer {
+    flex: none;
     padding: 0.55rem 0.9rem calc(0.55rem + env(safe-area-inset-bottom));
+    background-color: #fff;
+  }
+
+  // 分类弹窗：头 / 列表 / 底部按钮三段纵向布局，列表可滚动，按钮常驻可见
+  .category-popup {
+    --ac-primary: #f75b52;
+    --ac-text: #25272c;
+    --ac-text-sub: #8a93a3;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+
+    .popup-header {
+      flex: none;
+    }
+
+    :deep(.van-button--primary) {
+      background-color: var(--ac-primary);
+      border-color: var(--ac-primary);
+    }
   }
 
   :deep(.channel-grid .van-grid-item__content) {
@@ -655,8 +701,8 @@ const onChange = (val: boolean) => {
     padding: 0.45rem 0;
     text-align: center;
     font-size: $font-size-sm;
-    color: $text;
-    background-color: $body-bg;
+    color: var(--ac-text);
+    background-color: var(--ac-inset-bg);
     border-radius: $border-radius;
     border: 1px solid transparent;
     white-space: nowrap;
@@ -664,9 +710,9 @@ const onChange = (val: boolean) => {
     text-overflow: ellipsis;
 
     &.active {
-      color: $primary;
-      background-color: rgba(226, 82, 74, 0.08);
-      border-color: $primary;
+      color: var(--ac-primary);
+      background-color: rgba(247, 91, 82, 0.08);
+      border-color: var(--ac-primary);
       font-weight: 500;
     }
   }
@@ -681,7 +727,7 @@ const onChange = (val: boolean) => {
     justify-content: space-between;
     padding: 0.85rem 0.2rem;
     font-size: $font-size;
-    color: $text;
+    color: var(--ac-text);
     border-bottom: 1px solid var(--hairline);
 
     &:last-child {
@@ -689,14 +735,29 @@ const onChange = (val: boolean) => {
     }
 
     &__check {
-      color: $primary;
+      color: var(--ac-primary);
       font-size: 0.9rem;
     }
   }
 
+  // 弹层内的 vant 控件跟随本页品牌色，避免蓝/红混搭
+  :deep(.van-button--primary) {
+    background-color: var(--ac-primary);
+    border-color: var(--ac-primary);
+  }
+
+  :deep(.van-switch--on) {
+    background-color: var(--ac-primary);
+  }
+
+  :deep(.van-checkbox__icon--checked .van-icon) {
+    background-color: var(--ac-primary);
+    border-color: var(--ac-primary);
+  }
+
   :deep(.van-field__control::placeholder) {
     font-size: $font-size-xs;
-    color: #c8c9cc;
+    color: var(--ac-text-placeholder);
   }
 }
 </style>

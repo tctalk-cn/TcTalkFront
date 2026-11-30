@@ -1,28 +1,33 @@
 <template>
   <div class="benefit-compare">
     <!-- 标题 -->
-    <div class="benefit-title">会员权益对比</div>
+    <div class="benefit-title">
+      <span>会员权益对比</span>
+      <span class="benefit-tip">勾选为该方案可享权益</span>
+    </div>
 
-    <table>
-      <thead>
-      <tr>
-        <th>权益</th>
-        <th v-for="(plan, index) in memberPlans" :key="index"
-            :class="{ 'active-column': index === activeIndex }">
-          {{ plan.memberPlan.planName }}
-        </th>
-      </tr>
-      </thead>
-      <tbody>
-      <tr v-for="benefit in allBenefits" :key="benefit.benefitCode">
-        <td>{{ benefit.benefitName }}</td>
-        <td v-for="(plan, index) in memberPlans" :key="index"
-            :class="{ 'active-column': index === activeIndex }">
-          <span v-if="planHasBenefit(plan, benefit)">✔</span>
-        </td>
-      </tr>
-      </tbody>
-    </table>
+    <div class="table-wrap">
+      <table>
+        <thead>
+        <tr>
+          <th class="col-name">权益</th>
+          <th v-for="(plan, index) in memberPlans" :key="index"
+              :class="{ 'active-column': index === activeIndex }">
+            {{ plan.memberPlan.planName }}
+          </th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr v-for="benefit in allBenefits" :key="benefit.benefitCode">
+          <td class="col-name">{{ benefit.benefitName }}</td>
+          <td v-for="(plan, index) in memberPlans" :key="index"
+              :class="{ 'active-column': index === activeIndex }">
+            <span v-if="planHasBenefit(plan, benefit)" class="check">✓</span>
+          </td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>
 
@@ -65,38 +70,94 @@ const planHasBenefit = (plan: Plan, benefit: Benefit) => {
 
 <style scoped lang="scss">
 .benefit-compare {
-  margin-top: 1rem;
-  overflow-x: auto;
+  margin-top: 12px;
+  padding: 12px 10px 8px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
 
   .benefit-title {
-    font-size: $font-size-mx;
-    font-weight: bold;
-    margin-bottom: 0.5rem;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin-bottom: 8px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #1f2937;
+
+    .benefit-tip {
+      font-size: 10px;
+      font-weight: 400;
+      color: #9aa4b2;
+    }
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
   }
 
   table {
-    width: 98%;
-    border-collapse: collapse;
-    font-size: $font-size-sm;
+    width: 100%;
+    min-width: 340px;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12px;
+  }
 
-    th, td {
-      border: 0.02rem solid #ddd;
-      padding: 0.1rem 0.1rem;
-      text-align: center;
+  thead th {
+    padding: 8px 6px;
+    text-align: center;
+    white-space: nowrap;
+    font-weight: 600;
+    color: #4a525f;
+    background: #f7f9fc;
+    border-bottom: 1px solid #e8edf4;
+
+    &.col-name {
+      text-align: left;
+      border-top-left-radius: 8px;
     }
 
-    th {
-      background-color: #f5f5f5;
-      font-weight: bold;
+    &:last-child {
+      border-top-right-radius: 8px;
+    }
+  }
+
+  tbody td {
+    padding: 8px 6px;
+    text-align: center;
+    color: #6b7480;
+    border-bottom: 1px solid #f1f4f8;
+
+    &.col-name {
+      text-align: left;
+      white-space: nowrap;
+      font-weight: 500;
+      color: #39424f;
     }
 
-    .active-column {
-      background-color: #d0ebff;
+    &.active-column {
+      background: #f6f9ff;
     }
 
-    .active-row {
-      background-color: #ffecec; /* 浅红色选中行 */
+    .check {
+      font-weight: 700;
+      color: #2f6fd0;
     }
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  tbody tr:last-child td.col-name {
+    border-bottom-left-radius: 8px;
   }
 }
 </style>

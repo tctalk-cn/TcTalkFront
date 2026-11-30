@@ -6,10 +6,10 @@
         finished-text="没有更多了"
         @load="loadAlbumData('load')"
     >
-      <div v-for="(item) in albumList"
-           :key="item.id"
-           :title="item.name">
+      <div class="album-list">
         <AlbumItem
+            v-for="item in albumList"
+            :key="item.id"
             :id="item.id"
             :name="item.name"
             :cover-url="item.coverUrl"
@@ -29,7 +29,6 @@
             :on-more="() => {}"
             :on-share="()=>{}"
         />
-        <van-divider/>
       </div>
     </van-list>
   </van-pull-refresh>
@@ -94,4 +93,10 @@ const onRefresh = () => {
 </script>
 
 <style lang="scss" scoped>
+.album-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.5rem 0 1rem;
+}
 </style>

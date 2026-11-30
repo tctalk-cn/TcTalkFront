@@ -13,7 +13,7 @@
       <!-- 用户信息 -->
       <section class="profile-number">
         <router-link :to="memberInfo?.id?'/member/info':'/login'" class="profile-link">
-          <img :src="memberInfo?.avatarUrl" class="privateImage" alt=""/>
+          <img :src="avatarSrc" class="privateImage" alt="用户头像" @error="onAvatarError"/>
           <div class="user-info">
             <p>{{ memberInfo?.username }}</p>
             <p>
@@ -73,10 +73,24 @@ import {useRouter} from "vue-router";
 import ServiceSection from "@/views/member/components/ServiceSection.vue";
 import ActionList from "@/views/member/components/ActionList.vue";
 import PlanCategorySection from "@/views/member/components/PlanCategorySection.vue";
+import defaultAvatarUrl from "@/assets/images/avatar_default.png";
 
 const {getMemberStatistics} = useProfileStore();
 const {memberInfo, memberStatisticsInfo} = storeToRefs(useProfileStore());
 const profileTitle = ref('我的');
+
+// 头像：用户未设置或图片加载失败时，统一回退到默认头像
+const avatarFailed = ref(false);
+const avatarSrc = computed(() => {
+  const url = memberInfo.value?.avatarUrl;
+  if (avatarFailed.value || !url) {
+    return defaultAvatarUrl;
+  }
+  return url;
+});
+const onAvatarError = () => {
+  avatarFailed.value = true;
+};
 
 // 统计模块
 const statisticsItems = computed(() => [
@@ -259,6 +273,10 @@ onMounted(async () => {
         display: inline-block;
         @include wh(2.5rem, 2.5rem);
         border-radius: 50%;
+        object-fit: cover;
+        background-color: #eef2f7;
+        border: 0.06rem solid rgba(255, 255, 255, 0.85);
+        box-shadow: 0 0.08rem 0.24rem rgba(0, 0, 0, 0.12);
         vertical-align: middle;
 
         .privateImage-svg {

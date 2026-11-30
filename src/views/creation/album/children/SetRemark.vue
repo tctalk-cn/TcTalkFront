@@ -1,59 +1,45 @@
 <template>
   <div class="album-description-container">
-    <HeaderTop head-title="简介" go-back='true'>
+    <HeaderTop head-title="简介" go-back="true">
       <template #actions>
-        <van-icon @click="confirm">确认</van-icon>
+        <span class="confirm-text" @click="confirm">确认</span>
       </template>
     </HeaderTop>
-    <section class="album-description-input">
-      <textarea class="w-full textarea" v-model="draftAlbumInfo.description" placeholder="请输入简介"></textarea>
-    </section>
-    <section class="album-description-input-suggest">
-      <div class="album-description-input-suggest-top">
-        <van-row>
-          <van-col span="8">
-            <van-button size="small" type="primary" plain icon="comment-o">快捷小标题</van-button>
-          </van-col>
-          <van-col span="8">
-            <van-button size="small" type="primary" plain icon="search">优质小案例</van-button>
-          </van-col>
-        </van-row>
-      </div>
-      <div class="album-description-input-suggest-content">
-        <van-row>
-          <van-col span="12">
-            <van-button size="normal" round @click="addText('节目主题：')">节目主题：</van-button>
-          </van-col>
-          <van-col span="12">
-            <van-button size="normal" round @click="addText('适合谁听：')">适合谁听：</van-button>
-          </van-col>
-        </van-row>
-        <van-row>
-          <van-col span="12">
-            <van-button size="normal" round @click="addText('书籍信息：')">书籍信息：</van-button>
-          </van-col>
-          <van-col span="12">
-            <van-button size="normal" round @click="addText('内容重点：')">内容重点：</van-button>
-          </van-col>
-        </van-row>
-        <van-row>
-          <van-col span="12">
-            <van-button size="normal" round @click="addText('主播介绍：')">主播介绍：</van-button>
-          </van-col>
-          <van-col span="12">
-            <van-button size="normal" round @click="addText('主播寄语：')">主播寄语：</van-button>
-          </van-col>
-        </van-row>
-        <van-row>
-          <van-col span="12">
-            <van-button size="normal" round @click="addText('更新频率：')">更新频率：</van-button>
-          </van-col>
-          <van-col span="12">
-            <van-button size="normal" round @click="addText('适合人群：')">适合人群：</van-button>
-          </van-col>
-        </van-row>
-      </div>
-    </section>
+
+    <div class="album-description-body">
+      <!--简介编辑-->
+      <section class="editor-card">
+        <div class="card-head">
+          <span class="card-head__title">简介</span>
+          <span class="card-head__tip">已输入 {{ descLength }} 字</span>
+        </div>
+        <van-field
+            v-model="draftAlbumInfo.description"
+            type="textarea"
+            rows="8"
+            autosize
+            placeholder="前150字为外显简介部分，建议将重要信息前置"
+            class="desc-field"
+        />
+      </section>
+
+      <!--快捷小标题-->
+      <section class="suggest-card">
+        <div class="card-head">
+          <span class="card-head__title">快捷小标题</span>
+          <span class="card-head__action" @click="insertAllHeadings">一键插入</span>
+        </div>
+        <div class="suggest-grid">
+          <button type="button"
+                  class="suggest-item"
+                  v-for="heading in quickHeadings"
+                  :key="heading"
+                  @click="addText(heading)">
+            <van-icon name="plus"/>{{ heading }}
+          </button>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 <script setup lang="ts">
@@ -61,28 +47,52 @@ import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {useRouter} from "vue-router";
 import {storeToRefs} from "pinia";
 import {Pages} from "@/router/pages.ts";
-import {onMounted, ref} from "vue";
+import {computed} from "vue";
 import {useAlbumStore} from "@/stores/album_store.ts";
 
 const router = useRouter();
-const showLoading = ref(true);
 const {draftAlbumInfo} = storeToRefs(useAlbumStore());
-onMounted(() => {
-  showLoading.value = false;
-})
-const confirm = () => {
-  router.push({name: Pages.albumCreate,});
-}
 
-// Function to append button text to the textarea
+// 简介字数
+const descLength = computed(() => (draftAlbumInfo.value.description || "").length);
+
+// 快捷小标题
+const quickHeadings = [
+  "节目主题：",
+  "适合谁听：",
+  "书籍信息：",
+  "内容重点：",
+  "主播介绍：",
+  "主播寄语：",
+  "更新频率：",
+  "适合人群：",
+];
+
+const confirm = () => {
+  draftAlbumInfo.value.description = (draftAlbumInfo.value.description || "").trim();
+  router.push({name: Pages.albumCreate,});
+};
+
+// 追加小标题：末尾已有内容时换行，避免出现空行堆积
 const addText = (text: string) => {
-  // Append the text to the existing content with a newline
-  draftAlbumInfo.value.description += (draftAlbumInfo.value.description ? "\n" : "") + text;
+  const current = (draftAlbumInfo.value.description || "").replace(/\s+$/, "");
+  draftAlbumInfo.value.description = current ? current + "\n" + text : text;
+};
+
+// 一键插入全部小标题
+const insertAllHeadings = () => {
+  const current = (draftAlbumInfo.value.description || "").replace(/\s+$/, "");
+  const block = quickHeadings.join("\n");
+  draftAlbumInfo.value.description = current ? current + "\n" + block : block;
 };
 </script>
 
 <style lang="scss" scoped>
 .album-description-container {
+  --ac-primary: #f75b52;
+  --ac-text: #25272c;
+  --ac-text-sub: #8a93a3;
+  --ac-card-shadow: 0 0.1rem 0.6rem rgba(31, 51, 82, 0.06), 0 0.02rem 0.12rem rgba(31, 51, 82, 0.04);
   position: fixed;
   top: 0;
   left: 0;
@@ -93,70 +103,138 @@ const addText = (text: string) => {
   z-index: 9999;
   display: flex;
   flex-direction: column;
-  background-color: #f5f5f5;
+  padding: 0 0 0;
+  background-color: #f5f8fc;
+  background-image:
+          radial-gradient(120% 42% at 50% -6%, rgba(49, 144, 232, 0.16) 0%, rgba(49, 144, 232, 0) 72%),
+          linear-gradient(180deg, #f4f8fd 0%, #f8fafd 46%, #f2f5fa 100%);
+  background-repeat: no-repeat;
+  color: var(--ac-text);
+  overflow: hidden;
 
-  .album-description-input {
-    flex: 0.6;
-
-    .textarea {
-      @include sc(.6rem, #000);
-      width: 100%;
-      height: 100%;
-      border: 1px solid #ccc;
-      border-radius: 4px;
-      padding: 0.5rem;
-      resize: none;
-      box-sizing: border-box;
-    }
+  :deep(#head_top) {
+    flex: none;
   }
 
-  .album-description-input-suggest {
-    flex: 0.4;
-    padding: 1.2rem;
+  .album-description-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0.6rem 0.6rem calc(0.6rem + env(safe-area-inset-bottom));
+  }
 
-    .album-description-input-suggest-top {
-      margin-bottom: 1rem;
-      text-align: center;
+  .editor-card,
+  .suggest-card {
+    background-color: #fff;
+    border-radius: $border-radius-mx;
+    box-shadow: var(--ac-card-shadow);
+    margin-bottom: 0.55rem;
+    padding: 0 0.9rem 0.6rem;
+    overflow: hidden;
+  }
 
+  .card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.7rem 0 0.4rem;
+
+    &__title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--ac-text);
     }
 
-    .album-description-input-suggest-content {
-      margin-top: 2rem;
+    &__tip {
+      font-size: 0.58rem;
+      color: var(--ac-text-sub);
+    }
 
-      .van-row {
-        margin: 0.5rem 0;
+    &__action {
+      font-size: 0.58rem;
+      color: var(--ac-primary);
+      padding: 0.18rem 0.5rem;
+      border-radius: 999px;
+      background-color: rgba(247, 91, 82, 0.08);
 
-        .van-col {
-          display: flex;
-          justify-content: center;
-
-          .van-button {
-            width: 90%;
-          }
-        }
+      &:active {
+        opacity: 0.7;
       }
     }
   }
-}
 
-.header_style {
-  @include sc(.65rem, #333);
-  line-height: 2rem;
-}
+  // 去掉 van-field 默认的单元格边框与内边距
+  :deep(.desc-field) {
+    padding: 0;
+    background-color: transparent;
 
-.quick_tag {
-  background-color: #fff;
-  margin-top: .4rem;
-  padding: 0 .6rem 1rem;
-}
+    &::after {
+      display: none;
+    }
+  }
 
-.determine {
-  background-color: #4cd964;
-  @include sc(.7rem, #fff);
-  text-align: center;
-  margin: 0 .7rem;
-  line-height: 1.8rem;
-  border-radius: 0.2rem;
-}
+  :deep(.desc-field .van-field__control) {
+    min-height: 9rem;
+    padding: 0;
+    font-size: 0.75rem;
+    line-height: 1.75;
+    color: var(--ac-text);
+  }
 
+  :deep(.desc-field .van-field__control::placeholder) {
+    font-size: 0.62rem;
+    color: #b9c1cd;
+  }
+
+  // 快捷小标题：两列胶囊按钮
+  .suggest-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+    padding: 0.1rem 0 0.2rem;
+  }
+
+  .suggest-item {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.22rem;
+    height: 1.9rem;
+    padding: 0 0.3rem;
+    border: 1px solid #e8edf4;
+    border-radius: 999px;
+    background-color: #f5f7fb;
+    font-size: 0.62rem;
+    color: #5b6472;
+    white-space: nowrap;
+    transition: opacity $transition-time-fast;
+
+    .van-icon {
+      font-size: 0.55rem;
+      color: var(--ac-primary);
+    }
+
+    &:active {
+      opacity: 0.75;
+    }
+  }
+
+  // 头部右侧“确认”：放开 HeaderTop 里固定 1.2rem 的圆形尺寸，文字不换行
+  :deep(#head_top .head-right .actions-wrapper) {
+    width: auto;
+    min-width: 1.2rem;
+    height: 1.2rem;
+    padding: 0 0.45rem;
+    border-radius: 0.6rem;
+  }
+
+  .confirm-text {
+    color: #fff;
+    font-size: 0.7rem;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+}
 </style>
