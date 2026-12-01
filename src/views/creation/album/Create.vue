@@ -143,7 +143,7 @@
 
     <section class="album-create__confirm">
       <p>预览</p>
-      <p @click="create">创建</p>
+      <p @click="create">{{ isEdit ? '保存' : '创建' }}</p>
     </section>
     <loading v-if="showLoading"></loading>
     <alert-tip v-if="showAlert" @closeTip="showAlert = false" :alertText="alertText"></alert-tip>
@@ -228,20 +228,27 @@ import {computed, onMounted, ref} from "vue";
 import AlertTip from "@/components/common/AlertTip.vue";
 import Loading from "@/components/common/Loading.vue";
 import {storeToRefs} from "pinia";
-import {useRouter} from "vue-router";
+import {useRoute, useRouter} from "vue-router";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {showToast} from "vant";
 import axios from "axios";
-import {AlbumCreator} from "@/models/album.ts";
+import {Album, AlbumCreator} from "@/models/album.ts";
 import {Pages} from "@/router/pages.ts";
 
-const {uploadCover, listAllChannel, resetPermission, createAlbum} = useAlbumStore();
+const {uploadCover, listAllChannel, resetPermission, createAlbum, updateAlbum, queryAlbum} = useAlbumStore();
 const {
   draftAlbumInfo,
-  attrWithVals
+  attrWithVals,
+  albumInfo
 } = storeToRefs(useAlbumStore());
 
-const profileTitle = ref("创建专辑");
+const route = useRoute();
+// 携带 albumId 进入即为编辑模式，复用创建页的表单
+const albumId = route.query.albumId as string | undefined;
+const albumCreatorMemberId = route.query.albumCreatorMemberId as string | undefined;
+const isEdit = ref(Boolean(albumId));
+
+const profileTitle = ref(isEdit.value ? "编辑专辑" : "创建专辑");
 const fileList = ref([]);
 const showAlert = ref(false);
 const showLoading = ref(false);
@@ -408,11 +415,77 @@ const create = async () => {
   albumCreate.original = draftAlbumInfo.value.original;
   albumCreate.intellectualPromise = draftAlbumInfo.value.intellectualPromise;
   albumCreate.attributeValues = attrWithVals.value;
+  // 编辑模式：只提交可编辑字段，避免把列表里的统计数据（播放量/订阅数等）一并回写
+  if (isEdit.value) {
+    const draft = draftAlbumInfo.value;
+    const updatePayload = {
+      id: draft.id,
+      name: draft.name,
+      coverUrl: draft.coverUrl,
+      channelId: draft.channelId,
+      channelName: draft.channelName,
+      categoryLevel1Id: draft.categoryLevel1Id,
+      categoryLevel1Name: draft.categoryLevel1Name,
+      categoryLevel2Id: draft.categoryLevel2Id,
+      categoryLevel2Name: draft.categoryLevel2Name,
+      categoryLevel3Id: draft.categoryLevel3Id,
+      categoryLevel3Name: draft.categoryLevel3Name,
+      categoryLevel4Id: draft.categoryLevel4Id,
+      categoryLevel4Name: draft.categoryLevel4Name,
+      description: draft.description,
+      sellPoint: draft.sellPoint,
+      voiceType: draft.voiceType,
+      durationType: draft.durationType,
+      updateFrequencyType: draft.updateFrequencyType,
+      contentType: draft.contentType,
+      permissions: draft.permissions,
+      original: draft.original,
+      intellectualPromise: draft.intellectualPromise,
+      attributeValues: attrWithVals.value,
+    } as Album;
+    await updateAlbum(updatePayload);
+    showToast("保存成功");
+    await router.push({name: Pages.myAlbum, replace: true});
+    return;
+  }
   await createAlbum(albumCreate);
   await router.push({name: Pages.creativeCenter, replace: true});
 }
+
+// 编辑模式：把已保存的专辑数据回填到草稿
+const loadAlbumForEdit = async () => {
+  if (!albumId) return;
+  if (!albumCreatorMemberId) {
+    showToast("缺少专辑创建者信息");
+    return;
+  }
+  showLoading.value = true;
+  try {
+    await queryAlbum(albumCreatorMemberId, albumId);
+    const info = albumInfo.value;
+    Object.assign(draftAlbumInfo.value, info);
+    attrWithVals.value = info.attributeValues ?? [];
+    draftAlbumInfo.value.attributeValues = attrWithVals.value;
+    if (info.coverUrl) {
+      fileList.value = [{
+        url: absoluteCoverUrl(info.coverUrl),
+        isImage: true,
+        status: 'done',
+        message: '',
+      }];
+    }
+  } catch (e) {
+    showToast("专辑信息加载失败");
+  } finally {
+    showLoading.value = false;
+  }
+}
+
 onMounted(async () => {
   allChannels.value = await listAllChannel();
+  if (isEdit.value) {
+    await loadAlbumForEdit();
+  }
 })
 
 const onChange = (val: boolean) => {

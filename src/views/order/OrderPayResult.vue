@@ -43,6 +43,7 @@
               type="primary"
               block
               @click="onGoMember"
+              :loading="loadingBenefits"
               v-if="status === 'success'"
           >查看会员权益</van-button>
 
@@ -55,6 +56,53 @@
         </div>
       </div>
     </div>
+
+    <!-- 会员权益弹层 -->
+    <van-popup
+        v-model:show="showBenefits"
+        position="bottom"
+        round
+        closeable
+        class="benefit-popup"
+    >
+      <div class="popup-header">我的会员权益</div>
+      <div class="popup-body">
+        <div v-if="vipOrder?.orderVipExtDTO?.startTime" class="validity-card">
+          <div class="validity-title">会员有效期</div>
+          <div class="validity-range">
+            {{ formatDate(vipOrder?.orderVipExtDTO?.startTime) }}
+            <span class="validity-sep">至</span>
+            {{ formatDate(vipOrder?.orderVipExtDTO?.endTime) }}
+          </div>
+          <div v-if="vipOrder?.orderVipExtDTO?.duration" class="validity-duration">
+            共 {{ vipOrder?.orderVipExtDTO?.duration }} 天
+          </div>
+        </div>
+
+        <div class="benefit-section">
+          <div class="benefit-section-title">权益明细</div>
+          <div v-if="benefits.length" class="benefit-list">
+            <div v-for="(benefit, index) in benefits" :key="index" class="benefit-item">
+              <van-icon name="passed" color="#ff4444" size="16"/>
+              <div class="benefit-content">
+                <span class="benefit-name">{{ benefit.benefitName }}</span>
+                <span v-if="benefit.benefitDesc" class="benefit-desc">{{ benefit.benefitDesc }}</span>
+              </div>
+            </div>
+          </div>
+          <div v-else class="benefit-empty">暂无权益明细</div>
+        </div>
+
+        <div v-if="vipOrder?.orderVipExtDTO?.renewPrice" class="renew-tip">
+          续费价 ¥{{ vipOrder?.orderVipExtDTO?.renewPrice }}
+        </div>
+      </div>
+      <div class="popup-footer">
+        <van-button type="primary" block round color="#ff4444" @click="onGoMemberCenter">
+          查看会员中心
+        </van-button>
+      </div>
+    </van-popup>
   </div>
 </template>
 
@@ -62,17 +110,24 @@
 import { ref, onMounted, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { usePayStore } from "@/stores/pay_store.ts";
+import { useOrderStore } from "@/stores/order_store.ts";
 import { showToast } from "vant";
 import { PaymentRecord } from "@/models/pay_record.ts";
+import { MemberBenefit, VipOrderDTO } from "@/models/order.ts";
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 
 const route = useRoute();
 const router = useRouter();
 const { findPayment } = usePayStore();
+const { findVipOrderDetail } = useOrderStore();
 
 const status = ref<'success' | 'fail' | 'pending'>('pending');
 const paymentRecord = ref<PaymentRecord | null>(null);
 const pollingInterval = ref<number | null>(null);
+// 会员权益弹层
+const showBenefits = ref(false);
+const loadingBenefits = ref(false);
+const vipOrder = ref<VipOrderDTO | null>(null);
 
 const formattedPaymentTime = computed(() =>
     paymentRecord.value?.paymentTime
@@ -145,7 +200,49 @@ onMounted(() => {
   fetchPayment();
 });
 
-const onGoMember = () => router.push('/member');
+const benefits = computed<MemberBenefit[]>(
+    () => vipOrder.value?.orderVipExtDTO?.benefits ?? []
+);
+
+const formatDate = (value?: string) => {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const month = `${date.getMonth() + 1}`.padStart(2, '0');
+  const day = `${date.getDate()}`.padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+};
+
+// 查看会员权益：拉取本次支付的 VIP 订单，展示有效期与权益明细
+const onGoMember = async () => {
+  const record = paymentRecord.value;
+  if (!record?.orderId) {
+    await router.push('/member');
+    return;
+  }
+
+  if (loadingBenefits.value) return;
+  loadingBenefits.value = true;
+  try {
+    const res = await findVipOrderDetail(String(record.orderId), record.orderNo);
+    if (res?.code !== '200' || !res.data) {
+      showToast(res?.message || '暂未获取到权益信息');
+      return;
+    }
+    vipOrder.value = res.data;
+    showBenefits.value = true;
+  } catch (error) {
+    console.error('获取会员权益失败:', error);
+    showToast('网络异常，请稍后重试');
+  } finally {
+    loadingBenefits.value = false;
+  }
+};
+
+const onGoMemberCenter = async () => {
+  showBenefits.value = false;
+  await router.push('/member');
+};
 const onRetry = () => router.replace('/order/pay' + window.location.search);
 </script>
 
@@ -247,6 +344,125 @@ const onRetry = () => router.replace('/order/pay' + window.location.search);
     }
 
     .button-group { margin-top: 16px; }
+  }
+
+  // 会员权益弹层
+  .benefit-popup {
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: env(safe-area-inset-bottom);
+
+    .popup-header {
+      padding: 20px 20px 12px;
+      font-size: 18px;
+      font-weight: 600;
+      color: #1a1a1a;
+      text-align: center;
+    }
+
+    .popup-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0 20px 12px;
+    }
+
+    .validity-card {
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #fff2f0, #fff8f6);
+      border: 1px solid #ffe0db;
+
+      .validity-title {
+        font-size: 13px;
+        color: #999;
+      }
+
+      .validity-range {
+        margin-top: 6px;
+        font-size: 16px;
+        font-weight: 600;
+        color: #1a1a1a;
+
+        .validity-sep {
+          margin: 0 6px;
+          font-size: 13px;
+          font-weight: 400;
+          color: #999;
+        }
+      }
+
+      .validity-duration {
+        margin-top: 4px;
+        font-size: 12px;
+        color: #ff7a45;
+      }
+    }
+
+    .benefit-section {
+      margin-top: 18px;
+
+      .benefit-section-title {
+        font-size: 15px;
+        font-weight: 600;
+        color: #1a1a1a;
+        margin-bottom: 10px;
+      }
+
+      .benefit-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .benefit-item {
+        display: flex;
+        align-items: flex-start;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: #fafafa;
+
+        .benefit-content {
+          margin-left: 8px;
+          display: flex;
+          flex-direction: column;
+          min-width: 0;
+        }
+
+        .benefit-name {
+          font-size: 14px;
+          font-weight: 500;
+          color: #1a1a1a;
+          line-height: 1.4;
+        }
+
+        .benefit-desc {
+          margin-top: 2px;
+          font-size: 12px;
+          color: #999;
+          line-height: 1.4;
+          word-break: break-all;
+        }
+      }
+
+      .benefit-empty {
+        padding: 24px 0;
+        text-align: center;
+        font-size: 13px;
+        color: #999;
+      }
+    }
+
+    .renew-tip {
+      margin-top: 12px;
+      font-size: 13px;
+      color: #999;
+    }
+
+    .popup-footer {
+      padding: 12px 20px 16px;
+      border-top: 1px solid #f2f2f2;
+    }
   }
 }
 

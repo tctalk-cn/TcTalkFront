@@ -6,6 +6,8 @@ import {
     useUploadCover,
     useCreateAlbum,
     useQueryAlbum,
+    useUpdateAlbum,
+    useDeleteAlbum,
     useApplyCompleted,
     useLoadStreamerOtherAlbums,
     useQueryLastSelected
@@ -297,6 +299,22 @@ export const useAlbumStore = defineStore(
                  */
                 async createAlbum(album: AlbumCreator) {
                     const {data} = await useCreateAlbum(album);
+                    return data;
+                },
+                /**
+                 * 更新专辑
+                 * @param album 专辑信息（需带 id）
+                 */
+                async updateAlbum(album: Album) {
+                    const {data} = await useUpdateAlbum(album);
+                    return data;
+                },
+                /**
+                 * 删除专辑
+                 * @param albumId 专辑ID
+                 */
+                async deleteAlbum(albumId: string) {
+                    const {data} = await useDeleteAlbum(albumId);
                     return data;
                 },
                 // 根据频道ID，父品类ID，获取品类明细

@@ -178,8 +178,11 @@ const onSubscribe = async () => {
     return;
   }
   try {
-    const planId = selectedPlan.value.memberPlan.id;
-    const creatorMemberId = selectedPlan.value.memberPlan.createBy;
+    const memberPlan = selectedPlan.value.memberPlan;
+    const planId = memberPlan.id;
+    // oms SPU 的创建者是“审核通过该方案的管理员”（后端 auditBy），createBy 未必有值；
+    // 两者都没有时不传，由后端按 planId 兜底查询
+    const creatorMemberId = memberPlan.auditBy || memberPlan.createBy || undefined;
     const res = await createVipOrder({creatorMemberId, planId});
 
     if (!res?.code || res?.code !== "200") {

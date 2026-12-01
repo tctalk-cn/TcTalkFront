@@ -20,14 +20,17 @@
       <AutoRenewNotice v-if="showAutoRenew"
                        :renewPrice="orderForConfirm.orderVipExtDTO.renewPrice"
       />
+
+      <OrderPayMethods
+          :pay-method="payMethod"
+          @update:pay-method="handlePayMethodChange"
+      />
     </div>
 
     <OrderPayBar
         :amountPayable="orderForConfirm.amountPayable"
-        :payMethod="payMethod"
         :agree="agree"
         :submitting="submitting"
-        @update:payMethod="handlePayMethodChange"
         @update:agree="handleAgreeChange"
         @submit-order="onSubmitOrder"
     />
@@ -48,6 +51,7 @@ import {usePayStore} from "@/stores/pay_store.ts";
 import OrderProductCard from '@/views/order/components/OrderProductCard.vue';
 import OrderDurationCard from '@/views/order/components/OrderDurationCard.vue';
 import OrderPayBar from '@/views/order/components/OrderPayBar.vue';
+import OrderPayMethods from '@/views/order/components/OrderPayMethods.vue';
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 
 const route = useRoute();
@@ -228,7 +232,6 @@ const onSubmitOrder = async () => {
 .order-confirm-container {
   background: #f5f5f5;
   min-height: 100vh;
-  padding-bottom: 8rem; // 留出底部 PayBar 的空间
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -236,6 +239,9 @@ const onSubmitOrder = async () => {
   .scroll-content {
     flex: 1;
     overflow-y: auto;
+    // 给底部固定的金额+提交栏留出空间，避免最后一张卡片被遮挡
+    padding-bottom: calc(10rem + env(safe-area-inset-bottom));
+    -webkit-overflow-scrolling: touch;
   }
 
   .card {

@@ -86,25 +86,34 @@ defineExpose({ headerHeight });
     align-items: center;
   }
 
-  .head-left { flex: 1; }
+  .head-left { flex: 0 0 auto; }
+  // 标题绝对居中，右侧按钮再多也不会把标题挤偏
   .head-center {
-    flex: 2;
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 35%;
     justify-content: center;
     .title_text {
       color: #fff;
       font-weight: bold;
       font-size: 0.8rem;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
   }
   .head-right {
-    flex: 1;
+    flex: 0 0 auto;
     justify-content: flex-end;
     gap: 0.3rem;
 
-    .header-search-wrapper, .actions-wrapper {
+    .header-search-wrapper {
       display: flex;
       align-items: center;
       justify-content: center;
+      flex: none;
       width: 1.2rem;
       height: 1.2rem;
       border-radius: 50%;
@@ -120,9 +129,35 @@ defineExpose({ headerHeight });
       }
     }
 
+    // 多个操作按钮时，每个图标独立成一个圆形按钮，避免挤在同一个圆里
+    .actions-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 0.2rem;
+      flex: none;
+
+      :deep(.van-icon) {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        width: 1.2rem;
+        height: 1.2rem;
+        border-radius: 50%;
+        background: rgba(255,255,255,0.15);
+        backdrop-filter: blur(2px);
+        font-size: 16px;
+        color: #fff;
+        cursor: pointer;
+
+        &:active { background: rgba(255,255,255,0.25); }
+      }
+    }
+
     .head_login {
       display: flex;
       align-items: center;
+      flex: none;
       color: #fff;
 
       .user_avatar {

@@ -56,8 +56,10 @@
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {ref, watch} from "vue";
 import {storeToRefs} from "pinia";
+import {showToast} from "vant";
 import {useProfileStore} from "@/stores/member_store.ts";
 import {useRoute, useRouter} from "vue-router";
+import {Pages} from "@/router/pages";
 import UploadPopup from "@/views/creation/components/UploadPopup.vue";
 
 const profileTitle = ref("创作中心");
@@ -76,8 +78,13 @@ const {
 const router = useRouter();
 const route = useRoute();
 
-const profileTabs: MenuItem[] = [
-  {id: 1, label: '专辑', name: 'album'},
+// tab 与路由的对应关系：routeName 为空表示该 tab 还没有对应的页面
+interface CenterTab extends MenuItem {
+  routeName?: string;
+}
+
+const profileTabs: CenterTab[] = [
+  {id: 1, label: '专辑', name: 'album', routeName: Pages.myAlbum},
   {id: 2, label: '声音', name: 'audio'},
   {id: 3, label: '视频', name: 'video'},
   {id: 4, label: '动态', name: 'dt'},
@@ -87,12 +94,21 @@ const profileTabs: MenuItem[] = [
 ];
 const showUpload = ref(false);
 
-const currentTab = ref<MenuItem["name"]>(route.meta.menu as MenuItem["name"]);
+// 根据当前路由反查高亮的 tab，避免首次进入时没有选中项
+const getTabNameByRoute = (routeName?: string | symbol | null) => {
+  const tab = profileTabs.find((item) => item.routeName && item.routeName === routeName);
+  return tab?.name;
+};
+
+const currentTab = ref<MenuItem["name"]>(getTabNameByRoute(route.name) ?? 'album');
 
 watch(
-    () => route.meta.menu,
-    (menu) => {
-      currentTab.value = menu as MenuItem["name"];
+    () => route.name,
+    (name) => {
+      const tabName = getTabNameByRoute(name);
+      if (tabName) {
+        currentTab.value = tabName;
+      }
     }
 );
 
@@ -103,8 +119,24 @@ interface TabClickEvent {
 }
 
 const onTabClick = (tab: TabClickEvent) => {
+  const target = profileTabs.find((item) => item.name === tab.name);
+  const rollback = () => {
+    currentTab.value = getTabNameByRoute(route.name) ?? 'album';
+  };
+  // 未绑定路由或路由未注册时直接提示，避免 vue-router 抛出 No match 错误
+  if (!target?.routeName || !router.hasRoute(target.routeName)) {
+    showToast('该功能暂未开放');
+    rollback();
+    return;
+  }
   currentTab.value = tab.name;
-  router.push({name: tab.name});
+  if (route.name === target.routeName) {
+    return;
+  }
+  router.push({name: target.routeName}).catch(() => {
+    showToast('页面跳转失败');
+    rollback();
+  });
 };
 
 const handlePublishClick = () => {
