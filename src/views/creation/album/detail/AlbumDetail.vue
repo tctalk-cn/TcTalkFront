@@ -18,8 +18,8 @@
           <section class="description_right">
             <h4 class="description_title ellipsis">{{ albumInfo.name }}</h4>
             <p class="description_text">
-              <img :src="creatorMember.avatarUrl" alt=""/>
-              听友 {{ creatorMember.nickname }}({{ creatorMember.uid }})
+              <img :src="creatorAvatarSrc" alt="" @error="onCreatorAvatarError"/>
+              听友 {{ creatorMember.nickname || '匿名听友' }}<template v-if="creatorMember.uid">({{ creatorMember.uid }})</template>
             </p>
             <p class="description_promotion ellipsis">{{ albumInfo.sellPoint }}</p>
           </section>
@@ -51,52 +51,55 @@
     <div class="album-creator-team">
       <span>创作团队</span>
       <p class="creator-team-text">
-        <img :src="creatorMember.avatarUrl" alt=""/>
-        听友 {{ creatorMember.nickname }}({{ creatorMember.uid }})
+        <img :src="creatorAvatarSrc" alt="" @error="onCreatorAvatarError"/>
+        听友 {{ creatorMember.nickname || '匿名听友' }}<template v-if="creatorMember.uid">({{ creatorMember.uid }})</template>
       </p>
     </div>
     <!--浮动面板-->
     <van-floating-panel v-model:height="height" :anchors="anchors">
       <div class="media-container">
         <div class="media-container__header">
-          <van-grid :column-num="2" :border="false">
-            <van-grid-item>
-              <van-button v-if="latestListenHistory?.mediaTitle"
-                          icon="play-circle"
-                          type="default"
-                          size="normal"
-                          class="w-full text-xs"
-              >
-                继续播放
-                <van-divider vertical :hairline="false"/>
-                <span class="last-play-media-name">{{ latestListenHistory?.mediaTitle }}</span>
-              </van-button>
-              <van-button v-else icon="play-circle" type="default" size="normal" class="w-full text-xs">
-                开始播放
-                <van-divider vertical :hairline="false"/>
-              </van-button>
-            </van-grid-item>
-            <van-grid-item>
-              <van-button icon="add" type="default" size="normal" class="w-full text-xs"
-                          v-if="!isSubscribed"
-                          @click="addSubscription(albumInfo.creatorMemberId,albumInfo.id)">
-                免费订阅
-              </van-button>
-              <van-button type="default" size="normal" class="w-full text-xs"
-                          v-else
-                          @click="cancelSubscription(albumInfo.creatorMemberId,albumInfo.id)">
-                已订阅
-              </van-button>
-            </van-grid-item>
-          </van-grid>
+          <button class="action-btn action-btn--play" type="button">
+            <van-icon name="play" class="icon"/>
+            <span class="text">{{ latestListenHistory?.mediaTitle ? '继续播放' : '开始播放' }}</span>
+            <span v-if="latestListenHistory?.mediaTitle" class="sub ellipsis">{{ latestListenHistory.mediaTitle }}</span>
+          </button>
+          <button
+              v-if="!isSubscribed"
+              class="action-btn action-btn--sub"
+              type="button"
+              @click="addSubscription(albumInfo.creatorMemberId, albumInfo.id)"
+          >
+            <van-icon name="plus" class="icon"/>
+            <span class="text">免费订阅</span>
+          </button>
+          <button
+              v-else
+              class="action-btn action-btn--subbed"
+              type="button"
+              @click="cancelSubscription(albumInfo.creatorMemberId, albumInfo.id)"
+          >
+            <van-icon name="success" class="icon"/>
+            <span class="text">已订阅</span>
+          </button>
         </div>
         <div class="media-container__tabs">
           <!-- 内容 -->
-          <van-tabs v-model:active="currentActivity" lazy-render @clickTab="onTabClick" animated :scrollspy="false">
+          <van-tabs
+              v-model:active="currentActivity"
+              class="media-tabs"
+              lazy-render
+              shrink
+              @clickTab="onTabClick"
+              animated
+              :scrollspy="false"
+          >
             <van-tab v-for="(item) in mediaMenus" :key="item.name" :name="item.name">
               <template #title>
-                <van-icon v-if="item.icon" :name="item.icon"/>
-                <div v-if="!item.icon"> {{ item.label }}</div>
+                <span class="tab-title">
+                  <van-icon v-if="item.icon" :name="item.icon"/>
+                  <template v-else>{{ item.label }}</template>
+                </span>
               </template>
             </van-tab>
           </van-tabs>
@@ -116,13 +119,14 @@
 </template>
 <script setup lang="ts">
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
-import {onMounted, onUnmounted, ref, toRefs, watch} from "vue";
+import {onMounted, onUnmounted, ref, toRefs, watch, computed} from "vue";
 import {showToast} from "vant";
 import {UmsMember} from "@/models/member.ts";
 import {useRoute, useRouter} from "vue-router";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useProfileStore} from "@/stores/member_store.ts";
 import {MemberListenHistory} from "@/models/member_listen_history.ts";
+import defaultAvatarUrl from "@/assets/images/avatar_default.png";
 
 const headerTitle = ref("专辑详情");
 // 是否展示专辑的分享面板
@@ -150,6 +154,18 @@ const anchors = [
 ];
 const height = ref(anchors[4]);
 const creatorMember = ref({} as UmsMember)
+// 创作团队头像：未设置头像或图片加载失败时统一回退到默认头像
+const creatorAvatarFailed = ref(false);
+const creatorAvatarSrc = computed(() => {
+  const url = creatorMember.value?.avatarUrl;
+  if (creatorAvatarFailed.value || !url) {
+    return defaultAvatarUrl;
+  }
+  return url;
+});
+const onCreatorAvatarError = () => {
+  creatorAvatarFailed.value = true;
+};
 const albumId = route.query.albumId as string;
 const albumCreatorMemberId = route.query.albumCreatorMemberId as string;
 const shareOptions = [
@@ -380,18 +396,27 @@ const onAlbumShareSelect = (option) => {
 
       .description_statistics {
         position: relative;
-        margin-top: 1.5rem;
-        margin-bottom: 1rem;
+        margin-top: 1.2rem;
+        margin-bottom: 0.8rem;
         width: 100%;
         display: flex;
-        justify-content: space-evenly;
+        justify-content: space-between;
+        gap: 0.4rem;
 
         p {
-          @include sc(1rem, #dfe2e8);
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          @include sc(1rem, #fff);
+          font-weight: 700;
 
           span {
-            margin-left: 0.2rem;
-            font-weight: bold; // 设置字体加粗
+            margin-left: 0;
+            margin-top: 0.15rem;
+            font-size: 0.6rem;
+            font-weight: 400;
+            color: rgba(255, 255, 255, 0.65);
           }
         }
       }
@@ -429,50 +454,204 @@ const onAlbumShareSelect = (option) => {
 
   .album-creator-team {
     position: relative;
-    top: 0;
-    left: 1rem;
-    margin-right: 2rem;
-    bottom: 0;
-    padding: 0.25rem;
-    background-color: rgba(237, 237, 237, 0.8); /* 0.8 为透明度，可根据需要调整 */
-    border-radius: 0.5rem; /* 设置圆角 */
+    margin: 0 1rem 0.5rem;
+    padding: 0.6rem 0.8rem;
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 0.6rem;
 
     span {
+      display: block;
       text-align: left;
-      font-weight: bold;
-      @include sc(1rem, #fff);
+      font-weight: 600;
+      @include sc(0.8rem, #fff);
       margin-bottom: 0.4rem;
     }
 
     .creator-team-text {
-      @include sc(.8rem, #fff);
-      margin-bottom: 0.3rem;
+      display: flex;
+      align-items: center;
+      @include sc(0.75rem, rgba(255, 255, 255, 0.85));
+      margin-bottom: 0;
 
       img {
-        @include wh(4rem, 4rem);
+        @include wh(2rem, 2rem);
         display: inline-block;
         border-radius: 50%;
         vertical-align: middle;
-        margin-right: 0.2rem;
+        margin-right: 0.4rem;
+        flex: none;
       }
-
     }
   }
 
 }
 
+/* Vant 浮动面板把插槽包在 __content 里，需让它成为可约束的 flex 列，
+   否则 .media-container 的 flex:1 不生效、列表无法滚动 */
+:deep(.van-floating-panel__content) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .media-container {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
 
-  &____header {
-
+  &__header {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.9rem 0.8rem 0.7rem;
   }
 
   &__tabs {
-    margin-bottom: 0.5rem;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 0;
+
+    :deep(.van-tabs) {
+      flex: none;
+    }
   }
 
   &__content {
-    padding: 0 0.5rem;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 0 0.2rem 0.5rem;
   }
 }
+
+/* 播放 / 订阅按钮 */
+.action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  height: 2.4rem;
+  padding: 0 0.9rem;
+  border: none;
+  border-radius: 1.2rem;
+  font-size: $font-size;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+
+  .icon {
+    flex: none;
+    font-size: 0.9rem;
+  }
+
+  .text {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .sub {
+    flex: 1;
+    min-width: 0;
+    max-width: 6rem;
+    font-size: $font-size-sm;
+    font-weight: 400;
+    opacity: 0.85;
+    padding-left: 0.4rem;
+    border-left: 1px solid rgba(255, 255, 255, 0.4);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &--play {
+    flex: 1;
+    min-width: 0;
+    color: #fff;
+    background: linear-gradient(135deg, #4a8cf7 0%, #3182e8 100%);
+    box-shadow: 0 2px 8px rgba(49, 144, 232, 0.35);
+  }
+
+  &--sub {
+    flex: none;
+    color: #3182e8;
+    background: #eef5fe;
+    box-shadow: inset 0 0 0 1px rgba(49, 130, 232, 0.25);
+  }
+
+  &--subbed {
+    flex: none;
+    color: #969799;
+    background: #f5f6f8;
+    box-shadow: inset 0 0 0 1px #ebedf0;
+  }
+}
+
+/* tab 栏 */
+.media-tabs {
+  :deep(.van-tabs__wrap) {
+    height: 2.4rem;
+    padding: 0 0.8rem;
+    margin-bottom: 0.5rem;
+
+    &::after {
+      display: none;
+    }
+  }
+
+  :deep(.van-tab) {
+    flex: none;
+    padding: 0 0.9rem;
+    border-radius: 1rem;
+    transition: background 0.2s ease;
+  }
+
+  :deep(.van-tab__text) {
+    font-size: $font-size;
+    color: #646566;
+  }
+
+  :deep(.van-tab--active) {
+    background: #eef5fe;
+
+    .van-tab__text {
+      font-weight: 600;
+      color: #3182e8;
+    }
+
+    .tab-title .van-icon {
+      color: #3182e8;
+    }
+  }
+
+  :deep(.van-tabs__line) {
+    display: none;
+  }
+
+  :deep(.van-tabs__nav) {
+    gap: 0.4rem;
+    padding-bottom: 0;
+  }
+}
+
+.tab-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+
+  .van-icon {
+    font-size: 1rem;
+    color: #969799;
+  }
+}
+
 </style>

@@ -1,33 +1,35 @@
 <template>
   <div class="show-container">
-    <!-- 修改这里 -->
     <div class="show-header">
       <div class="show-title">{{ title }}</div>
       <div class="show-right">
         <span>{{ displayDate }}</span>
       </div>
     </div>
-    <div class="show-tag">
-      <van-tag type="default" plain v-if="isVideo">视频</van-tag>
-      <van-tag type="default" plain v-if="isAudio">音频</van-tag>
-      <van-tag type="primary" plain v-if="pin2Top" class="ml-1">置顶</van-tag>
-    </div>
+    <p v-if="description" class="show-desc">{{ description }}</p>
     <div class="show-footer">
-      <div class="show-count">
-        <p v-if="showPlayCount">
-          <IconPark :icon="isVideo?Play:Headset"
-                    theme="filled"
-                    :size="12"
-                    @click="onPlay"/>
-          <span> {{ useNumberFormat(playCount || 0) }}</span>
-        </p>
-        <p v-if="showCommentCount">
-          <IconPark :icon="AlarmClock"
-                    theme="filled"
-                    :size="12"
-                    @click="onPlay"/>
-          <span> {{ useFormatDuring(durationInMs / 1000 || 0) }}</span>
-        </p>
+      <div class="show-meta">
+        <div class="show-tag">
+          <van-tag type="default" plain v-if="isVideo">视频</van-tag>
+          <van-tag type="default" plain v-if="isAudio">音频</van-tag>
+          <van-tag type="primary" plain v-if="pin2Top">置顶</van-tag>
+        </div>
+        <div class="show-count">
+          <p v-if="showPlayCount">
+            <IconPark :icon="isVideo?Play:Headset"
+                      theme="filled"
+                      :size="12"
+                      @click="onPlay"/>
+            <span> {{ useNumberFormat(playCount || 0) }}</span>
+          </p>
+          <p v-if="showCommentCount">
+            <IconPark :icon="AlarmClock"
+                      theme="filled"
+                      :size="12"
+                      @click="onPlay"/>
+            <span> {{ useFormatDuring(durationInMs / 1000 || 0) }}</span>
+          </p>
+        </div>
       </div>
       <div class="show-actions">
         <van-icon name="video-o" v-if="isVideo" @click="onPlay"/>
@@ -97,88 +99,112 @@ const displayDate = computed(() => {
 
 .show-container {
   display: flex;
-  margin: 0.2rem 0.2rem;
-  background-color: #fff;
-  border-radius: $border-radius;
-  box-shadow: 0 0.2rem 0.4rem rgba(0, 0, 0, 0.08);
-  padding: $padding-sm $padding;
-  flex-grow: 1;
   flex-direction: column;
+  margin: 0.25rem 0.2rem;
+  background-color: #fff;
+  border: 1px solid #eef0f3;
+  border-radius: 0.6rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  padding: 0.6rem 0.7rem;
   overflow: hidden;
   transition: box-shadow 0.2s ease-in-out;
 
-  &:hover {
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+  &:active {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
   }
 
   .show-header {
     display: flex;
-    justify-content: space-between; /* 让标题和日期分开 */
+    justify-content: space-between;
     align-items: center;
-    margin-bottom: 0.4rem;
-    border-bottom: 0.1rem solid #f0f0f0;
+    gap: 0.5rem;
 
     .show-title {
-      font-size: $font-size-mx;
-      font-family: Arial, serif;
-      font-weight: bold;
-      color: #333;
-      flex-grow: 1; /* 让标题占满剩余空间 */
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #1f2329;
+      flex: 1;
+      min-width: 0;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
     .show-right {
-      flex-shrink: 0; /* 防止被挤压 */
-      font-size: $font-size;
-      color: #999;
-      margin-left: 1rem;
+      flex-shrink: 0;
+      font-size: 0.65rem;
+      color: #9aa0a6;
     }
   }
 
-  .show-tag {
-    display: flex;
-    gap: $gap-xs;
-    margin-top: 0.4rem;
-    margin-bottom: 0.4rem;
+  .show-desc {
+    margin-top: 0.3rem;
+    font-size: 0.7rem;
+    line-height: 1.5;
+    color: #6b7280;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
   }
 
   .show-footer {
     display: flex;
     align-items: center;
-    margin-top: auto; /* Pushes the footer to the bottom */
-    width: 100%; /* 让 footer 占满 .program-description */
+    margin-top: 0.5rem;
 
-    .show-count {
-      flex-grow: 1; // 让它占据剩余空间
+    .show-meta {
+      flex: 1;
+      min-width: 0;
       display: flex;
-      font-size: $font-size;
-      color: #999;
-      gap: 0.3rem;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
 
-      p {
+      .show-tag {
         display: flex;
-        align-items: center; /* Ensures icons and text in each <p> are vertically centered */
-        margin-right: 0.4rem;
+        gap: 0.25rem;
+      }
 
-        span {
-          margin-left: 0.2rem;
+      .show-count {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        font-size: 0.65rem;
+        color: #8a9099;
+
+        p {
+          display: flex;
+          align-items: center;
+          margin: 0;
+
+          span {
+            margin-left: 0.15rem;
+          }
         }
       }
     }
 
     .show-actions {
       display: flex;
-      gap: $gap-xs;
+      gap: 0.5rem;
       align-items: center;
-      justify-content: flex-end; /* 让图标对齐 */
-      flex-shrink: 0; /* 确保不会被压缩 */
-      margin-left: auto; /* 关键：推到最右侧 */
+      justify-content: flex-end;
+      flex-shrink: 0;
+      margin-left: 0.5rem;
+
+      .van-icon {
+        font-size: 18px;
+        color: #5f6672;
+        padding: 0.15rem;
+        border-radius: 50%;
+
+        &:active {
+          background: #f2f3f5;
+        }
+      }
     }
   }
-
 }
 
 .show-popup-content {

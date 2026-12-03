@@ -2,14 +2,14 @@
   <div class="show-list-container">
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
       <div class="media-list-header">
-        <p>总数量：{{ totalCount }}</p>
-        <van-icon
-            :name="isAscending ? 'ascending' : 'descending'"
-            @click="toggleSortOrder"
-            color="#1989fa"
-            size="24"
-            title="点击切换排序"
-        />
+        <p>共 {{ totalCount }} 个节目</p>
+        <div class="sort-toggle" @click="toggleSortOrder">
+          <van-icon
+              :name="isAscending ? 'ascending' : 'descending'"
+              size="14"
+          />
+          <span>{{ isAscending ? '正序' : '倒序' }}</span>
+        </div>
       </div>
       <van-list
           v-model:loading="loading"
@@ -145,14 +145,35 @@ const sortedList = computed(() => {
 <style lang="scss" scoped>
 .show-list-container {
   margin: 0.4rem 0.2rem;
-  background-color: $body-bg;
 
   .media-list-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: $padding-sm $padding-md;
-    font-size: $font-size;
+    padding: 0.4rem 0.6rem;
+    margin-bottom: 0.3rem;
+    background: #f7f8fa;
+    border-radius: 0.5rem;
+    font-size: 0.7rem;
+
+    p {
+      margin: 0;
+      font-weight: 600;
+      color: #1f2329;
+    }
+
+    .sort-toggle {
+      display: flex;
+      align-items: center;
+      gap: 0.2rem;
+      color: #3190e8;
+      font-size: 0.65rem;
+      cursor: pointer;
+
+      &:active {
+        opacity: 0.7;
+      }
+    }
   }
 }
 </style>

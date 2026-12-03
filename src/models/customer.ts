@@ -1,0 +1,154 @@
+/**
+ * 客服会话相关数据模型，与 talk-customer 模块返回结构保持一致
+ */
+
+export class EnterSessionParams {
+    /**
+     * 订单ID
+     */
+    orderId?: string;
+
+    /**
+     * 订单号
+     */
+    orderNo?: string;
+
+    /**
+     * 订单类型
+     */
+    orderType?: string;
+
+    /**
+     * 商品名称
+     */
+    productName?: string;
+
+    /**
+     * 商品图片
+     */
+    productImgUrl?: string;
+
+    /**
+     * 入口来源，默认 order_detail
+     */
+    entrySource?: string;
+}
+
+export class CsAgent {
+    id: string;
+    agentNo: string;
+    agentName: string;
+    nickname?: string;
+    avatar?: string;
+    onlineStatus: number;
+    maxSessions: number;
+    currentSessions: number;
+}
+
+export class CsSession {
+    id: string;
+    sessionNo: string;
+    memberId: string;
+    memberNickname?: string;
+    memberAvatar?: string;
+    orderId?: string;
+    orderNo?: string;
+    orderType?: string;
+    productName?: string;
+    productImgUrl?: string;
+    /**
+     * 0排队中 1接待中 2已结束
+     */
+    status: number;
+    agentId?: string;
+    agentName?: string;
+    agentAvatar?: string;
+    lastMessage?: string;
+    lastMessageType?: string;
+    lastMessageTime?: string;
+    memberUnread?: number;
+    agentUnread?: number;
+    createTime?: string;
+}
+
+export class CsMessage {
+    id: string;
+    sessionId: string;
+    clientMsgId?: string;
+    /**
+     * MEMBER / AGENT / SYSTEM
+     */
+    senderType: string;
+    senderId?: string;
+    senderName?: string;
+    senderAvatar?: string;
+    /**
+     * TEXT / IMAGE / ORDER / SYSTEM
+     */
+    msgType: string;
+    content: string;
+    extJson?: string;
+    readStatus?: number;
+    createTime?: string;
+    /**
+     * 仅前端使用：发送中状态
+     */
+    sending?: boolean;
+    /**
+     * 仅前端使用：发送失败
+     */
+    failed?: boolean;
+}
+
+export class CustomerSessionDetail {
+    session: CsSession;
+    messages: CsMessage[];
+    agent?: CsAgent;
+    memberOnline?: boolean;
+    websocketUrl?: string;
+}
+
+/**
+ * 订单卡片消息扩展信息，msgType=ORDER 时写入 extJson
+ */
+export interface CsOrderCardExt {
+    /**
+     * 订单ID
+     */
+    orderId?: string;
+
+    /**
+     * 订单号
+     */
+    orderNo?: string;
+
+    /**
+     * 订单类型，如 vip
+     */
+    orderType?: string;
+
+    /**
+     * 商品名称
+     */
+    productName?: string;
+
+    /**
+     * 商品图片
+     */
+    productImgUrl?: string;
+
+    /**
+     * 实付金额
+     */
+    payAmount?: string;
+
+    /**
+     * 订单状态
+     */
+    orderStatus?: number;
+
+    /**
+     * 退款状态：0未申请 1退款中 2已退款 3退款失败
+     */
+    refundStatus?: number;
+}
