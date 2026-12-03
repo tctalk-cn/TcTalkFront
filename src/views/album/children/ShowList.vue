@@ -23,8 +23,10 @@
           <Show
               :title="item.title"
               :description="item.description"
+              :cover-url="item.coverUrl"
               show-comment-count
-              :play-count="item.commentCount"
+              :comment-count="item.commentCount"
+              :play-count="item.playCount"
               showPlayCount
               :media-type="item.mediaType"
               :create-time="item.createTime"

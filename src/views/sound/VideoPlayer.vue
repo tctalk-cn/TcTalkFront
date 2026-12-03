@@ -447,8 +447,11 @@ const sendBarrage = async () => {
 const safePlay = async (video: HTMLVideoElement) => {
   try {
     await video.play();
-  } catch (err) {
-    console.warn("Play failed:", err);
+  } catch (err: any) {
+    // AbortError 是上一次 play() 被新的 loadSource 打断，属于正常时序，不打印
+    if (err?.name !== 'AbortError') {
+      console.warn("Play failed:", err);
+    }
   }
 };
 
