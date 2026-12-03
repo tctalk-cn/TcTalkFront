@@ -2,32 +2,53 @@
   <div class="video-description-container">
     <HeaderTop head-title="简介" go-back='true'>
       <template #actions>
-        <span class="confirm-text" @click="confirm">确认</span>
+        <button type="button" class="confirm-btn" @click="confirm">确认</button>
       </template>
     </HeaderTop>
-    <section class="video-description-input">
-      <textarea class="w-full textarea" v-model="videoDescription" placeholder="请输入简介"></textarea>
-    </section>
-    <section class="video-description-input-suggest">
-      <div class="video-description-input-suggest-content">
-        <van-row>
-          <van-col span="4">
-            <span style="font-size: 0.8rem;color: #666666;">推荐小标题</span>
-          </van-col>
-          <van-col span="5">
-            <van-button size="mini" round @click="addText('本期主题：')">本期主题</van-button>
-          </van-col>
-          <van-col span="5">
-            <van-button size="mini" round @click="addText('主播介绍：')">主播介绍</van-button>
-          </van-col>
-          <van-col span="5">
-            <van-button size="mini" round @click="addText('精彩剧透：')">精彩剧透</van-button>
-          </van-col>
-          <van-col span="5">
-            <van-button size="mini" round @click="addText('嘉宾介绍：')">嘉宾介绍</van-button>
-          </van-col>
-        </van-row>
+
+    <section class="video-description-body">
+      <div class="desc-card">
+        <div class="desc-card__head">
+          <span class="desc-card__label">
+            <van-icon name="description" />
+            视频简介
+          </span>
+          <span class="desc-card__count">
+            <em>{{ videoDescription.length }}</em>/1000
+          </span>
+        </div>
+
+        <van-field
+            v-model="videoDescription"
+            class="desc-field"
+            type="textarea"
+            rows="8"
+            maxlength="1000"
+            :border="false"
+            placeholder="说说这期的内容，让人听完标题就想点进来"
+        />
       </div>
+
+      <div class="quick-insert">
+        <p class="quick-insert__title">常用句式</p>
+        <div class="quick-insert__chips">
+          <button
+              v-for="item in quickTexts"
+              :key="item.text"
+              type="button"
+              class="quick-chip"
+              @click="addText(item.text)"
+          >
+            <van-icon name="plus" />
+            {{ item.label }}
+          </button>
+        </div>
+      </div>
+
+      <p class="desc-tip">
+        <van-icon name="info-o" />
+        不同小节之间用换行分开，阅读更清楚
+      </p>
     </section>
   </div>
 </template>
@@ -42,6 +63,15 @@ import {useVideoStore} from "@/stores/video_store.ts";
 const router = useRouter();
 const showLoading = ref(true);
 const {videoDescription} = storeToRefs(useVideoStore());
+
+// 常用句式：点一下把前缀插到光标内容后面
+const quickTexts = [
+  {label: '本期主题', text: '本期主题：'},
+  {label: '主播介绍', text: '主播介绍：'},
+  {label: '精彩剧透', text: '精彩剧透：'},
+  {label: '嘉宾介绍', text: '嘉宾介绍：'},
+];
+
 onMounted(() => {
   showLoading.value = false;
 })
@@ -56,7 +86,6 @@ const addText = (text: string) => {
 </script>
 
 <style lang="scss" scoped>
-
 .video-description-container {
   position: fixed;
   top: 0;
@@ -68,67 +97,176 @@ const addText = (text: string) => {
   z-index: 9999;
   display: flex;
   flex-direction: column;
-  background-color: #f5f5f5;
+  background-color: #f5f6f8;
 
-  font-size: $font-size-sm;
+  // 头部“确认”改成白色胶囊按钮，不再受图标圆形尺寸约束
+  :deep(#head_top .head-right .actions-wrapper) {
+    height: auto;
+    align-items: center;
+  }
 
-  .video-description-input {
-    flex: 0.6;
+  .confirm-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 1.2rem;
+    padding: 0 0.55rem;
+    border: none;
+    border-radius: 0.6rem;
+    background: rgba(255, 255, 255, 0.2);
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.15s, transform 0.1s;
 
-    .textarea {
-      @include sc(.6rem, #000);
-      width: 100%;
-      height: 100%;
-      border: 1px solid #ccc;
-      border-radius: 4px;
-      padding: 0.5rem;
-      resize: none;
-      box-sizing: border-box;
+    &:active {
+      background: rgba(255, 255, 255, 0.32);
+      transform: scale(0.96);
     }
   }
 
-  .video-description-input-suggest {
-    flex: 0.4;
-    padding: 0.5rem;
+  .video-description-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0.6rem 0.5rem;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+  }
 
-    .video-description-input-suggest-content {
-      .van-row {
-        margin: 0.5rem 0;
+  .desc-card {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 9rem;
+    padding: 0.55rem 0.55rem 0.4rem;
+    background: #fff;
+    border-radius: 0.6rem;
+    box-shadow: 0 0.1rem 0.5rem rgba(31, 45, 61, 0.05);
 
-        .van-col {
-          display: flex;
-          justify-content: center;
+    &__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 0.4rem;
+      border-bottom: 1px solid #f2f4f7;
+    }
 
-          .van-button {
-            width: 90%;
-          }
-        }
+    &__label {
+      display: flex;
+      align-items: center;
+      gap: 0.2rem;
+      color: #1f2d3d;
+      font-size: 0.72rem;
+      font-weight: 600;
+
+      .van-icon {
+        color: $blue;
+        font-size: 0.8rem;
+      }
+    }
+
+    &__count {
+      color: #b6bec8;
+      font-size: 0.6rem;
+
+      em {
+        color: $blue;
+        font-style: normal;
+        font-weight: 600;
       }
     }
   }
 
-  // 头部右侧“确认”：放开 HeaderTop 里固定 1.2rem 的圆形尺寸，文字不换行
-  :deep(#head_top .head-right .actions-wrapper) {
-    width: auto;
-    min-width: 1.2rem;
-    height: 1.2rem;
+  .desc-field {
+    flex: 1;
+    display: flex;
+    padding: 0.45rem 0 0;
+    background: transparent;
+
+    :deep(.van-field__body) {
+      flex: 1;
+      width: 100%;
+    }
+
+    :deep(.van-field__control) {
+      height: 100%;
+      min-height: 6rem;
+      padding: 0;
+      color: #1f2d3d;
+      font-size: 0.76rem;
+      line-height: 1.85;
+      background: transparent;
+      caret-color: $blue;
+
+      &::placeholder {
+        color: #c2c8d0;
+        font-size: 0.72rem;
+      }
+    }
+  }
+
+  .quick-insert {
+    margin-top: 0.55rem;
+
+    &__title {
+      margin: 0 0 0.35rem 0.15rem;
+      color: #9aa3ad;
+      font-size: 0.62rem;
+    }
+
+    &__chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+  }
+
+  .quick-chip {
+    display: flex;
+    align-items: center;
+    gap: 0.12rem;
+    height: 1.15rem;
     padding: 0 0.45rem;
-    border-radius: 0.6rem;
-  }
-
-  .confirm-text {
-    color: #fff;
-    font-size: 0.7rem;
+    border: 1px solid #dce8fb;
+    border-radius: 0.575rem;
+    background: #eef5fe;
+    color: #2f88e0;
+    font-size: 0.64rem;
     line-height: 1;
-    white-space: nowrap;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.15s, transform 0.1s;
+
+    .van-icon {
+      font-size: 0.62rem;
+    }
+
+    &:active {
+      background: #e0edfd;
+      transform: scale(0.96);
+    }
+  }
+
+  .desc-tip {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    margin: 0.5rem 0.15rem 0;
+    color: #9aa3ad;
+    font-size: 0.6rem;
+    line-height: 1.5;
+
+    .van-icon {
+      flex: none;
+      color: #b6bec8;
+      font-size: 0.68rem;
+    }
   }
 }
-
-.header_style {
-  @include sc(.65rem, #333);
-  line-height: 2rem;
-}
-
-
 </style>
