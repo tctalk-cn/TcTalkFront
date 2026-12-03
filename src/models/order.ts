@@ -144,6 +144,11 @@ export class OrderDTO {
     refundBlock: boolean;
 
     /**
+     * 退款状态：0无退款，1退款中，2已退款，3退款失败
+     */
+    refundStatus?: number;
+
+    /**
      * 星数
      */
     userScore: number;

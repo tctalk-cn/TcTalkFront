@@ -18,7 +18,7 @@ axios.interceptors.request.use(
     (config: AxiosRequestConfig | any) => {
         // 添加 CORS 头部信息
         config.headers['Access-Control-Allow-Origin'] = '*';
-        // 读取 localStorage 中的 token
+        // 读取 localStorage 中的 token，无 token 时不发送 Authorization，避免网关收到空的 "Bearer "
         const profileRaw = localStorage.getItem('userProfile');
         let token = '';
         if (profileRaw) {
@@ -29,8 +29,9 @@ axios.interceptors.request.use(
                 console.warn('Failed to parse profile from localStorage:', e);
             }
         }
-        // config.headers['Access-Control-Allow-Methods'] = 'POST, GET, OPTIONS';
-        config.headers['Authorization'] = 'Bearer ' + token;
+        if (token) {
+            config.headers['Authorization'] = 'Bearer ' + token;
+        }
         config.params = {
             ...config.params,
             t: Date.now(),
@@ -52,6 +53,22 @@ axios.interceptors.response.use(
         return Promise.reject(error);
     }
 );
+
+/**
+ * 统一错误对象：优先返回后端响应体（附带 HTTP 状态码），
+ * 网络层/跨域失败（没有 response）时返回原始 error，避免调用方拿到 undefined。
+ */
+const normalizeError = (err: any) => {
+    const response = err?.response;
+    if (!response) {
+        return err;
+    }
+    const body = response.data;
+    if (body && typeof body === 'object') {
+        return {...body, status: response.status};
+    }
+    return err;
+};
 
 interface Http {
     get<T>(url: string, params?: unknown): Promise<T>;
@@ -76,7 +93,7 @@ const http: Http = {
                     resolve(res.data);
                 })
                 .catch((err) => {
-                    reject(err.data);
+                    reject(normalizeError(err));
                 });
         });
     },
@@ -95,7 +112,7 @@ const http: Http = {
                     resolve(res.data);
                 })
                 .catch((err) => {
-                    reject(err.data);
+                    reject(normalizeError(err));
                 });
         });
     },
@@ -108,7 +125,7 @@ const http: Http = {
                     resolve(res.data);
                 })
                 .catch((err) => {
-                    reject(err.data);
+                    reject(normalizeError(err));
                 });
         });
     },
@@ -121,7 +138,7 @@ const http: Http = {
                     resolve(res.data);
                 })
                 .catch((err) => {
-                    reject(err.data);
+                    reject(normalizeError(err));
                 });
         });
     },
@@ -136,7 +153,7 @@ const http: Http = {
                     resolve(res.data);
                 })
                 .catch((err) => {
-                    reject(err.data);
+                    reject(normalizeError(err));
                 });
         });
     },
@@ -154,3 +171,4 @@ const http: Http = {
 };
 
 export default http;
+

@@ -105,7 +105,11 @@ const router = createRouter({
                         path: '/creative/albumCreativeDetail',
                         name: Pages.albumCreativeDetail,
                         component: () => import("@/views/creation/album/detail/AlbumDetail.vue"),
-                        redirect: {name: Pages.albumCreativeVideoList},
+                        meta: {
+                            showTabBar: false
+                        },
+                        // 用函数形式重定向，否则 query（albumId / albumCreatorMemberId）会被丢掉
+                        redirect: (to) => ({name: Pages.albumCreativeShowList, query: to.query}),
                         children: [
                             {
                                 path: 'albumCreativeVideoList',
@@ -326,6 +330,12 @@ const router = createRouter({
                 path: '/orderCenter/orderDetail',
                 name: Pages.orderDetail,
                 component: () => import("@/views/order/OrderDetail.vue"),
+            },
+            // 售后详情
+            {
+                path: '/orderCenter/afterSaleDetail',
+                name: Pages.afterSaleDetail,
+                component: () => import("@/views/order/AfterSaleDetail.vue"),
             },
             // 订单评论
             {

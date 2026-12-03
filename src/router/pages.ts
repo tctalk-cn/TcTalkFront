@@ -66,5 +66,6 @@ export const Pages = {
     pendingPaymentOrders:'pendingPaymentOrders',
     commentOrders:'commentOrders',
     orderDetail:'orderDetail',
+    afterSaleDetail:'afterSaleDetail',
     orderCommentWrite:'orderCommentWrite',
 }

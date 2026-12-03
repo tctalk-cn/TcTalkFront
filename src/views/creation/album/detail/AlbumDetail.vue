@@ -202,7 +202,7 @@ const mediaMenus: MenuItem[] = [
   }
 ];
 
-const currentActivity = ref<string>(route.meta.menu as string ?? "albumVideoList");
+const currentActivity = ref<string>(route.meta.menu as string ?? "albumCreativeShowList");
 watch(
     () => route.meta.menu,
     (menu) => {
@@ -211,6 +211,12 @@ watch(
 );
 // tab点击切换页面
 const onTabClick = (tab) => {
+  // “更多”等未注册的子页面不做跳转，避免 No match 报错
+  if (!router.hasRoute(tab.name)) {
+    showToast('该功能暂未开放');
+    currentActivity.value = (route.meta.menu as string) ?? 'albumCreativeShowList';
+    return;
+  }
   currentActivity.value = tab.name;
   router.push({
     name: tab.name,
@@ -235,6 +241,28 @@ onMounted(async () => {
     currentActivity.value = route.meta.menu as string;
   }
   await queryAlbum(albumCreatorMemberId, albumId);
+  // 从专辑列表直接进入时 query 只有 albumId，这里补齐评价页/统计卡需要的字段
+  const album = albumInfo.value;
+  if (album && route.name) {
+    try {
+      await router.replace({
+        name: route.name as string,
+        query: {
+          ...route.query,
+          albumId,
+          albumName: album.name,
+          albumCreatorMemberId: album.creatorMemberId ?? albumCreatorMemberId,
+          commentCount: String(album.commentCount ?? 0),
+          recommendPercent: String(album.recommendPercent ?? 0),
+          averagePercent: String(album.averagePercent ?? 0),
+          poorPercent: String(album.poorPercent ?? 0),
+        },
+      });
+    } catch (e) {
+      // 仅用于补全展示参数，失败不影响主流程
+      console.warn('补全专辑详情 query 失败：', e);
+    }
+  }
   isSubscribed.value = await isSubscribedByMember(albumCreatorMemberId, albumId);
   creatorMember.value = await queryMemberById(albumInfo.value.creatorMemberId);
   latestListenHistory.value = await lastListenHistory(albumId);

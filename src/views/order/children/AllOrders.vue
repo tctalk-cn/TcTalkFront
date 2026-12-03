@@ -1,9 +1,9 @@
 <template>
-  <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
+  <van-pull-refresh v-model="refreshing" @refresh="onRefresh" class="order-list-page">
     <van-list
         v-model:loading="loading"
         :finished="finished"
-        finished-text="没有更多了"
+        :finished-text="orderList.length ? '没有更多了' : ''"
         @load="loadOrderData('load')"
     >
       <OrderItem
@@ -11,13 +11,29 @@
           :key="order.id"
           :order="order"
           :show-detail="true"
+          :show-refund="true"
+          :show-after-sale="true"
           @pay="handlePay(order)"
           @comment="handleComment(order)"
           @detail="handleDetail(order)"
+          @refund="handleRefund(order)"
+          @aftersale="handleAfterSale(order)"
           @update-status=""
       />
-      <van-empty v-if="orderList.length === 0" description="暂无订单"/>
+      <van-empty v-if="orderList.length === 0 && !loading" description="暂无订单">
+        <van-button round type="primary" size="small" color="#ff4444" class="empty-btn" @click="router.push('/')">
+          去逛逛
+        </van-button>
+      </van-empty>
     </van-list>
+
+    <!-- 申请退款弹窗 -->
+    <RefundApplyPopup
+        v-model:show="refundPopupVisible"
+        :order="refundOrder"
+        :submit-loading="refundLoading"
+        @submit="handleRefundSubmit"
+    />
   </van-pull-refresh>
 </template>
 <script setup lang="ts">
@@ -27,9 +43,10 @@ import {useOrderStore} from "@/stores/order_store.ts";
 import {OrderDTO} from "@/models/order.ts";
 import {showToast} from "vant";
 import OrderItem from "@/views/order/components/OrderItem.vue";
+import RefundApplyPopup from "@/views/order/components/RefundApplyPopup.vue";
 
 const router = useRouter();
-const {loadOrders} = useOrderStore();
+const {loadOrders, applyRefund} = useOrderStore();
 
 const refreshing = ref(false);
 const loading = ref(false);
@@ -116,6 +133,57 @@ const handleDetail = (order: OrderDTO) => {
     query: {
       orderId: order.id,
       orderNo: order.orderNo,
+    },
+  });
+}
+
+// ================== 申请退款 ===================
+const refundPopupVisible = ref(false);
+const refundLoading = ref(false);
+const refundOrder = ref<OrderDTO | null>(null);
+
+// 打开申请退款弹窗
+const handleRefund = (order: OrderDTO) => {
+  refundOrder.value = order;
+  refundPopupVisible.value = true;
+}
+
+// 提交退款申请
+const handleRefundSubmit = async (payload: { refundReason: string; refundRemark?: string }) => {
+  if (!refundOrder.value) {
+    return;
+  }
+  refundLoading.value = true;
+  try {
+    const res = await applyRefund(refundOrder.value.id, refundOrder.value.orderNo, payload);
+    if (!res?.code || res.code !== "200") {
+      showToast(res?.message || "退款申请提交失败");
+      return;
+    }
+    showToast("退款申请已提交，等待商家处理");
+    // 本地更新退款状态，避免整页刷新丢失滚动位置
+    const target = orderList.value.find(item => item.id === refundOrder.value?.id);
+    if (target) {
+      target.refundStatus = res.data?.refundStatus ?? 1;
+    }
+    refundPopupVisible.value = false;
+  } catch (e) {
+    showToast("退款申请提交失败，请稍后重试");
+  } finally {
+    refundLoading.value = false;
+  }
+}
+
+// 查看售后详情
+const handleAfterSale = (order: OrderDTO) => {
+  const refundStatus = order.refundStatus ?? (order.orderStatus === 7 ? 2 : 0);
+  router.push({
+    path: "/orderCenter/afterSaleDetail",
+    query: {
+      orderId: order.id,
+      orderNo: order.orderNo,
+      orderStatus: String(order.orderStatus),
+      refundStatus: String(refundStatus),
     },
   });
 }

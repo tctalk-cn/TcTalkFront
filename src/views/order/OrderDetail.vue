@@ -41,6 +41,9 @@
       />
 
       <OrderBaseInfoCard :order="vipOrder"/>
+
+      <!-- 联系客服 -->
+      <CustomerServiceEntry @click="openCustomerService"/>
     </div>
 
     <!-- 底部操作 -->
@@ -49,6 +52,19 @@
         :show-cancel="showPay"
         @pay="handlePay(vipOrder)"
         @cancel="handleCancel(vipOrder)"
+    />
+
+    <!-- 客服会话 -->
+    <CustomerChatPopup
+        v-model:show="customerServiceVisible"
+        :order-id="vipOrder.id"
+        :order-no="vipOrder.orderNo"
+        order-type="vip"
+        :order-status="vipOrder.orderStatus"
+        :refund-status="chatRefundStatus"
+        :pay-amount="vipOrder.amountPayable"
+        :product-name="vipOrder.productName"
+        :product-img-url="vipOrder.orderItemDTO?.skuImgUrl"
     />
   </div>
 </template>
@@ -66,6 +82,8 @@ import BenefitList from '@/views/order/components/BenefitList.vue'
 import AutoRenewNotice from '@/views/order/components/AutoRenewNotice.vue'
 import OrderBaseInfoCard from '@/views/order/components/OrderBaseInfoCard.vue'
 import OrderDetailActionBar from '@/views/order/components/OrderDetailActionBar.vue'
+import CustomerServiceEntry from '@/views/order/components/CustomerServiceEntry.vue'
+import CustomerChatPopup from '@/views/order/components/CustomerChatPopup.vue'
 
 import { useOrderStore } from '@/stores/order_store'
 import { VipOrderDTO } from '@/models/order'
@@ -83,6 +101,17 @@ const router = useRouter()
 const { findVipOrderDetail } = useOrderStore()
 
 const vipOrder: Ref<VipOrderDTO | null> = ref(null)
+
+// ================== 客服会话 ===================
+const customerServiceVisible = ref(false)
+
+// 客服卡片上的退款状态：支付状态 2 表示已退款
+const chatRefundStatus = computed(() => (vipOrder.value?.paymentStatus === 2 ? 2 : undefined))
+
+const openCustomerService = () => {
+  if (!vipOrder.value) return
+  customerServiceVisible.value = true
+}
 
 // ================== 前端展示态 ===================
 const displayStatus = computed<DisplayStatus>(() => {

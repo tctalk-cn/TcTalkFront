@@ -1,5 +1,6 @@
 import {defineStore} from "pinia";
 import {CreateVipOrderParams} from "@/models/order.ts";
+import {ApplyRefundParams} from "@/models/refund.ts";
 import {
     useCreateVipOrder,
     useFindPendingVipOrderDetail,
@@ -8,6 +9,7 @@ import {
     useCloseOrderBy,
     useLoadCommentOrders
 } from "@/api/order/order_api.ts";
+import {useApplyRefund, useFindRefundDetail} from "@/api/order/refund_api.ts";
 
 export const useOrderStore = defineStore(
     "orderStore",
@@ -45,6 +47,16 @@ export const useOrderStore = defineStore(
             // 关闭订单
             async closeOrderBy(orderId: string, orderNo: string) {
                 return await useCloseOrderBy(orderId, orderNo);
+            },
+
+            // 申请退款
+            async applyRefund(orderId: string, orderNo: string, params: ApplyRefundParams) {
+                return await useApplyRefund(orderId, orderNo, params);
+            },
+
+            // 查询售后详情
+            async findRefundDetail(orderNo: string) {
+                return await useFindRefundDetail(orderNo);
             },
         },
     }

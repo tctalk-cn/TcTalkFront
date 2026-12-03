@@ -1,20 +1,21 @@
 <template>
-  <article class="album-card">
+  <article class="album-card" @click="navigateToDetail">
     <router-link
         class="album-card__cover"
-        :to="detailRoute"
+        :to="detailRoute()"
         aria-label="查看专辑详情"
+        @click.stop
     >
       <van-image :src="coverUrl" :alt="name" fit="cover"/>
     </router-link>
 
     <div class="album-card__content">
       <div class="album-card__heading">
-        <router-link class="album-card__title" :to="detailRoute">{{ name }}</router-link>
+        <router-link class="album-card__title" :to="detailRoute()" @click.stop>{{ name }}</router-link>
         <span class="album-card__time">{{ formatDateTime(updateTime) }}</span>
       </div>
 
-      <div class="album-card__stats">
+      <div class="album-card__stats" @click.stop>
         <span v-if="showPlayCount" class="album-card__stat album-card__stat--link" @click="navigateToDetail">
           <IconPark :icon="Play" theme="filled" :size="12"/>
           <span>{{ useNumberFormat(playCount || 0) }}</span>
@@ -37,7 +38,7 @@
         </span>
       </div>
 
-      <div class="album-card__actions">
+      <div class="album-card__actions" @click.stop>
         <button type="button" class="album-card__action album-card__action--primary" @click="() => props.onViewData?.()">数据</button>
         <button type="button" class="album-card__action" @click="() => props.onEdit?.()">编辑</button>
         <button type="button" class="album-card__action" @click="() => props.onShare?.()">分享</button>
@@ -117,6 +118,7 @@ const navigateToDetail = () => {
   border: 1px solid rgba(0, 0, 0, 0.04);
   border-radius: 0.75rem;
   box-shadow: 0 2px 10px rgba(17, 24, 39, 0.05);
+  cursor: pointer;
   transition: box-shadow 0.2s ease, transform 0.2s ease;
 
   &:active {
