@@ -2,14 +2,20 @@
   <div class="home">
     <div class="home-header">
       <!--search pop-->
-      <div class="search" @click="goSearch">
-        <van-search
-            readonly
-            placeholder="搜索有声书、主播、专辑"
-            input-align="left"
-            right-icon="audio"
-            @search="goSearch"
-        />
+      <div class="search">
+        <div class="search__field" @click="goSearch">
+          <van-search
+              readonly
+              placeholder="搜索有声书、主播、专辑"
+              input-align="left"
+              right-icon="audio"
+              @search="goSearch"
+          />
+        </div>
+        <!-- 上传入口：视频或音频，默认落到上次使用的专辑 -->
+        <button class="search__plus" aria-label="上传作品" @click.stop="showUploadSheet = true">
+          <van-icon name="plus" size="0.95rem"/>
+        </button>
       </div>
       <!--top bar-->
       <div class="top-bar">
@@ -84,6 +90,16 @@
         </div>
       </van-popup>
     </section>
+
+    <!-- 上传作品选择 -->
+    <van-action-sheet
+        v-model:show="showUploadSheet"
+        :actions="uploadActions"
+        title="上传作品"
+        cancel-text="取消"
+        close-on-click-action
+        @select="onSelectUpload"
+    />
   </div>
 </template>
 <script setup lang="ts">
@@ -109,6 +125,15 @@ const router = useRouter();
 const route = useRoute();
 // 首页搜索框：点击打开搜索页
 const goSearch = () => router.push({name: Pages.search});
+// 上传入口：视频/音频，进入统一上传页
+const showUploadSheet = ref(false);
+const uploadActions: any[] = [
+  {name: "上传视频", subname: "支持 mp4 / mov 等常见格式，200MB 内", type: "video"},
+  {name: "上传音频", subname: "支持 mp3 / m4a / wav 等常见格式，200MB 内", type: "audio"},
+];
+const onSelectUpload = (action: { type?: string }) => {
+  router.push({name: Pages.quickUpload, query: {type: action?.type || "video"}});
+};
 // 是否显示分类对话框
 const showChannelSelectDialog = ref(false);
 
@@ -222,8 +247,35 @@ onMounted(async () => {
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
 
     .search {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
       padding: 0.35rem 0.5rem 0.1rem;
       background-color: #fff;
+
+      &__field {
+        flex: 1;
+        min-width: 0;
+      }
+
+      &__plus {
+        flex-shrink: 0;
+        width: 1.85rem;
+        height: 1.85rem;
+        border: 0;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #ffb27a 0%, #ff7a1a 100%);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 0.12rem 0.3rem rgba(255, 122, 26, 0.35);
+        cursor: pointer;
+
+        &:active {
+          transform: scale(0.94);
+        }
+      }
 
       :deep(.van-search) {
         padding: 0;

@@ -1,26 +1,20 @@
 <template>
   <div class="quick-entries">
-    <div v-for="entry in entries" :key="entry.label" class="quick-entry"
-         @click="$emit('select', entry.label)">
+    <div v-for="entry in HOME_CATEGORIES" :key="entry.code" class="quick-entry"
+         @click="$emit('select', entry.code)">
       <div class="entry-icon" :style="{ background: entry.bg }">
         <van-icon :name="entry.icon" size="1.35rem" color="#fff"/>
       </div>
-      <span>{{ entry.label }}</span>
+      <span>{{ entry.name }}</span>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-defineEmits<{ (e: 'select', category: string): void }>();
+import {HOME_CATEGORIES} from '@/constants/home_categories.ts';
 
-const entries = [
-  {label: '有声小说', icon: 'bookmark-o', bg: 'linear-gradient(135deg,#ff9a44,#fc6076)'},
-  {label: '儿童故事', icon: 'smile-o', bg: 'linear-gradient(135deg,#ffb74d,#ff7043)'},
-  {label: '知识科普', icon: 'bulb-o', bg: 'linear-gradient(135deg,#4facfe,#00c6ff)'},
-  {label: '相声评书', icon: 'music-o', bg: 'linear-gradient(135deg,#a18cd1,#fbc2eb)'},
-  {label: '经典文学', icon: 'fire-o', bg: 'linear-gradient(135deg,#f093fb,#f5576c)'},
-  {label: '人文历史', icon: 'label-o', bg: 'linear-gradient(135deg,#43e97b,#38f9d7)'},
-];
+// 抛出分类 code（如 kids），由调用方决定跳转，URL 中不出现中文
+defineEmits<{ (e: 'select', code: string): void }>();
 </script>
 
 <style lang="scss" scoped>

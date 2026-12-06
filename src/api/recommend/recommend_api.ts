@@ -182,8 +182,10 @@ export async function useGuessYouLikeNovelRecommendAlbums(pageNum: number, pageS
 
 /**
  * 猜你喜欢的儿童类推荐
+ *
+ * @param channelId 频道ID；传 undefined 表示不限频道（跨全站筛选，如"会员专享"）
  */
-export async function useGuessYouLikeChildrenRecommendAlbums(channelId: string, pageNum: number, pageSize: number,
+export async function useGuessYouLikeChildrenRecommendAlbums(channelId: string | undefined, pageNum: number, pageSize: number,
                                                              sortType: number, filterType: number, novelType: number,
                                                              preachingType: number, paidType: number, finishedType: number,
                                                              newNovel: number) {
@@ -192,7 +194,7 @@ export async function useGuessYouLikeChildrenRecommendAlbums(channelId: string, 
         message: string;
         data: CommonPage<Album>
     }>("/recommend_api/recommend/album/guessYouLikeRecommendByChannel", {
-        channelId: channelId,
+        ...(channelId ? {channelId: channelId} : {}),
         pageNum: pageNum, pageSize: pageSize,
         sortType: sortType, filterType, novelType: novelType,
         preachingType: preachingType, paidType: paidType, finishedType: finishedType,

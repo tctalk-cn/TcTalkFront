@@ -123,7 +123,7 @@ const navItems = ref([
   {
     icon: "star-o",
     text: "我的收藏",
-    to: "/creative/center/favorites",
+    to: "/favorites",
   },
 ]);
 
@@ -137,7 +137,7 @@ const createItems = ref([
   {
     icon: "todo-list-o",
     text: "稿件管理",
-    to: "/user/config",
+    to: "/manuscripts",
     badge: ""
   },
   {

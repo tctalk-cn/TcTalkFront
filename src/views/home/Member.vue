@@ -274,12 +274,13 @@ const goAlbum = (album: Album) => {
   });
 };
 
-// 会员专享推荐：filterType=1 即 NovelFilterType.MEMBER，后端按 feeType=MEMBER 过滤
+// 会员专享推荐：filterType=1 即 NovelFilterType.MEMBER，后端按 paid=true 过滤。
+// 不传 channelId 表示跨全站筛选——之前传的是 URL 上的 channelId=0，
+// 那是历史遗留的 magic id，后端不认（实测恒返回空）。
 const loadVipAlbums = async () => {
   loadingVipAlbums.value = true;
   try {
-    const channelId = (route.query.channelId as string) || '-1';
-    const {data} = await useGuessYouLikeChildrenRecommendAlbums(channelId, 1, 6, 0, 1, 0, 0, 0, 0, 0);
+    const {data} = await useGuessYouLikeChildrenRecommendAlbums(undefined, 1, 6, 0, 1, 0, 0, 0, 0, 0);
     vipAlbums.value = data?.list || [];
   } catch (e) {
     console.info(e);

@@ -149,6 +149,26 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
       if (!this.track) return;
       this.playing = !this.playing;
     },
+    /**
+     * 刷新后从本地缓存恢复的播放地址通常已过期，
+     * 播放前重新按 mediaId 换取一次真实地址（失败时保持原状态，由组件走演示兜底）。
+     */
+    async ensureSource() {
+      const track = this.track;
+      if (!track || track.src || !track.mediaId || !track.creatorMemberId) return;
+      try {
+        const {data} = await withTimeout(
+          useQueryMediaById(track.creatorMemberId, track.mediaId),
+          import.meta.env.DEV ? 2500 : 20000,
+        );
+        const src = data?.fullHlsUrl || data?.playUrl || "";
+        if (src && this.track?.id === track.id) {
+          this.track = {...this.track, src};
+        }
+      } catch {
+        // 取不到地址时不阻断 UI，交给播放器的演示兜底
+      }
+    },
     pause() {
       this.playing = false;
     },
@@ -211,6 +231,7 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
   },
   persist: {
     key: "tc-audio-player",
-    paths: ["volume", "speed"],
+    // 记住上次播放的内容与进度，刷新后仍能在底部「播放」入口看到；playing 不持久化，恢复后保持暂停
+    paths: ["volume", "speed", "track", "currentTime", "duration", "playlist"],
   },
 });

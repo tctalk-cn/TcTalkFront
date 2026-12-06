@@ -73,7 +73,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onUnmounted, ref, watch} from "vue";
+import {computed, onMounted, onUnmounted, ref, watch} from "vue";
 import Hls from "hls.js";
 import {useRoute} from "vue-router";
 import {useAudioPlayerStore} from "@/stores/audio_player_store.ts";
@@ -92,6 +92,7 @@ let hls: Hls | null = null;
 let demoTimer: number | undefined;
 let lastProgressReportAt = 0;
 let playReported = false;
+let restoreSeekPending = false;
 const reportedMilestones = new Set<number>();
 
 const progressValue = computed({
@@ -195,6 +196,11 @@ watch(() => player.playing, (playing) => {
     playing ? startDemo() : stopDemo();
     return;
   }
+  // 刷新后恢复上次播放内容：此时 <audio> 还没有源，先挂载再播放
+  if (audio && !audio.src && player.track) {
+    setupSource(player.track.src || '');
+    return;
+  }
   if (!audio || !audio.src) return;
   playing ? doPlay() : audio.pause();
 });
@@ -207,6 +213,14 @@ watch(() => player.seekRequest, (value) => {
 
 watch(() => player.volume, (v) => { if (audioRef.value) audioRef.value.volume = v; });
 watch(() => player.speed, (v) => { if (audioRef.value) audioRef.value.playbackRate = v; });
+
+// 首屏挂载：如果 store 里已有上次播放的内容（持久化恢复），把音频源接上但不自动播放
+onMounted(() => {
+  const track = player.track;
+  if (!track?.src) return;
+  restoreSeekPending = player.currentTime > 0;
+  setupSource(track.src);
+});
 
 const onPlay = () => {
   player.setPlaying(true);
@@ -244,7 +258,14 @@ const reportSkip = () => {
 const skipNext = () => { reportSkip(); player.next(); };
 const skipPrev = () => { reportSkip(); player.prev(); };
 const onMeta = () => {
-  if (audioRef.value) player.setDuration(audioRef.value.duration);
+  if (audioRef.value) {
+    player.setDuration(audioRef.value.duration);
+    // 恢复上次播放进度（只在元数据加载完成后设置一次）
+    if (restoreSeekPending && player.currentTime > 0 && player.currentTime < audioRef.value.duration) {
+      audioRef.value.currentTime = player.currentTime;
+    }
+    restoreSeekPending = false;
+  }
 };
 const onSeek = (value: number) => player.seek((value / 100) * player.duration);
 const onVolume = (value: number) => { player.volume = value; };

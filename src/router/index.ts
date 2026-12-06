@@ -59,6 +59,25 @@ const router = createRouter({
                             },
                         ]
                     },
+                    // 发现页（底部 tabbar 入口）
+                    {
+                        path: '/discover',
+                        name: Pages.discover,
+                        component: () => import("@/views/home/Discover.vue"),
+                    },
+                    // 我的订阅（底部 tabbar 入口）
+                    {
+                        path: '/subscriber',
+                        name: Pages.subscriber,
+                        component: () => import("@/views/home/Subscriber.vue"),
+                    },
+                    // 快速上传（首页搜索框右侧「+」进入，支持视频/音频）
+                    {
+                        path: '/creative/quickUpload',
+                        name: Pages.quickUpload,
+                        component: () => import("@/views/creation/upload/QuickUpload.vue"),
+                        meta: {showTabBar: false},
+                    },
                     // 搜索页（热搜 / 热点 / 儿童 / 有声书 / 历史）
                     {
                         path: '/search',
@@ -306,6 +325,49 @@ const router = createRouter({
                                 meta: {menu: Pages.albumShowList},
                             },
                         ],
+                    },
+                    // 我的-积分商城
+                    {
+                        path: '/shop',
+                        name: Pages.pointsMall,
+                        component: () => import("@/views/shop/PointsMall.vue"),
+                    },
+                    // 我的-服务中心
+                    {
+                        path: '/service',
+                        name: Pages.serviceCenter,
+                        component: () => import("@/views/service/ServiceCenter.vue"),
+                    },
+                    // 我的-稿件管理
+                    {
+                        path: '/manuscripts',
+                        name: Pages.manuscripts,
+                        component: () => import("@/views/manuscript/ManuscriptList.vue"),
+                    },
+                    // 我的-我的收藏
+                    {
+                        path: '/favorites',
+                        name: Pages.favorites,
+                        component: () => import("@/views/favorites/FavoritesPage.vue"),
+                    },
+                    // 我的-会员卡
+                    {
+                        path: '/vipcard',
+                        name: Pages.vipCard,
+                        component: () => import("@/views/member/vip/VipCard.vue"),
+                    },
+                    // 我的-下载同辰APP
+                    {
+                        path: '/download',
+                        name: Pages.download,
+                        component: () => import("@/views/download/AppDownload.vue"),
+                    },
+                    // 首页分类页（有声小说/儿童故事等，路由只带英文 code）
+                    {
+                        path: '/category/:code',
+                        name: Pages.categoryHome,
+                        component: () => import("@/views/category/Index.vue"),
+                        meta: {showTabBar: false},
                     },
                 ]
 

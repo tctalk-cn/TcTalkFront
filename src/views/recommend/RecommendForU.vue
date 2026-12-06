@@ -1,6 +1,6 @@
 <template>
   <div class="guess-you-like-container">
-    <Title :title="category ? `${category}推荐` : '猜你喜欢'"/>
+    <Title title="猜你喜欢"/>
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
       <van-list
           v-model:loading="loading"
@@ -21,7 +21,7 @@
             </div>
             <div class="guess-album-info-wrapper">
               <p class="feed-title">{{ item.name }}</p>
-              <p class="guess-category-wrapper">{{ item.categoryLevel1Name || category || item.feeType || '有声节目' }}</p>
+              <p class="guess-category-wrapper">{{ item.categoryLevel1Name || item.feeType || '有声节目' }}</p>
               <div class="count-info">
                 <span class="icon-play"/>
                 <span class="play-count">{{ formatCount(item.viewsCount || 0) }}</span>
@@ -50,15 +50,12 @@
 <script setup lang="ts">
 import Title from "@/components/common/Title.vue";
 import {useRecommendStore} from "@/stores/recommend_store.ts";
-import {useChannelStore} from "@/stores/channel_store.ts";
 import {useAudioPlayerStore} from "@/stores/audio_player_store.ts";
-import {useGuessYouLikeChildrenRecommendAlbums} from "@/api/recommend/recommend_api.ts";
 import {computed, onMounted, ref, watch} from "vue";
-import {storeToRefs} from "pinia";
 import type {Album} from "@/models/album.ts";
 import {observeExposure, trackClick} from "@/utils/behavior_tracking.ts";
 
-const props = defineProps<{ category?: string; albums?: Album[] }>();
+const props = defineProps<{ albums?: Album[] }>();
 const refreshing = ref(false);
 const loading = ref(false);
 const finished = ref(false);
@@ -69,26 +66,8 @@ const hiddenIds = ref<string[]>([]);
 const currentAlbum = ref<Album | null>(null);
 
 const {guessYouLikeRecommendAlbums} = useRecommendStore();
-const {realChannels} = storeToRefs(useChannelStore());
 const player = useAudioPlayerStore();
 const albums = ref<Album[]>([]);
-
-// 首页快捷入口的分类名 -> 后台频道名，用于按频道分页拉取
-const CATEGORY_CHANNEL_MAP: Record<string, string> = {
-  '有声小说': '小说',
-  '经典文学': '小说',
-  '儿童故事': '儿童',
-  '知识科普': '科技人文',
-  '相声评书': '相声评书',
-  '人文历史': '历史',
-};
-
-const channelId = computed(() => {
-  const channelName = props.category ? CATEGORY_CHANNEL_MAP[props.category] : '';
-  if (!channelName) return '';
-  const matched = realChannels.value.find((c: any) => c.name === channelName);
-  return matched ? String(matched.id) : '';
-});
 
 // 后端召回接口返回的是 EsAlbumResp（albumId/albumTitle），这里统一成 Album（id/name）结构
 const normalizedAlbums = computed<Album[]>(() =>
@@ -100,8 +79,7 @@ const normalizedAlbums = computed<Album[]>(() =>
 );
 
 const filteredAlbums = computed(() => normalizedAlbums.value.filter((item) =>
-  !hiddenIds.value.includes(item.id) &&
-  (!props.category || !!channelId.value || item.categoryLevel1Name === props.category || item.channelName === props.category)
+  !hiddenIds.value.includes(item.id)
 ));
 
 const formatCount = (count: number) => count >= 10000 ? `${(count / 10000).toFixed(1)}万` : String(count);
@@ -113,15 +91,7 @@ const loadRecommendAlbumData = async (type = 'refresh') => {
     searchParam.pageNum++;
   }
   try {
-    let list: Album[] = [];
-    if (props.category && channelId.value) {
-      // 分类页：按频道分页取数据，保证有足够条数
-      const {data} = await useGuessYouLikeChildrenRecommendAlbums(
-        channelId.value, searchParam.pageNum, searchParam.pageSize, 1, 0, 0, 0, 0, 0, 0);
-      list = data.list || [];
-    } else {
-      list = (await guessYouLikeRecommendAlbums(searchParam.pageNum, searchParam.pageSize)) || [];
-    }
+    const list: Album[] = (await guessYouLikeRecommendAlbums(searchParam.pageNum, searchParam.pageSize)) || [];
     if (type === 'refresh') {
       albums.value = list;
       finished.value = list.length === 0;
@@ -140,24 +110,13 @@ const loadRecommendAlbumData = async (type = 'refresh') => {
 };
 
 watch(() => props.albums, (list) => {
-  if (props.category || !list) return;
+  if (!list) return;
   albums.value = list;
   finished.value = list.length < searchParam.pageSize;
 }, {immediate: true});
 
-// 分类页：等频道数据就绪后按频道拉取分页列表
-watch([() => props.category, channelId], ([category, cid], [oldCategory]) => {
-  if (!category || !cid) return;
-  if (category === oldCategory && searchParam.pageNum > 0) return;
-  searchParam.pageNum = 0;
-  albums.value = [];
-  finished.value = false;
-  hiddenIds.value = [];
-  loadRecommendAlbumData('refresh');
-}, {immediate: true});
-
 onMounted(async () => {
-  if (!props.albums && !props.category) await loadRecommendAlbumData('refresh');
+  if (!props.albums) await loadRecommendAlbumData('refresh');
 });
 
 const onRefresh = () => {

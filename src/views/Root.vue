@@ -26,7 +26,19 @@
             :info="item?.info"
             :icon="item.icon"
             @click="handleTabClick(index, item.name)"
-        />
+        >
+          <!-- 中间「播放」：显示上次播放的封面，可直接播放/暂停 -->
+          <template v-if="item.name === 'player'" #icon>
+            <div class="tab-player" :class="{ 'is-playing': player.playing }">
+              <img v-if="player.track?.cover" class="tab-player__cover" :src="player.track.cover"
+                   :alt="player.track?.title" @error="coverFailed = true" v-show="!coverFailed"/>
+              <van-icon v-else name="music-o" class="tab-player__placeholder"/>
+              <span class="tab-player__badge">
+                <van-icon :name="player.playing ? 'pause' : 'play'"/>
+              </span>
+            </div>
+          </template>
+        </van-tabbar-item>
       </van-tabbar>
     </div>
   </div>
@@ -36,21 +48,45 @@
 <script setup lang="ts">
 import {onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
+import {showToast} from "vant";
 import GlobalAudioPlayer from "@/components/player/GlobalAudioPlayer.vue";
+import {useAudioPlayerStore} from "@/stores/audio_player_store.ts";
 
 const route = useRoute();
 const router = useRouter();
+const player = useAudioPlayerStore();
 const currentIndex = ref(0);
 const showTabBar = ref(true);
+const coverFailed = ref(false);
 const tabBars = ref([
   {name: "home", title: "首页", icon: "wap-home"},
   {name: "discover", title: "发现", icon: "eye-o"},
-  {name: "setHost", title: "添加", icon: "add-o"},
+  {name: "player", title: "播放", icon: "play-circle"},
   {name: "subscriber", title: "订阅", icon: "service-o"},
   {name: "member", title: "我的", icon: "manager-o", info: 10}
 ]);
+
+// 中间「播放」：没有播放记录时引导去首页挑内容，有记录时直接播放/暂停
+const handlePlayerTab = async () => {
+  if (!player.track) {
+    showToast("还没有播放记录，去首页挑一个专辑吧");
+    router.push({name: "home"});
+    return;
+  }
+  if (player.playing) {
+    player.pause();
+    return;
+  }
+  await player.ensureSource();
+  player.setPlaying(true);
+};
+
 // tab点击切换页面
 const handleTabClick = (index: number, tabName: string) => {
+  if (tabName === "player") {
+    void handlePlayerTab();
+    return;
+  }
   // 避免重复跳转
   if (route.name === tabName) {
     return;
@@ -80,6 +116,10 @@ onMounted(() => {
 watch(() => route.name, () => {
   updateCurrentIndex();
   updateTabBarVisibility();
+});
+// 换曲后重新尝试加载封面
+watch(() => player.track?.cover, () => {
+  coverFailed.value = false;
 });
 </script>
 
@@ -127,5 +167,61 @@ watch(() => route.name, () => {
 
 .van-tabbar-item:active {
   background: #f6f6f6;
+}
+
+/* 中间「播放」入口：封面 + 播放/暂停角标 */
+.tab-player {
+  position: relative;
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #ffb27a 0%, #ff7a1a 100%);
+  box-shadow: 0 0.15rem 0.4rem rgba(255, 122, 26, 0.35);
+  overflow: visible;
+
+  &__cover {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+  }
+
+  &__placeholder {
+    color: #fff;
+    font-size: 0.9rem;
+  }
+
+  &__badge {
+    position: absolute;
+    right: -0.15rem;
+    bottom: -0.1rem;
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 50%;
+    background: #fff;
+    color: #ff7a1a;
+    font-size: 0.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0.05rem 0.2rem rgba(0, 0, 0, 0.2);
+  }
+
+  &.is-playing {
+    animation: tab-player-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes tab-player-pulse {
+  0%, 100% {
+    box-shadow: 0 0.15rem 0.4rem rgba(255, 122, 26, 0.35);
+  }
+  50% {
+    box-shadow: 0 0.15rem 0.7rem rgba(255, 122, 26, 0.75);
+  }
 }
 </style>

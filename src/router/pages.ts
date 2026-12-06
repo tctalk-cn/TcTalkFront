@@ -13,6 +13,8 @@ export const Pages = {
     audioBook: 'audioBook',
     historySearch: 'historySearch',
     discover: 'discover',
+    subscriber: 'subscriber',
+    quickUpload: 'quickUpload',
     login: 'login',
 
     profile: 'profile',
@@ -82,4 +84,14 @@ export const Pages = {
     orderDetail:'orderDetail',
     afterSaleDetail:'afterSaleDetail',
     orderCommentWrite:'orderCommentWrite',
+
+    // 我的-积分商城 / 服务中心 / 稿件管理 / 我的收藏
+    pointsMall:'pointsMall',
+    serviceCenter:'serviceCenter',
+    manuscripts:'manuscripts',
+    favorites:'favorites',
+    vipCard:'vipCard',
+    download:'download',
+    // 首页分类页
+    categoryHome:'categoryHome',
 }
