@@ -43,6 +43,16 @@ const router = createRouter({
                                 component: () => import('@/views/recommend/Recommend.vue'),
                             },
                             {
+                                path: "hot",
+                                name: Pages.hot,
+                                component: () => import('@/views/home/Hot.vue'),
+                            },
+                            {
+                                path: "live",
+                                name: Pages.live,
+                                component: () => import('@/views/home/Live.vue'),
+                            },
+                            {
                                 path: "member",
                                 name: Pages.homeMember,
                                 component: () => import('@/views/home/Member.vue'),
@@ -142,6 +152,31 @@ const router = createRouter({
                                 path: 'myAlbum',
                                 name: Pages.myAlbum,
                                 component: () => import("@/views/creation/album/Index.vue"),
+                            },
+                            {
+                                path: 'myAudio',
+                                name: Pages.myAudio,
+                                component: () => import("@/views/creation/audio/Index.vue"),
+                            },
+                            {
+                                path: 'myVideo',
+                                name: Pages.myVideo,
+                                component: () => import("@/views/creation/video/Index.vue"),
+                            },
+                            {
+                                path: 'myDynamic',
+                                name: Pages.myDynamic,
+                                component: () => import("@/views/creation/dynamic/Index.vue"),
+                            },
+                            {
+                                path: 'myFavorites',
+                                name: Pages.myFavorites,
+                                component: () => import("@/views/creation/favorites/Index.vue"),
+                            },
+                            {
+                                path: 'myNotes',
+                                name: Pages.myNotes,
+                                component: () => import("@/views/creation/notes/Index.vue"),
                             },
                         ]
                     },

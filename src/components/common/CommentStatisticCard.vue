@@ -38,14 +38,14 @@
 import {computed} from "vue";
 
 const props = defineProps<{
-  totalComments: string,
-  recommendPercent: string,
-  averagePercent: string,
-  poorPercent: string,
+  totalComments: string | number,
+  recommendPercent: string | number,
+  averagePercent: string | number,
+  poorPercent: string | number,
   recommendedType?: number;
 }>();
 
-const emits = defineEmits(["feedbackHandler"]);
+const emits = defineEmits(["feedback-handler"]);
 
 // 后端存的是 0-100 的百分比；兼容历史数据里 0-1 的小数写法
 const toPercent = (value: string | number | undefined) => {
@@ -71,7 +71,7 @@ const options = [
 ];
 
 const handleFeedback = (type: number) => {
-  emits("feedbackHandler", type);
+  emits("feedback-handler", type);
 };
 </script>
 

@@ -32,3 +32,28 @@ export async function useQueryAlbumComment(albumCreatorMemberId: string, albumId
         albumId: albumId,
     });
 }
+
+// 评论点赞
+export async function usePraiseAlbumComment(commentId: string) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: number,
+    }>("/creation_api/album/comment/praise?commentId=" + commentId, null);
+}
+
+// 回复专辑评论
+export async function useAddAlbumCommentReplay(replay: {
+    albumId: string,
+    creatorMemberId: string,
+    commentId: string,
+    replayContent: string,
+    location?: string,
+    parentReplayId?: number,
+}) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: number,
+    }>("/creation_api/album/comment/replay/add", replay);
+}

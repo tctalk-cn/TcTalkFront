@@ -207,12 +207,7 @@ const onTabClick = (tab) => {
     query:
         {
           albumId: albumId,
-          albumName: albumInfo.value.name,
           albumCreatorMemberId: albumCreatorMemberId,
-          commentCount: albumInfo.value.commentCount,
-          recommendPercent: albumInfo.value.recommendPercent,
-          averagePercent: albumInfo.value.averagePercent,
-          poorPercent: albumInfo.value.poorPercent,
         },
   });
 }

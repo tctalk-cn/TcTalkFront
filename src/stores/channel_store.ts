@@ -6,87 +6,42 @@ import {CustomizedMediaChannel} from "@/models/media_channel.ts";
 import {useCreateCustomizedChannels} from "@/api/category/customized_channel_api.ts";
 import {CustomizedMediaChannelCreator} from "@/models/media_channel.ts";
 
-// 频道Store
+/**
+ * 频道 Store。
+ *
+ * 只保存**后端真实频道**（id 为正数）。直播/热点/推荐/会员这 4 个导航频道是前端固定页面，
+ * 不是后端频道，定义在 `@/constants/channels.ts`，不进入本 store，也不参与定制持久化
+ * （后端 batchCreate 会用 channelId 去 ct_channel 查名称，查不到直接 NPE）。
+ */
 export const useChannelStore = defineStore({
     id: "channel",
     state: () => ({
-        defaultSelectedTabName: "推荐",
-        defaultChannels: [
-            {
-                id: "-3",
-                name: "直播",
-                urlPath: '/home/live',
-            },
-            {
-                id: "-2",
-                name: "热点",
-                urlPath: '/home/hot',
-            },
-            {
-                id: "-1",
-                name: "推荐",
-                urlPath: '/home/recommend',
-            },
-            {
-                id: "0",
-                name: "会员",
-                urlPath: '/home/member',
-            }
-        ] as MediaChannel[],
-        allChannels: [] as MediaChannel[],// 全部的候选频道
-        defaultCustomizedChannels: [
-            {
-                id: "-3",
-                channelId: "-3",
-                channelName: "直播",
-                urlPath: '/home/live',
-                sort: -3,
-            },
-            {
-                id: "-2",
-                channelId: "-2",
-                channelName: "热点",
-                urlPath: '/home/hot',
-                sort: -2,
-            },
-            {
-                id: "-1",
-                channelId: "-1",
-                channelName: "推荐",
-                urlPath: '/home/recommend',
-                sort: -1,
-            },
-            {
-                id: "0",
-                channelId: "0",
-                channelName: "会员",
-                urlPath: '/home/member',
-                sort: 0,
-            }
-        ] as CustomizedMediaChannel[], // 定制化的频道列表
-        selectedCustomizedChannels: [] as CustomizedMediaChannel[], // 已经选择的定制化频道列表
+        /** 后端全部真实频道（候选） */
+        realChannels: [] as MediaChannel[],
+        /** 当前用户已定制的真实频道 */
+        selectedRealChannels: [] as CustomizedMediaChannel[],
     }),
     actions: {
-        // 枚举全部的频道
+        // 枚举全部的真实频道
         async listAllChannel() {
             try {
                 const res = await useListAllChannels();
-                const channelsClone = this.defaultChannels.slice();
-                channelsClone.push(...res.data);
-                this.allChannels = channelsClone;
+                this.realChannels = res.data ?? [];
             } catch (err) {
                 console.error("Error fetching channels:", err);
             }
+            return this.realChannels;
         },
 
-        // 获取当前用户的定制化频道
+        // 获取当前用户定制的频道（整体覆盖，避免重复调用时数组累加）
         async listCustomizedChannels() {
             try {
                 const res = await useListCustomizedChannels();
-                this.selectedCustomizedChannels.push(...res.data)
+                this.selectedRealChannels = res.data ?? [];
             } catch (err) {
-                console.error("Error fetching channels:", err);
+                console.error("Error fetching customized channels:", err);
             }
+            return this.selectedRealChannels;
         },
 
         // 创建用户自定义频道
@@ -94,6 +49,5 @@ export const useChannelStore = defineStore({
             const {data} = await useCreateCustomizedChannels(channels);
             return data;
         },
-
     }
 });

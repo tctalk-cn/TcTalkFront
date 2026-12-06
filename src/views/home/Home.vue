@@ -21,11 +21,12 @@
                     lazy-render
                     @click-tab="handleTabClick"
                     class="center-tabs">
-            <van-tab v-for="(item) in allCustomizedChannels"
-                     :name="`${item.urlPath},${item.channelId}`"
-                     :title="item.channelName">
+            <van-tab v-for="(item) in tabChannels"
+                     :key="item.name"
+                     :name="item.name"
+                     :title="item.label">
               <template #title>
-                {{ item.channelName }}
+                {{ item.label }}
               </template>
             </van-tab>
           </van-tabs>
@@ -51,14 +52,20 @@
         </div>
         <div class="popup-content">
           <van-grid :column-num="4" :border="false">
-            <van-grid-item v-for="(channel) in allChannels" :key="channel.id">
+            <!-- 导航频道：前端固定页面，不可取消 -->
+            <van-grid-item v-for="(nav) in NAV_CHANNELS" :key="`nav-${nav.key}`">
+              <van-button type="danger" disabled plain class="w-full" size="small">
+                {{ nav.label }}
+              </van-button>
+            </van-grid-item>
+            <!-- 真实频道：后端频道，可定制 -->
+            <van-grid-item v-for="(channel) in realChannels" :key="`real-${channel.id}`">
               <van-button
-                  :type="isSelected( channel.id) ? 'danger' : 'default'"
-                  :disabled="isDisabledSelect( channel.id)"
+                  :type="isSelectedReal(channel.id) ? 'danger' : 'default'"
                   plain
                   class="w-full"
                   size="small"
-                  @click="selectChannel(channel.id,channel.name,channel.urlPath)">
+                  @click="toggleRealChannel(channel)">
                 {{ channel.name }}
               </van-button>
             </van-grid-item>
@@ -70,6 +77,7 @@
                       class="mt-2"
                       size="small"
                       block
+                      :loading="savingChannels"
                       @click="finishedChannelSelect">
             完成
           </van-button>
@@ -79,20 +87,23 @@
   </div>
 </template>
 <script setup lang="ts">
-import {onMounted, ref, watch} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
 
 import {storeToRefs} from "pinia";
 import {useRoute, useRouter} from "vue-router";
 import {useChannelStore} from "@/stores/channel_store.ts";
-import {CustomizedMediaChannelCreator} from "@/models/media_channel.ts";
+import {CustomizedMediaChannel, CustomizedMediaChannelCreator, MediaChannel} from "@/models/media_channel.ts";
 import {Pages} from "@/router/pages.ts";
+import {
+  DEFAULT_NAV_KEY,
+  NAV_CHANNELS,
+  NavChannel,
+  REAL_CHANNEL_PATH,
+  realTabName,
+} from "@/constants/channels.ts";
 
 const {listAllChannel, listCustomizedChannels, createCustomizedChannels} = useChannelStore();
-const {
-  defaultCustomizedChannels,
-  allChannels,
-  selectedCustomizedChannels,
-} = storeToRefs(useChannelStore());
+const {realChannels, selectedRealChannels} = storeToRefs(useChannelStore());
 
 const router = useRouter();
 const route = useRoute();
@@ -100,104 +111,105 @@ const route = useRoute();
 const goSearch = () => router.push({name: Pages.search});
 // 是否显示分类对话框
 const showChannelSelectDialog = ref(false);
-// 用户定制化的频道列表
-const allCustomizedChannels = ref([]);
-// 用户正在选择的频道列表
-const allSelectingCustomizedChannels = ref([]);
+
+/**
+ * tab 列表 = 4 个固定导航频道 + 用户定制的真实频道。
+ * tab name 用稳定 key（导航频道）或 `real-<id>`（真实频道），
+ * 不再像以前那样把 `urlPath,channelId` 拼成一个字符串再 split。
+ */
+interface TabChannel {
+  name: string;
+  label: string;
+  nav?: NavChannel;
+  real?: CustomizedMediaChannel;
+}
+
+const tabChannels = computed<TabChannel[]>(() => [
+  ...NAV_CHANNELS.map((nav) => ({name: nav.key, label: nav.label, nav})),
+  ...selectedRealChannels.value.map((real) => ({
+    name: realTabName(real.channelId),
+    label: real.channelName,
+    real,
+  })),
+]);
+
+// 由当前路由反推高亮 tab；真实频道要求它确实在 tab 列表里，否则回落到推荐
+const currentKey = ref<string>(DEFAULT_NAV_KEY);
+const syncCurrentKey = () => {
+  const channelId = route.query.channelId as string | undefined;
+  if (channelId && tabChannels.value.some((t) => t.name === realTabName(channelId))) {
+    currentKey.value = realTabName(channelId);
+    return;
+  }
+  const nav = NAV_CHANNELS.find((c) => c.path === route.path);
+  currentKey.value = nav?.key ?? DEFAULT_NAV_KEY;
+};
+watch(() => route.fullPath, syncCurrentKey);
+watch(tabChannels, syncCurrentKey);
+
+// tab 点击：导航频道直接跳页面；真实频道跳推荐页并带 channelId 筛选
+const handleTabClick = (tab: { name: string }) => {
+  const target = tabChannels.value.find((t) => t.name === tab.name);
+  if (!target) return;
+  if (target.nav) {
+    router.push({path: target.nav.path});
+    return;
+  }
+  if (target.real) {
+    router.push({path: REAL_CHANNEL_PATH, query: {channelId: String(target.real.channelId)}});
+  }
+};
+
+// ---- 频道定制弹窗：只能勾选真实频道（导航频道固定不可取消） ----
+const selectingRealChannels = ref<CustomizedMediaChannel[]>([]);
+const savingChannels = ref(false);
+const realChannelsLoaded = ref(false);
+
+const isSelectedReal = (channelId: string | number): boolean =>
+    selectingRealChannels.value.some((c) => String(c.channelId) === String(channelId));
+
+const toggleRealChannel = (channel: MediaChannel) => {
+  const index = selectingRealChannels.value.findIndex((c) => String(c.channelId) === String(channel.id));
+  if (index >= 0) {
+    selectingRealChannels.value.splice(index, 1);
+    return;
+  }
+  selectingRealChannels.value.push({
+    channelId: String(channel.id),
+    channelName: channel.name,
+    urlPath: channel.urlPath ?? '',
+    sort: 0,
+  });
+};
 
 const finishedChannelSelect = async () => {
-  var chooseCustomizedChannels = [] as CustomizedMediaChannelCreator[];
-  for (let index = 0; index < allSelectingCustomizedChannels.value.length; index++) {
-    const channel = allSelectingCustomizedChannels.value[index];
-    if (!isDisabledSelect(channel.channelId)) {
-      chooseCustomizedChannels.push({
-        channelId: channel.channelId,
-        sort: index,
-      });
-    }
+  // 真实频道没加载成功时不能提交，否则会把用户已保存的定制清空
+  if (!realChannelsLoaded.value) {
+    showChannelSelectDialog.value = false;
+    return;
   }
-  if (chooseCustomizedChannels.length > 0) {
-    await createCustomizedChannels(chooseCustomizedChannels);
+  savingChannels.value = true;
+  try {
+    // 后端 batchCreate 是「先清空再逐条插入」，所以空数组表示清空定制，是合法语义
+    const payload = selectingRealChannels.value
+        .map((c, index) => ({channelId: c.channelId, sort: index})) as CustomizedMediaChannelCreator[];
+    await createCustomizedChannels(payload);
+    await listCustomizedChannels();
+    selectingRealChannels.value = selectedRealChannels.value.slice();
+  } catch (e) {
+    console.error('保存定制频道失败', e);
+  } finally {
+    savingChannels.value = false;
+    showChannelSelectDialog.value = false;
   }
-  showChannelSelectDialog.value = false;
-}
-
-const currentKey = ref<string>("");
-// 监听路由变化，动态更新 currentKey
-watch(
-    () => route.fullPath,
-    () => {
-      const channelId = (route.query.channelId as string) || "-1";
-      const urlPath = route.path;
-
-      currentKey.value = `${urlPath},${channelId}`;
-    }
-);
-
-// tab点击切换页面
-const handleTabClick = (tab) => {
-  const [urlPath, channelId] = tab.name.split(',');
-  currentKey.value = tab.name;
-  router.push({path: urlPath, query: {channelId: channelId}});
-}
+};
 
 onMounted(async () => {
-  // currentKey.value = defaultSelectedTabName.value;
-  // Use Promise.all to make both requests concurrently
-  await Promise.all([
-    listAllChannel(),
-    listCustomizedChannels()
-  ]);
-  const customizedChannelsClone = defaultCustomizedChannels.value.slice();
-  customizedChannelsClone.push(...selectedCustomizedChannels.value)
-  allSelectingCustomizedChannels.value = customizedChannelsClone;
-  allCustomizedChannels.value = customizedChannelsClone;
-
-  const channelId = (route.query.channelId as string) || "-1";
-  const urlPath = route.path;
-
-  // 设置 currentKey 格式为 "urlPath,channelId"；无 channelId 时默认选中“推荐”
-  currentKey.value = `${urlPath},${channelId}`;
-})
-
-const isSelected = (channelId: string): boolean => {
-  // 判断 channelName 是否在 allCustomizedChannels 中
-  return allCustomizedChannels.value.some(channel => {
-    return channel.channelId === channelId
-  });
-}
-
-const isDisabledSelect = (channelId: string) => {
-  // 判断 channelName 是否在 defaultCustomizedChannels 中
-  return defaultCustomizedChannels.value.some(channel => {
-    return channel.channelId === channelId
-  });
-}
-
-const findSelectedIndex = (channelId: string): number => {
-  // 判断 channelName 是否在 allCustomizedChannels 中
-  return allSelectingCustomizedChannels.value.findIndex(channel => channel.channelId === channelId);
-}
-
-// 选择频道
-const selectChannel = (chooseChannelId: string, chooseChannelName: string, chooseChannelUrlPath: string) => {
-  // 检查 chooseChannelId 在 allCustomizedChannels 中的索引
-  const index = findSelectedIndex(chooseChannelId);
-  if (index >= 0) {
-    // 如果存在则取消选择
-    allSelectingCustomizedChannels.value.splice(index, 1);
-  } else {
-    // 如果不存在则添加到选中数组
-    allSelectingCustomizedChannels.value.push({
-      channelId: chooseChannelId,
-      channelName: chooseChannelName,
-      url: chooseChannelUrlPath,
-      sort: 0
-    });
-  }
-}
-
-
+  await Promise.all([listAllChannel(), listCustomizedChannels()]);
+  realChannelsLoaded.value = true;
+  selectingRealChannels.value = selectedRealChannels.value.slice();
+  syncCurrentKey();
+});
 </script>
 <style lang="scss" scoped>
 .home {

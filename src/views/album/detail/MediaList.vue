@@ -28,7 +28,7 @@
               show-comment-count
               readonly
               layout="card"
-              @click="router.push({path:'/sound/soundDetail',query:{albumId:route.query.albumId as string,mediaId:item.id,creatorMemberId:item.creatorMemberId}})"
+              :on-play="() => router.push({path:'/sound/soundDetail',query:{albumId:route.query.albumId as string,mediaId:item.id,creatorMemberId:item.creatorMemberId}})"
         />
         </div>
       </van-list>

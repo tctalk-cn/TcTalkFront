@@ -69,7 +69,7 @@ const hiddenIds = ref<string[]>([]);
 const currentAlbum = ref<Album | null>(null);
 
 const {guessYouLikeRecommendAlbums} = useRecommendStore();
-const {allChannels} = storeToRefs(useChannelStore());
+const {realChannels} = storeToRefs(useChannelStore());
 const player = useAudioPlayerStore();
 const albums = ref<Album[]>([]);
 
@@ -86,7 +86,7 @@ const CATEGORY_CHANNEL_MAP: Record<string, string> = {
 const channelId = computed(() => {
   const channelName = props.category ? CATEGORY_CHANNEL_MAP[props.category] : '';
   if (!channelName) return '';
-  const matched = allChannels.value.find((c: any) => c.name === channelName);
+  const matched = realChannels.value.find((c: any) => c.name === channelName);
   return matched ? String(matched.id) : '';
 });
 

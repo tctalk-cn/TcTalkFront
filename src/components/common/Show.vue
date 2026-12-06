@@ -51,10 +51,9 @@
         <span class="meta-item meta-item--date">{{ displayDate }}</span>
       </div>
     </div>
-  </div>
 
   <!--更多操作弹出框-->
-  <van-popup v-if="!readonly" v-model:show="showMoreDialog" round position="bottom" :style="{height:'60%'}"
+  <van-popup v-if="!readonly" v-model:show="showMoreDialog" teleport="body" round position="bottom" :style="{height:'60%'}"
              closeable
              close-icon="close"
              :close-on-click-overlay="false">
@@ -67,6 +66,7 @@
       </van-cell-group>
     </div>
   </van-popup>
+  </div>
 </template>
 
 <script setup lang="ts">

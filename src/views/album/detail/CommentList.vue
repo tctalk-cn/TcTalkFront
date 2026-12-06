@@ -1,12 +1,12 @@
 <template>
   <div class="album-comment-list-container">
     <div class="album-comment-statistic-info">
-      <CommentStatisticCard :total-comments="route.query.commentCount as string"
-                            :recommend-percent="route.query.recommendPercent as string"
-                            :average-percent="route.query.averagePercent as string"
-                            :poor-percent="route.query.poorPercent as string"
-                            :recommended-type="albumComment?.recommendType"
-                            @feedbackHandler="feedbackHandler"
+      <CommentStatisticCard :total-comments="albumInfo.commentCount"
+                            :recommend-percent="albumInfo.recommendPercent"
+                            :average-percent="albumInfo.averagePercent"
+                            :poor-percent="albumInfo.poorPercent"
+                            :recommended-type="recommendedType"
+                            @feedback-handler="feedbackHandler"
       />
     </div>
     <div class="album-comment-data">
@@ -22,7 +22,7 @@
               <img class="comment-card__avatar" :src="item.commentAvatarUrl||defaultAvatar" :alt="item.commentNickname"/>
               <div class="comment-card__who">
                 <div class="comment-card__name-row">
-                  <span class="comment-card__name">{{ item.commentNickname }}</span>
+                  <span class="comment-card__name">{{ item.commentNickname || '听友' }}</span>
                   <span class="comment-card__level" v-if="item.commentMemberLevelName">{{ item.commentMemberLevelName }}</span>
                   <span class="comment-card__author" v-if="item.commentMemberId===albumCreatorMemberId">作者</span>
                 </div>
@@ -41,13 +41,13 @@
             </div>
 
             <div class="comment-card__actions">
-              <span class="action" :class="{active: item.praisedCount>0}">
-                <van-icon name="good-job-o"/>{{ item.praisedCount || '赞' }}
+              <span class="action" :class="{active: item.__liked}" @click="likeComment(item)">
+                <van-icon :name="item.__liked ? 'good-job' : 'good-job-o'"/>{{ item.praisedCount || '赞' }}
               </span>
-              <span class="action">
+              <span class="action" @click="shareComment(item)">
                 <van-icon name="share-o"/>{{ item.shareCount || '分享' }}
               </span>
-              <span class="action" @click="replayClick(item.id,item.commentMemberId,item.commentNickname,0)">
+              <span class="action" v-if="!isMyComment(item)" @click="replayClick(item.id,item.commentMemberId,item.commentNickname || '听友',0)">
                 <van-icon name="comment-o"/>回复
               </span>
             </div>
@@ -75,56 +75,192 @@
         </van-list>
       </van-pull-refresh>
     </div>
+
+    <!-- 回复评论 -->
+    <van-popup v-model:show="replayPopupVisible" teleport="body" position="bottom" round overlay-class="feedback-overlay" :style="{maxHeight:'70%', transform:'none'}">
+      <div class="feedback-popup">
+        <div class="feedback-popup__title">回复 {{ replayToNickname }}</div>
+        <van-field
+            v-model="replayMsg"
+            type="textarea"
+            rows="3"
+            maxlength="200"
+            show-word-limit
+            autosize
+            :placeholder="replayPlaceHolder || '说点什么...'"
+            class="feedback-popup__input"
+        />
+        <button class="feedback-submit" :disabled="submittingReply" @click="submitReply">
+          {{ submittingReply ? '发送中...' : '发送回复' }}
+        </button>
+      </div>
+    </van-popup>
+
+    <!-- 发表评价 -->
+    <van-popup v-model:show="feedbackVisible" teleport="body" position="bottom" round overlay-class="feedback-overlay" :style="{maxHeight:'70%', transform:'none'}">
+      <div class="feedback-popup">
+        <div class="feedback-popup__title">评价《{{ albumInfo.name }}》</div>
+        <div class="feedback-popup__types">
+          <button v-for="item in feedbackOptions"
+                  :key="item.type"
+                  class="feedback-type"
+                  :class="{'is-active': feedbackType === item.type}"
+                  :style="feedbackType === item.type ? {'--type-color': item.color} : undefined"
+                  @click="feedbackType = item.type">
+            <van-icon :name="item.icon"/>
+            <span>{{ item.label }}</span>
+          </button>
+        </div>
+        <van-field
+            v-model="feedbackText"
+            type="textarea"
+            rows="3"
+            maxlength="200"
+            show-word-limit
+            autosize
+            placeholder="说说你的理由，帮助更多听友（选填）"
+            class="feedback-popup__input"
+        />
+        <button class="feedback-submit" :disabled="submitting" @click="submitFeedback">
+          {{ submitting ? '发布中...' : '发布评价' }}
+        </button>
+      </div>
+    </van-popup>
   </div>
 
 </template>
 <script setup lang="ts">
-import {onMounted, ref} from "vue";
+import {computed, onMounted, ref} from "vue";
 import {formatDateTime} from "@/utils/date_utils.js";
 import {useAlbumStore} from "@/stores/album_store.js";
 import {useRoute, useRouter} from "vue-router";
 import CommentStatisticCard from "@/components/common/CommentStatisticCard.vue";
-import {AlbumComment} from "@/models/album_comment.js";
+import {AlbumComment, AlbumCommentCreator} from "@/models/album_comment.js";
 import {storeToRefs} from "pinia";
+import {showToast} from "vant";
+import {usePraiseAlbumComment, useAddAlbumCommentReplay} from "@/api/creation/album_comment_api.ts";
+import {useProfileStore} from "@/stores/member_store.js";
 
 const route = useRoute();
 const router = useRouter();
 
 const ratingText = (type: number) => ({1: '推荐', 2: '一般', 3: '不行'}[type] || '');
 
-const {defaultAvatar} = storeToRefs(useAlbumStore());
+const {defaultAvatar, albumInfo} = storeToRefs(useAlbumStore());
+const albumStore = useAlbumStore();
+const {memberInfo} = storeToRefs(useProfileStore());
+const currentMemberId = computed(() => String(memberInfo.value?.id || ''));
+// 自己的评论不给回复入口，只有别人可以对我的评论回复
+const isMyComment = (item: any) => !!currentMemberId.value && String(item.commentMemberId) === currentMemberId.value;
 
-const {listAlbumComment, queryAlbumComment} = useAlbumStore();
+const {listAlbumComment, queryAlbumComment, addAlbumComment} = useAlbumStore();
 const albumId = route.query.albumId as string;
-const albumName = route.query.albumName as string;
 const albumCreatorMemberId = route.query.albumCreatorMemberId as string;
+// 专辑名称等展示数据统一从 store 取，URL 只保留 albumId / albumCreatorMemberId
+const albumName = computed(() => albumInfo.value?.name || '');
 
 const albumComments = ref<Array<AlbumComment>>([]);
 const refreshing = ref(false);
 const loading = ref(false);
 const finished = ref(false);
 const albumComment = ref(null);
+// 当前用户已发表过的推荐态度（1 推荐 / 2 一般 / 3 不行）
+const recommendedType = ref<number | undefined>();
+// 发表评价弹层
+const feedbackVisible = ref(false);
+const feedbackType = ref<number>(1);
+const feedbackText = ref('');
+const submitting = ref(false);
+const feedbackOptions = [
+  {type: 1, label: '推荐', icon: 'good-job-o', color: '#ee5b3f'},
+  {type: 2, label: '一般', icon: 'smile-o', color: '#f0b429'},
+  {type: 3, label: '不行', icon: 'warning-o', color: '#8a9099'},
+];
 const searchParam = {
   toCommentId: "0",
   pageSize: 6,
 };
 // 回复
 const replayPopupVisible = ref<boolean>(false);
-const replayMsg = ref<string>();
+const replayMsg = ref('');
 const replayPlaceHolder = ref<string>();
 const replayToComment = ref<string>();
 const relayMemberId = ref<string>();
 const relayNickname = ref<string>();
 const parentReplay = ref<number>();
-const commentPopupVisible = ref(false);
+const replayToNickname = ref<string>('');
+const submittingReply = ref(false);
 const replayClick = (commentId: string, relayToMemberId: string, relayToNickname: string, parentReplayId: number) => {
   replayPopupVisible.value = true;
   replayPlaceHolder.value = "回复 @" + relayToNickname + ":";
   relayMemberId.value = relayToMemberId;
   relayNickname.value = relayToNickname;
+  replayToNickname.value = relayToNickname;
   replayToComment.value = commentId;
   parentReplay.value = parentReplayId;
+  replayMsg.value = '';
 }
+
+// 点赞
+const likeComment = async (item: any) => {
+  if (item.__liked) {
+    showToast('已经赞过了');
+    return;
+  }
+  try {
+    const res = await usePraiseAlbumComment(String(item.id));
+    item.praisedCount = res?.data ?? (item.praisedCount || 0) + 1;
+    item.__liked = true;
+  } catch (e) {
+    console.error('点赞失败:', e);
+    showToast('点赞失败，请稍后再试');
+  }
+};
+
+// 分享：复制当前评价链接
+const shareComment = async (item: any) => {
+  const url = `${location.origin}${location.pathname}#/album/albumDetail/albumCommentList?albumId=${albumId}&albumCreatorMemberId=${albumCreatorMemberId}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast('链接已复制');
+  } catch (e) {
+    const input = document.createElement('textarea');
+    input.value = url;
+    document.body.appendChild(input);
+    input.select();
+    document.execCommand('copy');
+    document.body.removeChild(input);
+    showToast('链接已复制');
+  }
+};
+
+// 发送回复
+const submitReply = async () => {
+  if (!replayMsg.value.trim()) {
+    showToast('回复内容不能为空');
+    return;
+  }
+  submittingReply.value = true;
+  try {
+    await useAddAlbumCommentReplay({
+      albumId: albumId,
+      creatorMemberId: albumCreatorMemberId,
+      commentId: String(replayToComment.value),
+      replayContent: replayMsg.value.trim(),
+      location: '匿名',
+      parentReplayId: 0,
+    });
+    showToast('回复成功');
+    replayPopupVisible.value = false;
+    replayMsg.value = '';
+    await loadCommentData('refresh');
+  } catch (e) {
+    console.error('回复失败:', e);
+    showToast('回复失败，请稍后再试');
+  } finally {
+    submittingReply.value = false;
+  }
+};
 
 const loadCommentData = async (type = 'refresh') => {
   if (type === 'refresh') {
@@ -180,21 +316,51 @@ const onRefresh = () => {
   loadCommentData();
 };
 
-const feedbackHandler = (recommendType) => {
-  router.push({
-    path: '/creative/editAlbumComment',
-    query: {
-      albumCreatorMemberId: albumCreatorMemberId,
+// 点击推荐 / 一般 / 不行：带出当前选择并打开评价弹层
+const feedbackHandler = (recommendType: number) => {
+  feedbackType.value = recommendType;
+  feedbackVisible.value = true;
+};
+
+// 提交评价
+const submitFeedback = async () => {
+  if (!feedbackType.value) {
+    showToast('请选择评价类型');
+    return;
+  }
+  submitting.value = true;
+  try {
+    await addAlbumComment({
       albumId: albumId,
-      albumName: albumName,
-      recommendType: recommendType
-    }
-  })
-}
+      creatorMemberId: albumCreatorMemberId,
+      location: '匿名',
+      content: feedbackText.value.trim() || ({1: '推荐', 2: '一般', 3: '不行'}[feedbackType.value] || ''),
+      recommendType: feedbackType.value,
+    } as AlbumCommentCreator);
+    recommendedType.value = feedbackType.value;
+    feedbackVisible.value = false;
+    feedbackText.value = '';
+    showToast('评价已发布');
+    // 统计卡与列表都刷新，保证推荐值同步
+    await albumStore.queryAlbum(albumCreatorMemberId, albumId);
+    await loadCommentData('refresh');
+    albumComment.value = await queryAlbumComment(albumCreatorMemberId, albumId);
+  } catch (e) {
+    console.error('发布评价失败:', e);
+    showToast('发布失败，请先登录后再试');
+  } finally {
+    submitting.value = false;
+  }
+};
 
 // 初始化加载
 onMounted(async () => {
+  // 直接刷新 URL 时 store 可能为空，兜底拉一次专辑信息，保证统计卡有数据
+  if (!albumInfo.value?.id) {
+    await albumStore.queryAlbum(albumCreatorMemberId, albumId);
+  }
   albumComment.value = await queryAlbumComment(albumCreatorMemberId, albumId);
+  recommendedType.value = albumComment.value?.recommendType || undefined;
 });
 
 </script>
@@ -509,6 +675,83 @@ onMounted(async () => {
 
   .van-icon {
     font-size: 0.55rem;
+  }
+}
+// 弹层遮罩直接显示，避免在浮层容器内被动画卡住
+:global(.feedback-overlay) {
+  opacity: 1;
+  transition: none;
+}
+
+.feedback-popup {
+  padding: 1rem 0.9rem calc(1rem + env(safe-area-inset-bottom));
+  background: #fff;
+
+  &__title {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #1f2329;
+    text-align: center;
+    margin-bottom: 0.8rem;
+  }
+
+  &__types {
+    display: flex;
+    gap: 0.45rem;
+    margin-bottom: 0.7rem;
+  }
+
+  &__input {
+    background: #f5f6f8;
+    border-radius: 0.55rem;
+    margin-bottom: 0.8rem;
+
+    :deep(.van-field__control) {
+      font-size: 0.72rem;
+      line-height: 1.6;
+    }
+  }
+}
+
+.feedback-submit {
+  width: 100%;
+  height: 2.3rem;
+  border: none;
+  border-radius: 1.15rem;
+  background: linear-gradient(135deg, #ff8a4c, #ee5b3f);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  box-shadow: 0 0.25rem 0.7rem rgba(238, 91, 63, 0.28);
+
+  &:disabled {
+    opacity: 0.7;
+  }
+}
+
+.feedback-type {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  height: 2rem;
+  border: 1px solid #e6e8ec;
+  border-radius: 1rem;
+  background: #f7f8fa;
+  color: #5c6470;
+  font-size: 0.7rem;
+  font-weight: 500;
+
+  .van-icon {
+    font-size: 0.75rem;
+  }
+
+  &.is-active {
+    color: var(--type-color, #ee5b3f);
+    border-color: var(--type-color, #ee5b3f);
+    background: #fff;
+    font-weight: 600;
   }
 }
 </style>

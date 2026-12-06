@@ -43,7 +43,10 @@
     </div>
     <!-- 内容区域-->
     <div class="center-container__tabs">
-      <van-tabs v-model:active="currentTab" lazy-render @clickTab="onTabClick" animated scrollspy>
+      <!-- tab 仅作导航：面板无内容，真实内容在下方 RouterView。
+           不能开 scrollspy——空面板位置相同，滚动到顶部时它会把 active 重置回第一个 tab（专辑）；
+           也不能开 animated——空面板的横向过渡只会带来多余位移。 -->
+      <van-tabs v-model:active="currentTab" @clickTab="onTabClick">
         <van-tab v-for="(item) in profileTabs" :key="item.name" :name="item.name">
           <template #title>
             <van-icon v-if="item.icon" :name="item.icon"/>
@@ -93,11 +96,11 @@ interface CenterTab extends MenuItem {
 
 const profileTabs: CenterTab[] = [
   {id: 1, label: '专辑', name: 'album', routeName: Pages.myAlbum},
-  {id: 2, label: '声音', name: 'audio'},
-  {id: 3, label: '视频', name: 'video'},
-  {id: 4, label: '动态', name: 'dt'},
-  {id: 5, label: '收藏', name: 'favorites'},
-  {id: 6, label: '笔记', name: 'notes'},
+  {id: 2, label: '声音', name: 'audio', routeName: Pages.myAudio},
+  {id: 3, label: '视频', name: 'video', routeName: Pages.myVideo},
+  {id: 4, label: '动态', name: 'dt', routeName: Pages.myDynamic},
+  {id: 5, label: '收藏', name: 'favorites', routeName: Pages.myFavorites},
+  {id: 6, label: '笔记', name: 'notes', routeName: Pages.myNotes},
   {id: 7, label: '更多', name: 'more', icon: 'more-o'},
 ];
 const showUpload = ref(false);
