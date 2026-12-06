@@ -16,18 +16,17 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-import java.util.Locale;
-
 /**
  * 原生音频插件
  *
- * <p>把 H5 侧的播放指令转成 ExoPlayer 调用，并把进度/状态回推给 JS。
- * 锁屏与通知栏的播放控制由 MediaSession 直接生效，无需 JS 参与。</p>
+ * <p>Capacitor 的插件方法运行在 bridge 线程，而 ExoPlayer 要求所有调用都发生在创建它的
+ * 线程（主线程）上，否则会抛 "Expected thread: 'main'" 并让进程崩溃。
+ * 因此每个方法都统一切到主线程执行，再 resolve 回 JS。</p>
  */
 @CapacitorPlugin(name = "NativeAudio")
 public class NativeAudioPlugin extends Plugin {
 
-    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Handler main = new Handler(Looper.getMainLooper());
     private Runnable ticker;
     private boolean ticking = false;
     private boolean lastPlaying = false;
@@ -35,14 +34,6 @@ public class NativeAudioPlugin extends Plugin {
     private String currentTitle = "";
     private String currentArtist = "";
     private String currentArtwork = "";
-
-    // ---------------------------------------------------------------- 生命周期
-
-    @Override
-    protected void handleOnPause() {
-        super.handleOnPause();
-        // 页面切到后台时不停播，仅继续轮询状态；真正的播放由前台服务维持
-    }
 
     @Override
     protected void handleOnDestroy() {
@@ -54,21 +45,25 @@ public class NativeAudioPlugin extends Plugin {
 
     @PluginMethod
     public void play(PluginCall call) {
-        String src = call.getString("src", "");
+        final String src = call.getString("src", "");
         if (src == null || src.isEmpty()) {
             call.reject("src 不能为空");
             return;
         }
+        final String title = call.getString("title", "");
+        final String artist = call.getString("artist", "");
+        final String artwork = call.getString("artwork", "");
+        final long positionMs = call.getLong("positionMs", 0L);
+        final boolean autoPlay = !Boolean.FALSE.equals(call.getBoolean("autoPlay", true));
+
         currentSrc = src;
-        currentTitle = call.getString("title", "");
-        currentArtist = call.getString("artist", "");
-        currentArtwork = call.getString("artwork", "");
-        long positionMs = call.getLong("positionMs", 0L);
-        boolean autoPlay = !Boolean.FALSE.equals(call.getBoolean("autoPlay", true));
+        currentTitle = title == null ? "" : title;
+        currentArtist = artist == null ? "" : artist;
+        currentArtwork = artwork == null ? "" : artwork;
 
         ensureServiceStarted();
-        // 服务首次启动是异步的，稍等一拍再取 player
-        handler.postDelayed(() -> {
+        // 服务首次启动是异步的，延后一拍再取 player
+        main.postDelayed(() -> {
             ExoPlayer player = getPlayer();
             if (player == null) {
                 call.reject("播放服务未就绪，请重试");
@@ -91,73 +86,87 @@ public class NativeAudioPlugin extends Plugin {
             player.prepare();
             startTicker();
             call.resolve(snapshot(player));
-        }, 300);
+        }, 400);
     }
 
     @PluginMethod
     public void pause(PluginCall call) {
-        ExoPlayer player = getPlayer();
-        if (player != null) {
-            player.pause();
-        }
-        call.resolve(player == null ? emptyState() : snapshot(player));
+        main.post(() -> {
+            ExoPlayer player = getPlayer();
+            if (player != null) {
+                player.pause();
+            }
+            call.resolve(player == null ? emptyState() : snapshot(player));
+        });
     }
 
     @PluginMethod
     public void resume(PluginCall call) {
-        ExoPlayer player = getPlayer();
-        if (player != null) {
-            player.play();
-        }
-        call.resolve(player == null ? emptyState() : snapshot(player));
+        main.post(() -> {
+            ExoPlayer player = getPlayer();
+            if (player != null) {
+                player.play();
+            }
+            call.resolve(player == null ? emptyState() : snapshot(player));
+        });
     }
 
     @PluginMethod
     public void seek(PluginCall call) {
-        ExoPlayer player = getPlayer();
-        Long positionMs = call.getLong("positionMs", 0L);
-        if (player != null && positionMs != null) {
-            player.seekTo(Math.max(0L, positionMs));
-        }
-        call.resolve(player == null ? emptyState() : snapshot(player));
+        final Long positionMs = call.getLong("positionMs", 0L);
+        main.post(() -> {
+            ExoPlayer player = getPlayer();
+            if (player != null && positionMs != null) {
+                player.seekTo(Math.max(0L, positionMs));
+            }
+            call.resolve(player == null ? emptyState() : snapshot(player));
+        });
     }
 
     @PluginMethod
     public void setRate(PluginCall call) {
-        ExoPlayer player = getPlayer();
-        Double rate = call.getDouble("rate", 1.0);
-        if (player != null && rate != null) {
-            player.setPlaybackSpeed(rate.floatValue());
-        }
-        call.resolve(player == null ? emptyState() : snapshot(player));
+        final Double rate = call.getDouble("rate", 1.0);
+        main.post(() -> {
+            ExoPlayer player = getPlayer();
+            if (player != null && rate != null) {
+                player.setPlaybackSpeed(rate.floatValue());
+            }
+            call.resolve(player == null ? emptyState() : snapshot(player));
+        });
     }
 
     @PluginMethod
     public void setVolume(PluginCall call) {
-        ExoPlayer player = getPlayer();
-        Double volume = call.getDouble("volume", 1.0);
-        if (player != null && volume != null) {
-            player.setVolume((float) Math.max(0, Math.min(1, volume)));
-        }
-        call.resolve(player == null ? emptyState() : snapshot(player));
+        final Double volume = call.getDouble("volume", 1.0);
+        main.post(() -> {
+            ExoPlayer player = getPlayer();
+            if (player != null && volume != null) {
+                player.setVolume((float) Math.max(0, Math.min(1, volume)));
+            }
+            call.resolve(player == null ? emptyState() : snapshot(player));
+        });
     }
 
     @PluginMethod
     public void stop(PluginCall call) {
-        ExoPlayer player = getPlayer();
-        if (player != null) {
-            player.stop();
-            player.clearMediaItems();
-        }
-        stopTicker();
-        getContext().stopService(new Intent(getContext(), NativeAudioService.class));
-        call.resolve();
+        main.post(() -> {
+            ExoPlayer player = getPlayer();
+            if (player != null) {
+                player.stop();
+                player.clearMediaItems();
+            }
+            stopTicker();
+            getContext().stopService(new Intent(getContext(), NativeAudioService.class));
+            call.resolve();
+        });
     }
 
     @PluginMethod
     public void getState(PluginCall call) {
-        ExoPlayer player = getPlayer();
-        call.resolve(player == null ? emptyState() : snapshot(player));
+        main.post(() -> {
+            ExoPlayer player = getPlayer();
+            call.resolve(player == null ? emptyState() : snapshot(player));
+        });
     }
 
     // ---------------------------------------------------------------- 状态推送
@@ -181,17 +190,17 @@ public class NativeAudioPlugin extends Plugin {
                     }
                 }
                 if (ticking) {
-                    handler.postDelayed(this, 500);
+                    main.postDelayed(this, 500);
                 }
             }
         };
-        handler.postDelayed(ticker, 500);
+        main.postDelayed(ticker, 500);
     }
 
     private void stopTicker() {
         ticking = false;
         if (ticker != null) {
-            handler.removeCallbacks(ticker);
+            main.removeCallbacks(ticker);
             ticker = null;
         }
     }
@@ -221,6 +230,7 @@ public class NativeAudioPlugin extends Plugin {
         return ret;
     }
 
+    /** 只能在主线程调用 */
     private JSObject snapshot(ExoPlayer player) {
         JSObject ret = new JSObject();
         long duration = player.getDuration();
@@ -234,10 +244,5 @@ public class NativeAudioPlugin extends Plugin {
         ret.put("title", currentTitle);
         ret.put("artist", currentArtist);
         return ret;
-    }
-
-    @SuppressWarnings("unused")
-    private String describe(Player player) {
-        return String.format(Locale.ROOT, "state=%d playing=%s", player.getPlaybackState(), player.isPlaying());
     }
 }

@@ -104,11 +104,11 @@ export async function playWhep(playUrl: string, onStream: (stream: MediaStream) 
     pc.addTransceiver("audio", {direction: "recvonly"});
 
     pc.ontrack = (event) => {
-        if (event.streams && event.streams[0]) {
-            onStream(event.streams[0]);
-            return;
+        // 服务端的 answer 里音频 m 行也会被接受（但没实际音频），
+        // 必须把每条 track 累积到同一个 MediaStream，不能直接用 event.streams[0] 覆盖，否则后到的音频会把画面顶掉
+        if (!remote.getTracks().some((t) => t.id === event.track.id)) {
+            remote.addTrack(event.track);
         }
-        remote.addTrack(event.track);
         onStream(remote);
     };
 

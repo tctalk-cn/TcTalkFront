@@ -21,6 +21,10 @@ export interface LiveRoomSummary {
     viewers?: number;
     startedAt?: string;
     packets?: number;
+    /** 推流协议：webrtc / hls / rtmp */
+    protocol?: 'webrtc' | 'hls' | 'rtmp';
+    /** HLS 播放列表地址（相对 talk-live） */
+    hlsUrl?: string | null;
 }
 
 export interface LiveStatus {
@@ -28,6 +32,9 @@ export interface LiveStatus {
     live: boolean;
     publishers: number;
     viewers: number;
+    protocol?: 'webrtc' | 'hls' | 'rtmp';
+    hlsUrl?: string | null;
+    rtmpUrl?: string | null;
     tracks: Array<{
         sid: string;
         kind: string;
@@ -39,9 +46,113 @@ export interface LiveStatus {
     }>;
 }
 
+/** 上传到服务端的视频 */
+export interface LiveMedia {
+    fileId: string;
+    fileName: string;
+    size: number;
+}
+
+/** 服务端推流任务（ffmpeg 后台推 WHIP） */
+export interface LiveTask {
+    room: string;
+    identity?: string;
+    name?: string;
+    fileId?: string;
+    fileName?: string;
+    command?: string;
+    pid?: number;
+    startedAt?: string;
+    stoppedAt?: string;
+    status: 'STARTING' | 'RUNNING' | 'WAITING' | 'STOPPED' | 'FINISHED' | 'FAILED' | 'STALLED';
+    exitCode?: number;
+    alive?: boolean;
+    attempt?: number;
+    durationSeconds?: number;
+    protocol?: 'webrtc' | 'hls' | 'rtmp';
+    hlsUrl?: string;
+    rtmpUrl?: string | null;
+}
+
 /** 统一返回体 */
 export interface LiveResp<T> {
     code: number;
     message: string;
     data: T;
+}
+
+/** 礼物（服务端目录） */
+export interface LiveGift {
+    code: string;
+    name: string;
+    emoji: string;
+    price: number;
+    color: string;
+    rare: boolean;
+    sortNo?: number;
+}
+
+/** 直播公屏消息 */
+export interface LiveChatMessage {
+    id: number;
+    room: string;
+    type: 'chat' | 'join' | 'gift' | 'host' | 'system';
+    memberId?: string | null;
+    name?: string | null;
+    level?: number;
+    content?: string | null;
+    giftCode?: string | null;
+    giftEmoji?: string | null;
+    giftCount?: number | null;
+    createTime?: string;
+}
+
+/** 钻石余额 */
+export interface LiveAsset {
+    memberId: string;
+    diamond: number;
+    updateTime?: string;
+}
+
+/** 送礼记录 */
+export interface LiveGiftRecord {
+    id: number;
+    room: string;
+    giftCode: string;
+    giftName: string;
+    unitPrice: number;
+    giftCount: number;
+    totalPrice: number;
+    senderId: string;
+    senderName?: string;
+    createTime?: string;
+}
+
+/** 送礼结果 */
+export interface LiveGiftSendResult {
+    diamond: number;
+    record: LiveGiftRecord;
+    message: LiveChatMessage;
+}
+
+/** 贡献榜条目 */
+export interface LiveGiftRank {
+    senderId: string;
+    senderName?: string;
+    score: number;
+}
+
+/** 连麦麦位 */
+export interface LiveSeat {
+    id: number;
+    room: string;
+    seatNo: number;
+    memberId?: string | null;
+    name?: string | null;
+    /** 0 空闲 / 1 排队中 / 2 已上麦 */
+    status: number;
+    muted: number;
+    cameraOn: number;
+    applyTime?: string;
+    joinTime?: string;
 }
