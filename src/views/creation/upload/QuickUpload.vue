@@ -254,8 +254,9 @@ const loadAlbums = async () => {
   }
 };
 
-/** 默认选中上次使用的专辑：先看本地记录，再看服务端的上次选择，最后回落到第一个 */
+/** 默认选中上次使用的专辑；若从专辑页带着 albumId 进来，优先选中该专辑 */
 const initDefaultAlbum = async () => {
+  const queryAlbumId = String(route.query.albumId || "");
   const localLast = localStorage.getItem(LAST_ALBUM_KEY) || "";
   let serverLast: Album | null = null;
   try {
@@ -264,7 +265,8 @@ const initDefaultAlbum = async () => {
     serverLast = null;
   }
   lastSelectedAlbumId.value = String(serverLast?.id || localLast || "");
-  const target = albums.value.find((a) => String(a.id) === lastSelectedAlbumId.value)
+  const target = albums.value.find((a) => String(a.id) === queryAlbumId)
+      || albums.value.find((a) => String(a.id) === lastSelectedAlbumId.value)
       || albums.value.find((a) => String(a.id) === localLast)
       || albums.value[0];
   selectedAlbum.value = target ?? null;

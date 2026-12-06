@@ -78,32 +78,65 @@
         </div>
         <div class="media-container__tabs">
           <!-- 内容 -->
-          <van-tabs v-model:active="currentActivity" lazy-render @clickTab="onTabClick" animated :scrollspy="false">
-            <van-tab v-for="(item) in mediaMenus" :key="item.name" :name="item.name">
-              <template #title>
-                <van-icon v-if="item.icon" :name="item.icon"/>
-                <div v-if="!item.icon"> {{ item.label }}</div>
-              </template>
-            </van-tab>
-          </van-tabs>
+          <div class="media-container__tabbar">
+            <van-tabs v-model:active="currentActivity" lazy-render @clickTab="onTabClick" animated
+                      :scrollspy="false" class="media-container__tabbar-tabs">
+              <van-tab v-for="(item) in mediaMenus" :key="item.name" :name="item.name">
+                <template #title>
+                  <van-icon v-if="item.icon" :name="item.icon"/>
+                  <div v-if="!item.icon"> {{ item.label }}</div>
+                </template>
+              </van-tab>
+            </van-tabs>
+            <!-- 「更多」不是页面，点开后在当前页弹出操作面板 -->
+            <button type="button" class="media-container__more" aria-label="更多操作" @click="showMoreActions = true">
+              <van-icon name="ellipsis" size="18"/>
+            </button>
+          </div>
           <div class="media-container__content">
             <RouterView/>
           </div>
         </div>
       </div>
     </van-floating-panel>
+
     <van-share-sheet
         v-model:show="showAlbumShare"
         title="分享至"
         :options="shareOptions"
         @select="onAlbumShareSelect"
     />
+
+    <!-- 「更多」不是独立页面，点开后在当前页弹出操作面板 -->
+    <van-popup v-model:show="showMoreActions" position="bottom" round class="album-more-sheet">
+      <div class="album-more-sheet__head">
+        <p class="album-more-sheet__title">{{ albumInfo.name || '专辑' }}</p>
+        <p class="album-more-sheet__sub">更多操作</p>
+      </div>
+      <div class="album-more-sheet__grid">
+        <button
+            v-for="action in moreActions"
+            :key="action.key"
+            type="button"
+            class="more-item"
+            @click="onMoreAction(action.key)"
+        >
+          <span class="more-item__icon">
+            <van-icon :name="action.icon" size="20"/>
+          </span>
+          <span class="more-item__text">{{ action.text }}</span>
+        </button>
+      </div>
+      <div class="album-more-sheet__foot">
+        <van-button block round @click="showMoreActions = false">取消</van-button>
+      </div>
+    </van-popup>
   </div>
 </template>
 <script setup lang="ts">
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
-import {onMounted, onUnmounted, ref, toRefs, watch} from "vue";
-import {showToast} from "vant";
+import {computed, onMounted, onUnmounted, ref, toRefs, watch} from "vue";
+import {showConfirmDialog, showDialog, showToast} from "vant";
 import {UmsMember} from "@/models/member.ts";
 import {useRoute, useRouter} from "vue-router";
 import {useAlbumStore} from "@/stores/album_store.ts";
@@ -113,8 +146,11 @@ import {MemberListenHistory} from "@/models/member_listen_history.ts";
 const headerTitle = ref("专辑详情");
 // 是否展示专辑的分享面板
 const showAlbumShare = ref(false);
+// 是否展示「更多」操作面板
+const showMoreActions = ref(false);
 const {albumInfo, isSubscribed} = toRefs(useAlbumStore());
 const {queryMemberById} = useProfileStore();
+const {memberInfo} = toRefs(useProfileStore());
 const {
   queryAlbum,
   isSubscribedByMember,
@@ -182,12 +218,6 @@ const mediaMenus: MenuItem[] = [
     id: 4,
     label: '找相似',
     name: 'albumSimilarRecommendListForRecall',
-  },
-  {
-    id: 5,
-    label: '更多',
-    name: 'more',
-    icon: 'more-o',
   }
 ];
 
@@ -201,6 +231,9 @@ watch(
 // tab点击切换页面
 const onTabClick = (tab) => {
   currentActivity.value = tab.name;
+  if (route.name === tab.name) {
+    return;
+  }
   // 详情页内部 Tab 切换不产生新的历史记录，返回时直接回到进入详情页前的页面
   router.replace({
     name: tab.name,
@@ -209,6 +242,10 @@ const onTabClick = (tab) => {
           albumId: albumId,
           albumCreatorMemberId: albumCreatorMemberId,
         },
+  }).catch(() => {
+    // 路由未注册时不要让 tab 停在空白页
+    currentActivity.value = (route.meta.menu as string) ?? 'albumShowList';
+    showToast('该功能暂未开放');
   });
 }
 const latestListenHistory = ref<MemberListenHistory>(null);
@@ -248,6 +285,119 @@ const onAlbumShareSelect = (option) => {
 
   }
 }
+
+// ---- 「更多」面板：只放当前确实能落地的操作 ----
+// 是否是本专辑作者，决定「申请完结」是否出现
+const isCreator = computed(() =>
+    !!memberInfo.value?.id && String(memberInfo.value.id) === String(albumInfo.value?.creatorMemberId ?? '')
+);
+
+const moreActions = computed(() => {
+  const actions = [
+    {key: 'share', text: '分享专辑', icon: 'share-o'},
+    {key: 'copy', text: '复制链接', icon: 'link-o'},
+    {
+      key: 'subscribe',
+      text: isSubscribed.value ? '取消订阅' : '订阅专辑',
+      icon: isSubscribed.value ? 'star' : 'star-o',
+    },
+  ];
+  if (isCreator.value) {
+    actions.push({key: 'complete', text: '申请完结', icon: 'passed'});
+  }
+  actions.push({key: 'service', text: '联系客服', icon: 'service-o'});
+  return actions;
+});
+
+const buildAlbumLink = () => {
+  const {origin, pathname} = window.location;
+  return `${origin}${pathname}#/album/albumDetail/albumShowList?albumId=${albumId}&albumCreatorMemberId=${albumCreatorMemberId}`;
+};
+
+const copyAlbumLink = async () => {
+  const url = buildAlbumLink();
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(url);
+      showToast('链接已复制');
+      return;
+    }
+  } catch (e) {
+    // 走下面的兜底方案
+  }
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = url;
+    textarea.style.position = 'fixed';
+    textarea.style.top = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    if (ok) {
+      showToast('链接已复制');
+      return;
+    }
+  } catch (e) {
+    // 落到手动复制兜底
+  }
+  // 浏览器不给剪贴板权限时，把链接给出来让用户手动复制
+  showDialog({
+    title: '请手动复制链接',
+    message: url,
+    messageAlign: 'left',
+  });
+};
+
+const onMoreAction = async (key: string) => {
+  switch (key) {
+    case 'share':
+      showMoreActions.value = false;
+      showAlbumShare.value = true;
+      return;
+    case 'copy':
+      await copyAlbumLink();
+      showMoreActions.value = false;
+      return;
+    case 'subscribe':
+      showMoreActions.value = false;
+      try {
+        if (isSubscribed.value) {
+          await cancelSubscription(albumInfo.value.creatorMemberId, albumInfo.value.id);
+          isSubscribed.value = false;
+          showToast('已取消订阅');
+        } else {
+          await addSubscription(albumInfo.value.creatorMemberId, albumInfo.value.id);
+          isSubscribed.value = true;
+          showToast('订阅成功');
+        }
+      } catch (e) {
+        showToast('操作失败，请稍后重试');
+      }
+      return;
+    case 'complete':
+      try {
+        await showConfirmDialog({
+          title: '申请完结',
+          message: '提交后专辑将进入完结审核，通过后不能再新增节目，确定提交吗？',
+        });
+      } catch (e) {
+        return;
+      }
+      try {
+        await applyCompleted(albumId);
+        showToast('申请已提交');
+      } catch (e) {
+        showToast('提交失败，请稍后重试');
+      }
+      showMoreActions.value = false;
+      return;
+    case 'service':
+      showMoreActions.value = false;
+      router.push('/service');
+      return;
+  }
+};
 </script>
 
 <style lang="scss" scoped>
@@ -434,6 +584,41 @@ const onAlbumShareSelect = (option) => {
     margin-bottom: 0.5rem;
   }
 
+  &__tabbar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding-right: 0.2rem;
+  }
+
+  &__tabbar-tabs {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__more {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.8rem;
+    height: 1.8rem;
+    margin-left: 0.1rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #f6f7f9;
+    color: #666;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.12s ease, background-color 0.12s ease;
+
+    &:active {
+      transform: scale(0.92);
+      background: #eceef2;
+    }
+  }
+
   &__content {
     padding: 0 0.5rem;
   }
@@ -480,6 +665,75 @@ const onAlbumShareSelect = (option) => {
       color: #8a9099;
       background: #f6f7f9;
       border-color: #eceef2;
+    }
+  }
+}
+
+// 「更多」操作面板
+.album-more-sheet {
+  padding: 1rem 0.8rem calc(0.8rem + env(safe-area-inset-bottom));
+  background: #fff;
+
+  &__head {
+    text-align: center;
+    margin-bottom: 0.9rem;
+  }
+
+  &__title {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #242424;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__sub {
+    margin-top: 0.2rem;
+    font-size: 0.62rem;
+    color: #969799;
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(3.6rem, 1fr));
+    row-gap: 0.9rem;
+  }
+
+  &__foot {
+    margin-top: 1rem;
+  }
+
+  .more-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+
+    &__icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 2.4rem;
+      height: 2.4rem;
+      border-radius: 0.8rem;
+      background: #f1f5fb;
+      color: $blue;
+      transition: transform 0.15s ease;
+    }
+
+    &:active &__icon {
+      transform: scale(0.92);
+    }
+
+    &__text {
+      font-size: 0.62rem;
+      color: #555;
+      white-space: nowrap;
     }
   }
 }

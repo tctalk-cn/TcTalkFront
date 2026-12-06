@@ -15,21 +15,26 @@
           @load="loadMediaData('load')"
       >
         <div class="video-grid">
-          <Show v-for="item in sortedList"
-              :key="item.id"
-              :title="item.title"
-              :description="item.description"
-              :cover-url="item.coverUrl"
-              :media-type="item.mediaType ?? 0"
-              :duration-in-ms="item.durationInMs"
-              :play-count="item.playCount"
-              :comment-count="item.commentCount"
-              show-play-count
-              show-comment-count
-              readonly
-              layout="card"
-              :on-play="() => router.push({path:'/sound/soundDetail',query:{albumId:route.query.albumId as string,mediaId:item.id,creatorMemberId:item.creatorMemberId}})"
-        />
+          <template v-for="(item, index) in sortedList" :key="item.id">
+            <Show :title="item.title"
+                  :description="item.description"
+                  :cover-url="item.coverUrl"
+                  :media-type="item.mediaType ?? 0"
+                  :duration-in-ms="item.durationInMs"
+                  :play-count="item.playCount"
+                  :comment-count="item.commentCount"
+                  show-play-count
+                  show-comment-count
+                  readonly
+                  layout="card"
+                  :on-play="() => router.push({path: item.mediaType === 0 ? '/sound/soundDetail' : '/sound/audioDetail',query:{albumId:route.query.albumId as string,mediaId:item.id,creatorMemberId:item.creatorMemberId}})"
+            />
+            <!-- 广告位：列表第二位后插入整行广告卡片 -->
+            <AdSlot v-if="index === adIndex"
+                    slot-code="album_detail_bottom"
+                    layout="card"
+                    class="video-grid__ad"/>
+          </template>
         </div>
       </van-list>
     </van-pull-refresh>
@@ -37,10 +42,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref} from "vue";
+import {computed, ref} from "vue";
 import {useAlbumStore} from "@/stores/album_store.js";
 import {useRoute, useRouter} from "vue-router";
 import Show from "@/components/common/Show.vue";
+import AdSlot from "@/components/ad/AdSlot.vue";
 
 const {listMediaByAlbum} = useAlbumStore();
 const refreshing = ref(false);
@@ -127,6 +133,9 @@ const toggleSortOrder = () => {
 
 const sortedList = ref([]); // 用 ref 存储已排序的列表
 
+// 广告插入位置：第二条内容之后；列表只有一条时插在第一条之后
+const adIndex = computed(() => (sortedList.value.length > 1 ? 1 : 0));
+
 // 更新排序后的列表
 const updateSortedList = () => {
   sortedList.value = mediaList.value.slice().sort((a, b) => {
@@ -156,6 +165,11 @@ const updateSortedList = () => {
 
     :deep(.show-card) {
       margin: 0;
+    }
+
+    /* 广告卡片横跨整行 */
+    .video-grid__ad {
+      grid-column: 1 / -1;
     }
   }
 

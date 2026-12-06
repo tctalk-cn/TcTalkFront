@@ -102,8 +102,10 @@ watch(
 )
 
 const goPlay = (item: MediaData) => {
+  // 音频（含音频节目）走独立的声音详情页，视频仍走视频作品详情
+  const path = Number(item.mediaType) === 0 ? '/sound/soundDetail' : '/sound/audioDetail'
   router.push({
-    path: '/sound/soundDetail',
+    path,
     query: {
       albumId: String(item.albumId ?? ''),
       mediaId: String(item.id),
@@ -113,7 +115,8 @@ const goPlay = (item: MediaData) => {
 }
 
 const onShare = async (item: MediaData) => {
-  const url = `${window.location.origin}${window.location.pathname}#/sound/soundDetail?mediaId=${item.id}&creatorMemberId=${item.creatorMemberId ?? ''}`
+  const path = Number(item.mediaType) === 0 ? 'soundDetail' : 'audioDetail'
+  const url = `${window.location.origin}${window.location.pathname}#/sound/${path}?mediaId=${item.id}&creatorMemberId=${item.creatorMemberId ?? ''}`
   try {
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(url)

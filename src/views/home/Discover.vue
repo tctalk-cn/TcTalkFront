@@ -9,6 +9,8 @@
     </div>
 
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
+      <!-- 广告位：发现页卡片 -->
+      <AdSlot slot-code="home_discover_card" layout="card"/>
       <!-- 为你推荐 -->
       <section class="discover__section">
         <Title title="为你推荐"/>
@@ -63,6 +65,7 @@
 import {onMounted, ref} from "vue";
 import {showToast} from "vant";
 import AlbumCard from "@/components/common/AlbumCard.vue";
+import AdSlot from "@/components/ad/AdSlot.vue";
 import Title from "@/components/common/Title.vue";
 import type {Album, AlbumForRecallResp} from "@/models/album.ts";
 import {

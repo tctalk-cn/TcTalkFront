@@ -46,6 +46,13 @@ import {
 } from "@/api/category/category_api.ts";
 import {useListByCategory} from "@/api/category/tag_api.ts";
 import {useAlbumSimilarRecommend} from "@/api/recall/recall_for_album_api.ts";
+import {
+    useChargeConfig,
+    useChargeQualification,
+    usePlayAuth,
+    useSaveChargeConfig
+} from "@/api/creation/charge_api.ts";
+import {AlbumChargeConfig} from "@/models/charge.ts";
 
 // album_store.ts
 function createEmptyAlbum(): Album {
@@ -100,6 +107,11 @@ function createEmptyAlbum(): Album {
         updateFrequencyTypeText:'',
         contentType: '',
         attributeValues: [] as AlbumAlbumAttributeValueCreator[],
+        price: 0,
+        priceUnit: 'ALBUM',
+        trialType: 'NONE',
+        trialEpisodeCount: 0,
+        trialSeconds: 0,
     };
 }
 
@@ -348,6 +360,38 @@ export const useAlbumStore = defineStore(
 
                 async getCategoryAttributesWithValueByCategoryId(categoryId: string) {
                     const {data} = await useGetCategoryAttributesWithValueByCategoryId(categoryId);
+                    return data;
+                },
+
+                /**
+                 * 查询当前创作者的收费资格
+                 */
+                async queryChargeQualification() {
+                    const {data} = await useChargeQualification();
+                    return data;
+                },
+
+                /**
+                 * 查询专辑收费配置
+                 */
+                async queryChargeConfig(albumId: string) {
+                    const {data} = await useChargeConfig(albumId);
+                    return data;
+                },
+
+                /**
+                 * 保存专辑收费配置
+                 */
+                async saveChargeConfig(config: AlbumChargeConfig) {
+                    const {data} = await useSaveChargeConfig(config);
+                    return data;
+                },
+
+                /**
+                 * 播放鉴权
+                 */
+                async playAuth(albumId: string, mediaId: string) {
+                    const {data} = await usePlayAuth(albumId, mediaId);
                     return data;
                 },
             },

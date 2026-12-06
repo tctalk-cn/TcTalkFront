@@ -4,9 +4,10 @@
       <van-list
           v-model:loading="loading"
           :finished="finished"
-          finished-text="没有更多了"
+          :finished-text="mediaComments.length ? '没有更多了' : ''"
           @load="loadCommentData('load')"
       >
+        <van-empty v-if="finished && !mediaComments.length" image="search" description="还没有评论，来说两句吧"/>
         <div v-for="(item,index) in mediaComments" :key="index" class="comment-msg">
           <div class="avatar">
             <img :src=item.commentAvatarUrl :alt="item.commentNickname"/>

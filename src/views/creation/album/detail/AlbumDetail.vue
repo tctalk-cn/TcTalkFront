@@ -59,7 +59,7 @@
     <van-floating-panel v-model:height="height" :anchors="anchors">
       <div class="media-container">
         <div class="media-container__header">
-          <button class="action-btn action-btn--play" type="button">
+          <button class="action-btn action-btn--play" type="button" @click="onPlayClick">
             <van-icon name="play" class="icon"/>
             <span class="text">{{ latestListenHistory?.mediaTitle ? '继续播放' : '开始播放' }}</span>
             <span v-if="latestListenHistory?.mediaTitle" class="sub ellipsis">{{ latestListenHistory.mediaTitle }}</span>
@@ -125,6 +125,7 @@ import {UmsMember} from "@/models/member.ts";
 import {useRoute, useRouter} from "vue-router";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useProfileStore} from "@/stores/member_store.ts";
+import {useVideoStore} from "@/stores/video_store.ts";
 import {MemberListenHistory} from "@/models/member_listen_history.ts";
 import defaultAvatarUrl from "@/assets/images/avatar_default.png";
 
@@ -139,8 +140,10 @@ const {
   addSubscription,
   cancelSubscription,
   lastListenHistory,
+  listMediaByAlbum,
   applyCompleted
 } = useAlbumStore();
+const {queryMediaById} = useVideoStore();
 const route = useRoute();
 const router = useRouter();
 const anchors = [
@@ -249,6 +252,42 @@ const onTabClick = (tab) => {
   });
 }
 const latestListenHistory = ref<MemberListenHistory>(null);
+// 媒体归属的创作者：优先用专辑创建者
+const ownerMemberId = () => String(albumInfo.value.creatorMemberId ?? albumCreatorMemberId ?? '');
+// 统一跳转作品详情：mediaType=0 走视频详情，其余走音频详情
+const openMediaDetail = (mediaId: string, mediaType: number, creatorMemberId?: string) => {
+  router.push({
+    path: Number(mediaType) === 0 ? '/sound/soundDetail' : '/sound/audioDetail',
+    query: {
+      albumId,
+      mediaId,
+      creatorMemberId: creatorMemberId ?? ownerMemberId(),
+    },
+  }).catch((e) => {
+    console.warn('跳转作品详情失败：', e);
+  });
+};
+// 播放按钮：有收听历史则续播，否则从专辑第一个节目开始
+const onPlayClick = async () => {
+  const history = latestListenHistory.value;
+  if (history?.mediaId) {
+    const media = await queryMediaById(ownerMemberId(), String(history.mediaId));
+    openMediaDetail(String(history.mediaId), Number(media?.mediaType ?? 0), ownerMemberId());
+    return;
+  }
+  try {
+    const page = await listMediaByAlbum(albumId, '0', 1, null);
+    const first = page?.list?.[0];
+    if (!first) {
+      showToast('该专辑还没有节目');
+      return;
+    }
+    openMediaDetail(String(first.id), Number(first.mediaType ?? 0), String(first.creatorMemberId ?? ownerMemberId()));
+  } catch (e) {
+    console.warn('获取专辑节目失败：', e);
+    showToast('获取节目失败，请稍后重试');
+  }
+};
 // 初始化加载
 onMounted(async () => {
   window.addEventListener('resize', updateAnchors);

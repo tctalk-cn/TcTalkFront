@@ -130,6 +130,48 @@
       </header>
     </section>
 
+    <!--收费设置-->
+    <section class="album-create__card">
+      <header class="form-row" @click="openFeePicker">
+        <span class="form-row__label">收费方式</span>
+        <span class="form-row__value ellipsis" :class="{placeholder: !feeTypeText}">
+          {{ feeTypeText || '请选择' }}
+        </span>
+        <van-icon name="arrow" class="form-row__arrow"/>
+      </header>
+      <p class="fee-tip">{{ feeTip }}</p>
+
+      <!--付费配置：价格 + 前N集免费-->
+      <template v-if="isCharge">
+        <header class="form-row" v-if="isPaid">
+          <span class="form-row__label">专辑价格</span>
+          <van-field
+              v-model="draftAlbumInfo.price"
+              type="number"
+              placeholder="请输入价格"
+              class="form-row__input"
+              :readonly="chargeLocked"
+          >
+            <template #extra><span class="price-unit">元</span></template>
+          </van-field>
+        </header>
+        <header class="form-row">
+          <span class="form-row__label">前 N 集免费</span>
+          <span class="form-row__value ellipsis">试听引流，最多 {{ maxTrialEpisodes }} 集</span>
+          <van-stepper
+              v-model="draftAlbumInfo.trialEpisodeCount"
+              :min="0"
+              :max="maxTrialEpisodes"
+              :disabled="chargeLocked"
+              integer
+              class="fee-stepper"
+          />
+        </header>
+        <p class="fee-tip" v-if="chargeLocked">收费资格已失效，价格与试听配置不可修改，可继续编辑其他信息</p>
+        <p class="fee-tip" v-else>前 {{ draftAlbumInfo.trialEpisodeCount || 0 }} 集可完整收听，其余作品需购买后解锁</p>
+      </template>
+    </section>
+
     <!--版权承诺-->
     <section class="album-create__card album-create__promise">
       <van-checkbox v-model="draftAlbumInfo.intellectualPromise"
@@ -189,6 +231,64 @@
         </div>
       </div>
     </van-popup>
+    <!--收费方式选择-->
+    <van-popup v-model:show="showFeePicker" position="bottom" round class="charge-popup">
+      <div class="popup-header">
+        <span>选择收费方式</span>
+        <van-icon name="cross" class="popup-header__close" @click="showFeePicker = false"/>
+      </div>
+      <div class="fee-option-list">
+        <div
+            v-for="option in feeTypeOptions"
+            :key="option.value"
+            class="fee-option"
+            :class="{active: currentFeeType === option.value, disabled: option.disabled}"
+            @click="selectFeeType(option)"
+        >
+          <div class="fee-option__main">
+            <span class="fee-option__name">{{ option.text }}</span>
+            <span class="fee-option__desc">{{ option.desc }}</span>
+            <span v-if="option.disabled" class="fee-option__lock">{{ option.lockText }}</span>
+          </div>
+          <van-icon v-if="currentFeeType === option.value" name="success" class="fee-option__check"/>
+          <van-icon v-else-if="option.disabled" name="lock" class="fee-option__lock-icon"/>
+        </div>
+      </div>
+    </van-popup>
+
+    <!--付费资格说明-->
+    <van-popup v-model:show="showQualification" position="bottom" round class="qualification-popup">
+      <div class="popup-header">
+        <span>开通付费专辑的条件</span>
+        <van-icon name="cross" class="popup-header__close" @click="showQualification = false"/>
+      </div>
+      <div class="qualification-body">
+        <p class="qualification-tip">满足以下任意一项即可设置付费，账号需完成实名认证且状态正常</p>
+        <div class="qualification-rule" v-for="rule in qualificationRules" :key="rule.code">
+          <div class="qualification-rule__head">
+            <span>{{ rule.name }}</span>
+            <span :class="{passed: rule.passed}">
+              {{ rule.code === 'PARTNER' ? (rule.passed ? '已开通' : '未开通') : `${rule.current} / ${rule.target}` }}
+            </span>
+          </div>
+          <van-progress
+              v-if="rule.code !== 'PARTNER'"
+              :percentage="rulePercent(rule)"
+              :show-pivot="false"
+              stroke-width="6"
+              color="#f75b52"
+              track-color="#f0f2f7"
+          />
+        </div>
+        <p class="qualification-reason" v-if="!qualification?.eligible">
+          {{ qualification?.reasons?.join('；') || '正在加载资格信息' }}
+        </p>
+        <p class="qualification-reason passed" v-else>已具备付费专辑开通资格</p>
+      </div>
+      <div class="popup-footer">
+        <van-button type="primary" round block @click="showQualification = false">我知道了</van-button>
+      </div>
+    </van-popup>
     <!--更新频率选择-->
     <van-popup v-model:show="showUpdatePicker" position="bottom" round :style="{height: '40%'}">
       <van-picker
@@ -233,9 +333,19 @@ import {useAlbumStore} from "@/stores/album_store.ts";
 import {showToast} from "vant";
 import axios from "axios";
 import {Album, AlbumCreator} from "@/models/album.ts";
+import {ChargeQualification} from "@/models/charge.ts";
 import {Pages} from "@/router/pages.ts";
 
-const {uploadCover, listAllChannel, resetPermission, createAlbum, updateAlbum, queryAlbum} = useAlbumStore();
+const {
+  uploadCover,
+  listAllChannel,
+  resetPermission,
+  createAlbum,
+  updateAlbum,
+  queryAlbum,
+  queryChargeQualification,
+  queryChargeConfig
+} = useAlbumStore();
 const {
   draftAlbumInfo,
   attrWithVals,
@@ -300,6 +410,83 @@ const durationTypeOptions = [
 ];
 const showUpdateDurationPicker = ref(false);
 const selectedDurationType = ref([draftAlbumInfo.value.durationType || durationTypeOptions[0].value]);
+// 收费方式：免费 / 付费 / VIP会员专享
+// 付费/VIP 需要资格（免费作品数、获赞、合作方白名单任一满足），未达标时置灰
+const qualification = ref<ChargeQualification | null>(null);
+const showFeePicker = ref(false);
+const showQualification = ref(false);
+const currentFeeType = computed(() => draftAlbumInfo.value.feeType || 'FREE');
+const isPaid = computed(() => currentFeeType.value === 'PAID');
+// 付费与 VIP 都属于收费专辑，需要配置试听
+const isCharge = computed(() => currentFeeType.value !== 'FREE');
+// 编辑已付费专辑且资格已失效时，价格与试听配置只读
+const chargeLocked = computed(() => Boolean(isEdit.value && isCharge.value && !qualification.value?.eligible));
+const qualificationRules = computed(() => qualification.value?.rules || []);
+const maxTrialEpisodes = computed(() => qualification.value?.maxTrialEpisodes || 3);
+const feeTypeOptions = computed(() => {
+  const eligible = Boolean(qualification.value?.eligible);
+  return [
+    {text: '免费', value: 'FREE', desc: '所有用户均可收听', disabled: false, lockText: ''},
+    {
+      text: '付费专辑',
+      value: 'PAID',
+      desc: '用户购买后收听，可设置前 N 集免费',
+      disabled: !eligible,
+      lockText: '需开通付费资格'
+    },
+    {
+      text: 'VIP会员专享',
+      value: 'VIP',
+      desc: '仅会员可收听，非会员试听片段',
+      disabled: !eligible,
+      lockText: '需开通付费资格'
+    },
+  ];
+});
+const feeTypeText = computed(() => {
+  const value = draftAlbumInfo.value.feeType || 'FREE';
+  return feeTypeOptions.value.find(item => item.value === value)?.text || '免费';
+});
+const feeTip = computed(() => {
+  const value = draftAlbumInfo.value.feeType || 'FREE';
+  if (value === 'PAID') return '付费专辑：用户需购买后收听，创建后可在专辑数据页查看收益';
+  if (value === 'VIP') return 'VIP会员专享：仅会员可收听，非会员试听片段';
+  return '免费：所有用户均可收听';
+});
+const rulePercent = (rule: { current: number; target: number }) => {
+  if (!rule.target || rule.target <= 0) return 100;
+  return Math.min(100, Math.round((rule.current * 100) / rule.target));
+};
+const loadQualification = async () => {
+  try {
+    qualification.value = await queryChargeQualification();
+  } catch (e) {
+    qualification.value = null;
+  }
+};
+const openFeePicker = () => {
+  // 未达标时不展示选项，直接给出进度说明，避免用户选完才被拒
+  if (!qualification.value?.eligible) {
+    showQualification.value = true;
+    return;
+  }
+  showFeePicker.value = true;
+};
+const selectFeeType = (option: { value: string; disabled?: boolean }) => {
+  if (option.disabled) {
+    showQualification.value = true;
+    return;
+  }
+  draftAlbumInfo.value.feeType = option.value;
+  draftAlbumInfo.value.paid = option.value !== 'FREE';
+  if (option.value === 'FREE') {
+    draftAlbumInfo.value.trialEpisodeCount = 0;
+    draftAlbumInfo.value.trialType = 'NONE';
+  } else if ((draftAlbumInfo.value.trialEpisodeCount || 0) > 0) {
+    draftAlbumInfo.value.trialType = 'EPISODE';
+  }
+  showFeePicker.value = false;
+};
 // 专辑描述的HTML文本
 const descriptionHtml = ref("");
 const router = useRouter();
@@ -390,6 +577,17 @@ const onUpdateDurationTypeConfirm = ({selectedValues}) => {
 }
 // 创建专辑
 const create = async () => {
+  if (isPaid.value && (!draftAlbumInfo.value.price || Number(draftAlbumInfo.value.price) <= 0)) {
+    showToast("请填写大于 0 的专辑价格");
+    return;
+  }
+  const trialEpisodeCount = Math.min(
+      draftAlbumInfo.value.trialEpisodeCount || 0,
+      maxTrialEpisodes.value
+  );
+  draftAlbumInfo.value.trialEpisodeCount = trialEpisodeCount;
+  draftAlbumInfo.value.trialType = trialEpisodeCount > 0 ? 'EPISODE' : 'NONE';
+
   albumCreate.name = draftAlbumInfo.value.name;
   albumCreate.channelId = draftAlbumInfo.value.channelId;
   albumCreate.coverUrl = draftAlbumInfo.value.coverUrl;
@@ -410,8 +608,13 @@ const create = async () => {
   albumCreate.permissions = draftAlbumInfo.value.permissions;
   albumCreate.company = "";
   albumCreate.copyright = "";
-  albumCreate.paid = false;
-  albumCreate.onSale = false;
+  albumCreate.paid = (draftAlbumInfo.value.feeType || 'FREE') !== 'FREE';
+  albumCreate.feeType = draftAlbumInfo.value.feeType || 'FREE';
+  albumCreate.price = Number(draftAlbumInfo.value.price || 0);
+  albumCreate.priceUnit = 'ALBUM';
+  albumCreate.trialType = draftAlbumInfo.value.trialType || 'NONE';
+  albumCreate.trialEpisodeCount = trialEpisodeCount;
+  albumCreate.onSale = albumCreate.paid;
   albumCreate.original = draftAlbumInfo.value.original;
   albumCreate.intellectualPromise = draftAlbumInfo.value.intellectualPromise;
   albumCreate.attributeValues = attrWithVals.value;
@@ -441,6 +644,13 @@ const create = async () => {
       permissions: draft.permissions,
       original: draft.original,
       intellectualPromise: draft.intellectualPromise,
+      feeType: draft.feeType || 'FREE',
+      paid: (draft.feeType || 'FREE') !== 'FREE',
+      price: Number(draft.price || 0),
+      priceUnit: 'ALBUM',
+      trialType: draft.trialType || 'NONE',
+      trialEpisodeCount: draft.trialEpisodeCount || 0,
+      trialSeconds: 0,
       attributeValues: attrWithVals.value,
     } as Album;
     await updateAlbum(updatePayload);
@@ -464,6 +674,21 @@ const loadAlbumForEdit = async () => {
     await queryAlbum(albumCreatorMemberId, albumId);
     const info = albumInfo.value;
     Object.assign(draftAlbumInfo.value, info);
+    draftAlbumInfo.value.feeType = info.feeType || 'FREE';
+    draftAlbumInfo.value.paid = draftAlbumInfo.value.feeType !== 'FREE';
+    // 收费配置单独存储，回填价格与试听集数
+    try {
+      const chargeConfig = await queryChargeConfig(albumId);
+      if (chargeConfig) {
+        draftAlbumInfo.value.price = Number(chargeConfig.price || 0);
+        draftAlbumInfo.value.priceUnit = chargeConfig.priceUnit || 'ALBUM';
+        draftAlbumInfo.value.trialType = chargeConfig.trialType || 'NONE';
+        draftAlbumInfo.value.trialEpisodeCount = chargeConfig.trialEpisodeCount || 0;
+        draftAlbumInfo.value.trialSeconds = chargeConfig.trialSeconds || 0;
+      }
+    } catch (e) {
+      // 配置不存在时使用专辑上的默认值
+    }
     attrWithVals.value = info.attributeValues ?? [];
     draftAlbumInfo.value.attributeValues = attrWithVals.value;
     if (info.coverUrl) {
@@ -482,6 +707,10 @@ const loadAlbumForEdit = async () => {
 }
 
 onMounted(async () => {
+  if (!draftAlbumInfo.value.feeType) {
+    draftAlbumInfo.value.feeType = 'FREE';
+  }
+  await loadQualification();
   allChannels.value = await listAllChannel();
   if (isEdit.value) {
     await loadAlbumForEdit();
@@ -672,6 +901,14 @@ const onChange = (val: boolean) => {
     line-height: 1.6;
   }
 
+  .fee-tip {
+    margin: 0;
+    padding: 0.15rem 0 0.35rem;
+    font-size: $font-size-xs;
+    line-height: 1.5;
+    color: var(--ac-text-sub, #8b93a1);
+  }
+
   &__confirm {
     position: fixed;
     left: 0;
@@ -832,5 +1069,155 @@ const onChange = (val: boolean) => {
     font-size: $font-size-xs;
     color: var(--ac-text-placeholder);
   }
+}
+/* 收费设置弹层 */
+.charge-popup,
+.qualification-popup {
+  padding: 0 0.9rem calc(0.9rem + env(safe-area-inset-bottom));
+  background: #fff;
+}
+
+.popup-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 3.2rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ac-text, #1c2533);
+
+  &__close {
+    position: absolute;
+    right: 0;
+    font-size: 1rem;
+    color: var(--ac-text-sub, #8b93a1);
+  }
+}
+
+.fee-option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.fee-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.85rem 0.9rem;
+  border: 1px solid rgba(20, 32, 56, 0.08);
+  border-radius: 0.75rem;
+  background: #fafbfd;
+  transition: all 0.2s ease;
+
+  &.active {
+    border-color: #f75b52;
+    background: rgba(247, 91, 82, 0.05);
+  }
+
+  &.disabled {
+    opacity: 0.55;
+  }
+
+  &__main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.18rem;
+  }
+
+  &__name {
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--ac-text, #1c2533);
+  }
+
+  &__desc {
+    font-size: 0.72rem;
+    color: var(--ac-text-sub, #8b93a1);
+  }
+
+  &__lock {
+    font-size: 0.7rem;
+    color: #f0a020;
+  }
+
+  &__check {
+    color: #f75b52;
+    font-size: 1.05rem;
+  }
+
+  &__lock-icon {
+    color: #b9c0cc;
+    font-size: 1rem;
+  }
+}
+
+.qualification-body {
+  padding-bottom: 0.3rem;
+}
+
+.qualification-tip {
+  margin: 0 0 0.8rem;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--ac-text-sub, #8b93a1);
+}
+
+.qualification-rule {
+  padding: 0.7rem 0.8rem;
+  margin-bottom: 0.55rem;
+  border-radius: 0.65rem;
+  background: #f7f9fc;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.4rem;
+    font-size: 0.8rem;
+    color: var(--ac-text, #1c2533);
+
+    .passed {
+      color: #2fb56b;
+      font-weight: 500;
+    }
+  }
+}
+
+.qualification-reason {
+  margin: 0.7rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: #f0a020;
+
+  &.passed {
+    color: #2fb56b;
+  }
+}
+
+.popup-footer {
+  padding-top: 0.9rem;
+}
+
+.form-row__input {
+  flex: 1;
+  padding: 0;
+  background: transparent;
+
+  :deep(.van-field__control) {
+    text-align: right;
+    font-size: 0.85rem;
+  }
+}
+
+.price-unit {
+  margin-left: 0.2rem;
+  font-size: 0.8rem;
+  color: var(--ac-text-sub, #8b93a1);
+}
+
+.fee-stepper {
+  margin-left: auto;
 }
 </style>

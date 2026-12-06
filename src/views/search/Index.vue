@@ -82,6 +82,8 @@
       </div>
     </div>
     <div class="search-result" v-else-if="doRealQuery">
+      <!-- 广告位：搜索结果顶部文字位 -->
+      <AdSlot slot-code="search_result_banner" layout="text"/>
       <SearchResult :do-real-query="doRealQuery" title="专辑"></SearchResult>
     </div>
   </div>
@@ -98,6 +100,7 @@ import {Album} from "@/models/album.ts";
 import {debounce} from "lodash";
 import {useProfileStore} from "@/stores/member_store.ts";
 import SearchResult from "@/views/search/components/SearchResult.vue";
+import AdSlot from "@/components/ad/AdSlot.vue";
 
 const {
   searchHotDetail,

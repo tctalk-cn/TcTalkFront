@@ -11,6 +11,11 @@ const router = createRouter({
                 name: Pages.login,
                 component: () => import("@/views/login/Login.vue"),
             },
+            {
+                path: '/sound/audioDetail',
+                name: Pages.audioDetail,
+                component: () => import("@/views/sound/AudioDetail.vue"),
+            },
             // 作品明细
             {
                 path: '/sound/soundDetail',
@@ -395,6 +400,34 @@ const router = createRouter({
                         path: '/balance',
                         name: Pages.balance,
                         component: () => import("@/views/balance/MyBalance.vue"),
+                        meta: {showTabBar: false},
+                    },
+                    // 创作中心-我的作品（统计数字「作品」入口）
+                    {
+                        path: '/creativeWorks',
+                        name: Pages.myWorksList,
+                        component: () => import("@/views/creation/account/MyWorks.vue"),
+                        meta: {showTabBar: false},
+                    },
+                    // 创作中心-获赞明细（统计数字「获赞」入口）
+                    {
+                        path: '/creativeLikes',
+                        name: Pages.myLikesDetail,
+                        component: () => import("@/views/creation/account/MyLikes.vue"),
+                        meta: {showTabBar: false},
+                    },
+                    // 创作中心-我的关注（统计数字「关注」入口）
+                    {
+                        path: '/creativeFollowing',
+                        name: Pages.myFollowingList,
+                        component: () => import("@/views/creation/account/MyFollowing.vue"),
+                        meta: {showTabBar: false},
+                    },
+                    // 创作中心-我的粉丝（统计数字「粉丝」入口）
+                    {
+                        path: '/creativeFans',
+                        name: Pages.myFansList,
+                        component: () => import("@/views/creation/account/MyFans.vue"),
                         meta: {showTabBar: false},
                     },
                 ]

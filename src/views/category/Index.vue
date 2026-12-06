@@ -57,6 +57,9 @@
       </div>
     </div>
 
+    <!-- 广告位：分类列表顶部横幅 -->
+    <AdSlot slot-code="category_list_banner" layout="banner"/>
+
     <!-- 专辑列表 -->
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
       <van-list
@@ -98,6 +101,7 @@ import {computed, onMounted, ref, watch} from 'vue'
 import {storeToRefs} from 'pinia'
 import {useRoute, useRouter} from 'vue-router'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
+import AdSlot from '@/components/ad/AdSlot.vue'
 import {useChannelStore} from '@/stores/channel_store.ts'
 import {useGetAllChildrenCategoryByChannel} from '@/api/category/category_api.ts'
 import {

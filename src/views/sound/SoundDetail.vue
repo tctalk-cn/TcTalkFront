@@ -1,299 +1,819 @@
 <template>
-  <div class="sound-detail-container">
-    <HeaderTop go-back="true" head-title="作品详情">
-      <!-- 其他插槽内容... -->
+  <div class="sound-detail-container" :class="{'is-immersive': immersive}">
+    <HeaderTop v-if="!immersive" go-back="true" head-title="作品详情">
       <template #actions>
-        <van-icon class="action-button" name="newspaper-o"/>
+        <van-icon class="action-button" name="expand-o" @click="showPlayer"/>
+        <van-icon class="action-button" name="share-o" @click="handleShare"/>
       </template>
     </HeaderTop>
-    <div class="sound-detail-content">
-      <!--媒体播放器信息-->
-      <div class="media-play" :class="{ open: isCommentDrawerOpen }">
+
+    <!-- 加载骨架 -->
+    <div v-if="loading" class="detail-skeleton">
+      <div class="skeleton-play"/>
+      <div class="skeleton-line" style="width: 60%"/>
+      <div class="skeleton-line" style="width: 40%"/>
+    </div>
+
+    <!-- 单一播放器实例：全屏沉浸 / 信息流详情共用，切换时不会重新加载视频 -->
+    <div v-else class="detail-body">
+      <div class="player-shell" :class="immersive ? 'immersive-stage' : 'media-play'">
         <VideoPlayer
             :living="false"
             :is-live="false"
-            :video="{
-            albumId:route.query.albumId as string,
-            mediaId: route.query.mediaId as string,
-            creatorMemberId: route.query.creatorMemberId as string,
-            title: mediaData.title,
-            cover: mediaData.coverUrl,
-            duration: mediaData.durationInMs/1000,
-            playUrl: mediaData.playUrl,
-            hlsUrl: mediaData.fullHlsUrl,
-            commentCount: mediaData.commentCount,
-            shareCount: mediaData.shareCount,
-            playCount: mediaData.playCount,
-            collectionCount: mediaData.collectionCount,
-            barrageCount: mediaData.barrageCount,
-            creatorAvatarUrl:creatorMemberInfo?.avatarUrl,
-            followed:followed,
-            isPraisedByCurrentUser:isPraisedByCurrentUser,
-            praisedCount:mediaData.praisedCount,
-            isCollectByCurrentUser:isCollectByCurrentUser,
-          }"
-            @handle-comment="handleComment"
-            @handle-add-attend="addMemberFollowed(route.query.creatorMemberId as string)"
-            @handle-collection=""
-            @handle-praised=""
-            @handle-share=""
+            :compact="true"
+            :video="playerVideo"
+            :show-side-bar="immersive"
+            @handle-comment="showDetailComments"
+            @handle-add-attend="toggleFollow"
+            @handle-collection="handleCollection"
+            @handle-praised="handlePraised"
+            @handle-share="handleShare"
         />
-      </div>
-      <!--媒体评论相关信息-->
-      <div class="media-message" :class="{ open: isCommentDrawerOpen }">
-        <!--创建者信息-->
-        <div class="up-container">
-          <div class="up-face">
-            <a :href="'/'">
-              <img :src="creatorMemberInfo?.avatarUrl" :alt="creatorMemberInfo?.nickname"/>
-            </a>
-          </div>
-          <div class="up-info-wrapper">
-            <p class="up-anchor">主播：<span>{{ creatorMemberInfo?.nickname }}</span></p>
-            <p class="up-count">
-              <span class="up-attended">
-                关注：{{ memberStatisticsInfo?.attendCount }}
-              </span>
-              <span class="up-fans">粉丝：{{ memberStatisticsInfo?.fansCount }}</span>
-            </p>
-          </div>
-          <div class="up-followed-container" v-if="!isSelf(route.query.creatorMemberId as string)">
-            <van-button size="mini" icon="plus" color="#FF69B4" plain hairline round v-if="!followed">
-              关注
-            </van-button>
-            <van-button size="mini" plain hairline round v-if="followed">
-              取消关注
-            </van-button>
-          </div>
-        </div>
-        <!--分割线-->
-        <van-divider/>
-        <!--Tab信息-->
-        <div class="sound-tab-container">
-          <van-tabs v-model:active="currentActivityTab" lazy-render @clickTab="onTabClick"
-                    animated
-                    scrollspy
-                    type="card"
-                    class="overflow-y-auto">
-            <van-tab v-for="(item) in mediaInteractionMenus" :key="item.name" :name="item.name">
-              <template #title>
-                <div>
-                  <van-icon :name="item.icon"/>
-                  {{ item.label }}
-                </div>
-              </template>
-            </van-tab>
-          </van-tabs>
-          <div>
-            <CommentList v-if="currentActivityTab === 'mediaComments'"
-                         :mediaId="route.query.mediaId as string"
-                         :mediaCreatorMemberId="route.query.creatorMemberId as string">
 
-            </CommentList>
-            <SoundIntroduction v-if="currentActivityTab === 'mediaIntroduction'"
-                               :title="mediaData?.title"
-                               :description="mediaData?.description"
-                               :media-creator-member-id="route.query.mediaId as string"
-                               :media-id="route.query.creatorMemberId as string">
-
-            </SoundIntroduction>
+        <!-- 全屏沉浸：顶部返回/分享 + 底部标题主播与评论入口 -->
+        <template v-if="immersive">
+          <div class="stage-top">
+            <button type="button" class="stage-icon" @click="goBackToAlbum">
+              <van-icon name="arrow-left" size="20"/>
+            </button>
+            <button type="button" class="stage-icon" @click="handleShare">
+              <van-icon name="share-o" size="20"/>
+            </button>
           </div>
-        </div>
+
+          <div class="stage-bottom">
+            <h1 class="stage-title">{{ mediaData?.title || '未命名作品' }}</h1>
+            <div class="stage-creator">
+              <img class="stage-avatar" :src="creatorAvatar" alt="主播头像"/>
+              <span class="stage-name">{{ creatorNickname }}</span>
+              <button
+                  v-if="!isSelfCreator"
+                  type="button"
+                  class="stage-follow"
+                  :class="{followed: followed}"
+                  :disabled="followLoading"
+                  @click="toggleFollow"
+              >
+                {{ followed ? '已关注' : '关注' }}
+              </button>
+            </div>
+            <button type="button" class="stage-detail" @click="showDetail">
+              <van-icon name="comment-o" size="16"/>
+              <span>{{ formatCount(mediaData?.commentCount) }} 条评论 · 查看详情</span>
+              <van-icon name="arrow-up" size="14"/>
+            </button>
+          </div>
+        </template>
       </div>
+
+      <template v-if="!immersive">
+
+      <!-- 广告位：作品详情横幅 -->
+      <AdSlot slot-code="sound_detail_banner" layout="banner"/>
+
+      <!-- 作品标题 -->
+      <section class="media-title-card">
+        <h1 class="media-title">{{ mediaData?.title || '未命名作品' }}</h1>
+        <p class="media-meta">
+          <span>{{ formatCount(mediaData?.playCount) }} 播放</span>
+          <span>{{ formatCount(mediaData?.praisedCount) }} 点赞</span>
+          <span>{{ formatCount(mediaData?.commentCount) }} 评论</span>
+        </p>
+        <!-- 互动操作条：紧凑播放器里右侧竖排互动栏已隐藏，统一放这里 -->
+        <div class="media-actions">
+          <button type="button" class="action" :class="{active: isPraisedByCurrentUser}" @click="handlePraised">
+            <van-icon :name="isPraisedByCurrentUser ? 'good-job' : 'good-job-o'" size="20"/>
+            <span>{{ formatCount(mediaData?.praisedCount) }}</span>
+          </button>
+          <button type="button" class="action" @click="handleComment">
+            <van-icon name="comment-o" size="20"/>
+            <span>{{ formatCount(mediaData?.commentCount) }}</span>
+          </button>
+          <button type="button" class="action" :class="{active: isCollectByCurrentUser}" @click="handleCollection">
+            <van-icon :name="isCollectByCurrentUser ? 'star' : 'star-o'" size="20"/>
+            <span>{{ formatCount(mediaData?.collectionCount) }}</span>
+          </button>
+          <button type="button" class="action" @click="handleShare">
+            <van-icon name="share-o" size="20"/>
+            <span>分享</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 主播信息 -->
+      <section class="up-container">
+        <div class="up-face" @click="goBackToAlbum">
+          <img :src="creatorAvatar" alt="主播头像"/>
+        </div>
+        <div class="up-info-wrapper">
+          <p class="up-anchor">{{ creatorNickname }}</p>
+          <p class="up-count">
+            <span>关注 {{ formatCount(memberStatisticsInfo?.attendCount) }}</span>
+            <span class="up-fans">粉丝 {{ formatCount(memberStatisticsInfo?.fansCount) }}</span>
+          </p>
+        </div>
+        <div v-if="!isSelfCreator" class="up-followed-container">
+          <van-button
+              size="small"
+              round
+              :loading="followLoading"
+              :plain="followed"
+              :color="followed ? '#969799' : '#FF69B4'"
+              @click="toggleFollow"
+          >
+            {{ followed ? '已关注' : '关注' }}
+          </van-button>
+        </div>
+      </section>
+
+      <!-- 简介 / 评论 -->
+      <section class="sound-tab-container" ref="tabCardRef">
+        <van-tabs v-model:active="currentActivityTab" line-width="1.5rem" color="#FF69B4">
+          <van-tab v-for="item in mediaInteractionMenus" :key="item.name" :name="item.name" :title="item.label"/>
+        </van-tabs>
+        <div class="tab-body">
+          <CommentList
+              v-if="currentActivityTab === 'mediaComments'"
+              :mediaId="mediaId"
+              :mediaCreatorMemberId="creatorMemberId"
+          />
+          <SoundIntroduction
+              v-else
+              :title="mediaData?.title"
+              :description="mediaData?.description"
+              :media-id="mediaId"
+              :media-creator-member-id="creatorMemberId"
+              @handle-praised="handlePraised"
+              @handle-collection="handleCollection"
+              @handle-share="handleShare"
+              @handle-likes="handlePraised"
+          />
+        </div>
+      </section>
+      </template>
+
+      <!-- 详情态常驻「回到全屏」，评论列表滚到深处也能一键回到沉浸播放 -->
+      <button v-if="!immersive && !loading" type="button" class="back-fullscreen" @click="showPlayer">
+        <van-icon name="expand-o" size="16"/>
+        <span>全屏播放</span>
+      </button>
     </div>
   </div>
 </template>
+
 <script setup lang="ts">
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import VideoPlayer from "@/views/sound/VideoPlayer.vue";
+import AdSlot from "@/components/ad/AdSlot.vue";
 import {useVideoStore} from "@/stores/video_store.ts";
 import {useProfileStore} from "@/stores/member_store.ts";
 import {storeToRefs} from "pinia";
-import {onMounted, ref, watch} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
 import {useRoute} from "vue-router";
+import {showToast} from "vant";
 import {UmsMember} from "@/models/member.ts";
 import {MemberStatisticsInfo} from "@/models/member_statistics_info.ts";
 import CommentList from "@/views/sound/comment/CommentList.vue";
 import SoundIntroduction from "@/views/sound/comment/SoundIntroduction.vue";
+import {useAddFavorite, useCancelFavorite, useIsFavorite} from "@/api/creation/media_api.ts";
+import {useAddPraised, useCancelPraised, useIsPraised} from "@/api/creation/praised_api.ts";
+import {MediaData} from "@/models/media.ts";
+import nofaceImage from "@/assets/images/noface.gif";
 
 const route = useRoute();
-const {queryMediaById} = useVideoStore();
-const {mediaData} = storeToRefs(useVideoStore());
-const {queryMemberById, getMemberStatisticsById, isFollowed, addMemberFollowed, isSelf} = useProfileStore();
-const creatorMemberInfo = ref<UmsMember>(null);
-const memberStatisticsInfo = ref<MemberStatisticsInfo>(null);
-// 是否已关注
-const followed = ref<Boolean>(false);
-// 加载状态
+const videoStore = useVideoStore();
+const {queryMediaById} = videoStore;
+const {mediaData} = storeToRefs(videoStore);
+const profileStore = useProfileStore();
+const {
+  queryMemberById,
+  getMemberStatisticsById,
+  isFollowed,
+  addMemberFollowed,
+  removeMemberFollowed,
+  isSelf,
+} = profileStore;
+
+const albumId = computed(() => String(route.query.albumId ?? ''));
+const mediaId = computed(() => String(route.query.mediaId ?? ''));
+const creatorMemberId = computed(() => String(route.query.creatorMemberId ?? ''));
+
+const creatorMemberInfo = ref<UmsMember | null>(null);
+const memberStatisticsInfo = ref<MemberStatisticsInfo | null>(null);
+const followed = ref(false);
 const loading = ref(true);
-// 此媒体是否被当前用户点赞
-const isPraisedByCurrentUser = ref<boolean>(false);
-// 是否被当前用户收藏
-const isCollectByCurrentUser = ref<boolean>(false);
-// 是否展示评论盒子
-const isCommentDrawerOpen = ref<boolean>(false);
-// 当前活跃按钮
-const currentActivityTab = ref<string>("mediaComments");
-// hls播放的m3u8地址
-const hlsM3u8Url = ref<string>();
-// 媒体交互按钮
+const followLoading = ref(false);
+const isPraisedByCurrentUser = ref(false);
+const isCollectByCurrentUser = ref(false);
+const currentActivityTab = ref<string>('mediaComments');
+const tabCardRef = ref<HTMLElement | null>(null);
+// 默认全屏沉浸播放，评论/简介为次级入口
+const immersive = ref(true);
+const playerVideo = computed(() => ({
+  albumId: albumId.value,
+  mediaId: mediaId.value,
+  creatorMemberId: creatorMemberId.value,
+  title: mediaData.value?.title,
+  cover: mediaData.value?.coverUrl,
+  duration: (mediaData.value?.durationInMs || 0) / 1000,
+  playUrl: mediaData.value?.playUrl,
+  hlsUrl: mediaData.value?.fullHlsUrl,
+  commentCount: mediaData.value?.commentCount,
+  shareCount: mediaData.value?.shareCount,
+  playCount: mediaData.value?.playCount,
+  collectionCount: mediaData.value?.collectionCount,
+  barrageCount: mediaData.value?.barrageCount,
+  creatorAvatarUrl: creatorAvatar.value,
+  followed: followed.value,
+  isPraisedByCurrentUser: isPraisedByCurrentUser.value,
+  praisedCount: mediaData.value?.praisedCount,
+  isCollectByCurrentUser: isCollectByCurrentUser.value,
+}));
+
 const mediaInteractionMenus = [
-  {
-    id: 1,
-    label: '简介',
-    name: 'mediaIntroduction',
-    icon: 'edit',
-  },
-  {
-    id: 2,
-    label: '评论',
-    name: 'mediaComments',
-    icon: 'chat-o',
-  },
+  {id: 1, label: '简介', name: 'mediaIntroduction', icon: 'edit'},
+  {id: 2, label: '评论', name: 'mediaComments', icon: 'chat-o'},
 ];
 
-onMounted(async () => {
-  // 设置加载中
-  loading.value = true;
-  // 加载完成
-  mediaData.value = await queryMediaById(route.query.creatorMemberId as string, route.query.mediaId as string);
-  // 加载基础信息
-  creatorMemberInfo.value = await queryMemberById(route.query.creatorMemberId as string);
-  // 加载统计信息
-  memberStatisticsInfo.value = await getMemberStatisticsById(route.query.creatorMemberId as string);
-  // 加载关注信息
-  followed.value = await isFollowed(route.query.creatorMemberId as string);
-  // 加载完成
-  loading.value = false;
-});
+const creatorAvatar = computed(() => creatorMemberInfo.value?.avatarUrl || nofaceImage);
+const creatorNickname = computed(() => creatorMemberInfo.value?.nickname || '暂未设置昵称');
+const isSelfCreator = computed(() => isSelf(creatorMemberId.value));
 
+const formatCount = (count?: number | string) => {
+  const value = Number(count || 0);
+  if (value >= 10000) {
+    return (value / 10000).toFixed(1).replace(/\.0$/, '') + '万';
+  }
+  return String(value);
+};
 
-watch(
-    () => route.meta.menu,
-    (menu) => {
-      currentActivityTab.value = menu as string;
-    }
-);
-// tab点击切换页面
-const onTabClick = (tab) => {
-  currentActivityTab.value = tab.name;
-}
+const ensureLogin = () => {
+  if (!profileStore.token) {
+    showToast('请先登录');
+    return false;
+  }
+  return true;
+};
 
 /**
- * 处理评论
+ * 加载作品详情：作品信息失败会中断（没有内容可展示），
+ * 其余信息（主播、统计、关注、点赞、收藏）并行加载，单项失败互不影响。
+ */
+const loadDetail = async () => {
+  if (!mediaId.value || !creatorMemberId.value) {
+    loading.value = false;
+    showToast('缺少作品参数');
+    return;
+  }
+  loading.value = true;
+  try {
+    mediaData.value = (await queryMediaById(creatorMemberId.value, mediaId.value)) || ({} as MediaData);
+  } catch (e) {
+    console.error('加载作品失败', e);
+    showToast('作品加载失败');
+    mediaData.value = {} as MediaData;
+    loading.value = false;
+    return;
+  }
+
+  const results = await Promise.allSettled([
+    queryMemberById(creatorMemberId.value),
+    getMemberStatisticsById(creatorMemberId.value),
+    isFollowed(creatorMemberId.value),
+    useIsPraised(mediaId.value),
+    useIsFavorite(mediaId.value),
+  ]);
+
+  const [creatorResult, statisticsResult, followedResult, praisedResult, favoriteResult] = results;
+
+  if (creatorResult.status === 'fulfilled') {
+    creatorMemberInfo.value = (creatorResult.value as UmsMember) || null;
+  }
+  if (statisticsResult.status === 'fulfilled') {
+    // 统计接口在无记录时返回空对象，这里统一兜底成 0，避免出现「关注：粉丝：」空白
+    memberStatisticsInfo.value = {
+      attendCount: 0,
+      fansCount: 0,
+      worksCount: 0,
+      ...((statisticsResult.value as MemberStatisticsInfo) || {}),
+    } as MemberStatisticsInfo;
+  } else {
+    memberStatisticsInfo.value = {attendCount: 0, fansCount: 0} as MemberStatisticsInfo;
+  }
+  followed.value = followedResult.status === 'fulfilled' ? !!followedResult.value : false;
+  isPraisedByCurrentUser.value = praisedResult.status === 'fulfilled' ? !!praisedResult.value?.data : false;
+  isCollectByCurrentUser.value = favoriteResult.status === 'fulfilled' ? !!favoriteResult.value?.data : false;
+
+  loading.value = false;
+};
+
+onMounted(loadDetail);
+
+// 同一页面切换到其它作品（播放列表切集）时重新加载
+watch(() => route.query.mediaId, (newId, oldId) => {
+  if (newId && newId !== oldId) {
+    loadDetail();
+  }
+});
+
+/**
+ * 关注 / 取消关注
+ */
+const toggleFollow = async () => {
+  if (!ensureLogin() || followLoading.value || isSelfCreator.value) {
+    return;
+  }
+  followLoading.value = true;
+  try {
+    if (followed.value) {
+      await removeMemberFollowed(creatorMemberId.value);
+      followed.value = false;
+      if (memberStatisticsInfo.value) {
+        memberStatisticsInfo.value.fansCount = Math.max(0, Number(memberStatisticsInfo.value.fansCount || 0) - 1);
+      }
+      showToast('已取消关注');
+    } else {
+      await addMemberFollowed(creatorMemberId.value);
+      followed.value = true;
+      if (memberStatisticsInfo.value) {
+        memberStatisticsInfo.value.fansCount = Number(memberStatisticsInfo.value.fansCount || 0) + 1;
+      }
+      showToast('关注成功');
+    }
+  } catch (e) {
+    console.error('关注操作失败', e);
+    showToast('操作失败，请稍后再试');
+  } finally {
+    followLoading.value = false;
+  }
+};
+
+/**
+ * 点赞 / 取消点赞
+ */
+const handlePraised = async () => {
+  if (!ensureLogin()) {
+    return;
+  }
+  const next = !isPraisedByCurrentUser.value;
+  try {
+    const {data} = next
+        ? await useAddPraised(mediaId.value, creatorMemberId.value)
+        : await useCancelPraised(mediaId.value, creatorMemberId.value);
+    isPraisedByCurrentUser.value = next;
+    if (data) {
+      const count = Number(mediaData.value.praisedCount || 0);
+      mediaData.value.praisedCount = Math.max(0, count + (next ? 1 : -1));
+    }
+  } catch (e) {
+    console.error('点赞操作失败', e);
+    showToast('操作失败，请稍后再试');
+  }
+};
+
+/**
+ * 收藏 / 取消收藏
+ */
+const handleCollection = async () => {
+  if (!ensureLogin()) {
+    return;
+  }
+  const next = !isCollectByCurrentUser.value;
+  try {
+    const {data} = next
+        ? await useAddFavorite(mediaId.value)
+        : await useCancelFavorite(mediaId.value);
+    isCollectByCurrentUser.value = next;
+    if (data) {
+      const count = Number(mediaData.value.collectionCount || 0);
+      mediaData.value.collectionCount = Math.max(0, count + (next ? 1 : -1));
+    }
+    showToast(next ? '已收藏' : '已取消收藏');
+  } catch (e) {
+    console.error('收藏操作失败', e);
+    showToast('操作失败，请稍后再试');
+  }
+};
+
+/**
+ * 分享：优先系统分享，不支持时复制链接
+ */
+const handleShare = async () => {
+  const shareUrl = window.location.href;
+  const shareData = {
+    title: mediaData.value.title || '作品详情',
+    text: mediaData.value.description || mediaData.value.title || '',
+    url: shareUrl,
+  };
+  if (navigator.share) {
+    try {
+      await navigator.share(shareData);
+      return;
+    } catch (e: any) {
+      // 用户主动取消，不提示
+      if (e?.name === 'AbortError') {
+        return;
+      }
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(shareUrl);
+    showToast('链接已复制');
+  } catch (e) {
+    showToast('复制失败，请手动复制地址栏链接');
+  }
+};
+
+/**
+ * 评论：切到评论 Tab 并滚动到列表
  */
 const handleComment = () => {
-  isCommentDrawerOpen.value = !isCommentDrawerOpen.value;
-}
+  currentActivityTab.value = 'mediaComments';
+  tabCardRef.value?.scrollIntoView({behavior: 'smooth', block: 'start'});
+};
 
+/**
+ * 全屏播放 -> 详情（评论）
+ */
+const showDetail = () => {
+  immersive.value = false;
+  window.scrollTo({top: 0});
+};
 
+const showDetailComments = () => {
+  immersive.value = false;
+  window.scrollTo({top: 0});
+  currentActivityTab.value = 'mediaComments';
+};
+
+/**
+ * 详情 -> 全屏播放
+ */
+const showPlayer = () => {
+  immersive.value = true;
+  window.scrollTo({top: 0});
+};
+
+/**
+ * 点击主播头像：回到上一层（作品通常从专辑/列表进入），不留死链
+ */
+const goBackToAlbum = () => {
+  if (window.history.length > 1) {
+    window.history.back();
+  }
+};
 </script>
 
 <style lang="scss" scoped>
 .sound-detail-container {
   display: flex;
   flex-direction: column;
-  margin: 0 0;
-  background-color: #fff;
+  min-height: 100vh;
+  background-color: var(--body-bg, #f7f8fa);
+  padding-bottom: 1rem;
+
+  /* 沉浸模式：整屏播放，不允许滚动 */
+  &.is-immersive {
+    height: 100vh;
+    min-height: 100vh;
+    padding-bottom: 0;
+    background: #000;
+    overflow: hidden;
+  }
+}
+
+/* 详情主体：播放器 + 信息区（两种布局共用同一个播放器实例） */
+.detail-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* 详情态：悬浮「全屏播放」入口，始终可点 */
+.back-fullscreen {
+  position: fixed;
+  right: 0.75rem;
+  bottom: 5.2rem;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.35rem 0.7rem;
+  border: none;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(4px);
+}
+
+/* ---------- 全屏沉浸播放 ---------- */
+.immersive-stage {
+  position: relative;
+  width: 100%;
   height: 100vh;
-  z-index: 10;
+  background: #000;
+  overflow: hidden;
 
-  .sound-detail-content {
+  :deep(.video-player) {
+    height: 100%;
+  }
+
+  :deep(video) {
+    object-fit: contain;
+    background: #000;
+  }
+
+  /* 右侧竖排互动栏：抬到标题/主播信息块上方，避免压盖 */
+  :deep(.right-bar) {
+    bottom: 15.4rem;
+    right: 0.7rem;
+  }
+
+  /* 顶部返回 / 分享 */
+  .stage-top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 30;
     display: flex;
-    flex-direction: column;
-    height: 100%; // 确保内容区域占满父容器
-    .media-play {
-      position: relative;
-      flex: 1; // 占据剩余空间
-      overflow: hidden;
-      transition: transform 0.3s ease; // 平滑过渡效果
-      transform: translateY(0); // 初始位置
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(0.5rem + env(safe-area-inset-top)) 0.75rem 1.6rem;
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0));
 
-      &.open {
-        transform: translateY(-50vh); // 移动位置，露出 .up-container
+    .stage-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 2rem;
+      height: 2rem;
+      border: none;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.35);
+      color: #fff;
+      backdrop-filter: blur(2px);
+    }
+  }
+
+  /* 底部标题 / 主播 / 详情入口（抬高一点，避免压住进度条） */
+  .stage-bottom {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 6.2rem;
+    z-index: 30;
+    padding: 2.5rem 1rem 0.5rem;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0));
+    color: #fff;
+
+    .stage-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 600;
+      line-height: 1.35;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stage-creator {
+      display: flex;
+      align-items: center;
+      margin-top: 0.5rem;
+
+      .stage-avatar {
+        width: 1.7rem;
+        height: 1.7rem;
+        border-radius: 50%;
+        object-fit: cover;
+        background: #333;
+        flex: none;
+      }
+
+      .stage-name {
+        margin-left: 0.5rem;
+        font-size: 0.82rem;
+        color: rgba(255, 255, 255, 0.92);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        flex: 1;
+        min-width: 0;
+      }
+
+      .stage-follow {
+        flex: none;
+        margin-left: 0.5rem;
+        padding: 0.22rem 0.75rem;
+        border: none;
+        border-radius: 1rem;
+        background: #FF69B4;
+        color: #fff;
+        font-size: 0.75rem;
+        line-height: 1.4;
+
+        &.followed {
+          background: rgba(255, 255, 255, 0.22);
+        }
       }
     }
 
-    .media-message {
-      position: absolute;
+    .stage-detail {
       display: flex;
-      flex-direction: column; /* 垂直布局 */
-      bottom: 0;
+      align-items: center;
+      gap: 0.3rem;
       width: 100%;
-      height: 50vh; // 高度
-      background: #fff;
-      border-radius: 2rem 2rem 0 0;
-      transition: transform 0.3s ease; // 平滑过渡效果
-      transform: translateY(100%); // 初始位置
+      margin-top: 0.6rem;
+      padding: 0.45rem 0.7rem;
+      border: none;
+      border-radius: 1rem;
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      font-size: 0.78rem;
+    }
+  }
+}
 
-      &.open {
-        transform: translateY(0); // 显示在视口内
+/* 加载骨架 */
+.detail-skeleton {
+  padding: 0.75rem;
+
+  .skeleton-play {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    border-radius: 0.5rem;
+    background: linear-gradient(90deg, #eceff3 25%, #f5f7fa 37%, #eceff3 63%);
+    background-size: 400% 100%;
+    animation: skeleton-loading 1.2s ease infinite;
+  }
+
+  .skeleton-line {
+    height: 0.9rem;
+    margin-top: 0.75rem;
+    border-radius: 0.45rem;
+    background: linear-gradient(90deg, #eceff3 25%, #f5f7fa 37%, #eceff3 63%);
+    background-size: 400% 100%;
+    animation: skeleton-loading 1.2s ease infinite;
+  }
+}
+
+@keyframes skeleton-loading {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+/* 播放器 */
+.media-play {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: #000;
+  overflow: hidden;
+  flex: none;
+}
+
+/* 标题信息 */
+.media-title-card {
+  background: #fff;
+  padding: 0.75rem 1rem 0.5rem;
+
+  .media-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--text, #212121);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .media-meta {
+    display: flex;
+    gap: 0.75rem;
+    margin: 0.35rem 0 0;
+    font-size: 0.75rem;
+    color: var(--text-secondary, #969799);
+  }
+
+  /* 互动操作条 */
+  .media-actions {
+    display: flex;
+    align-items: center;
+    margin-top: 0.6rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border, #f2f3f5);
+
+    .action {
+      flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.22rem;
+      padding: 0.35rem 0;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary, #646566);
+      font-size: 0.78rem;
+      line-height: 1;
+
+      &.active {
+        color: #FF69B4;
       }
 
-      .up-container {
-        display: flex; /* Aligns face and info wrapper side by side */
-        margin-top: 0.5rem;
-
-        .up-face {
-          position: absolute;
-
-          left: 0.8rem;
-          width: 2.5rem;
-          height: 2.5rem;
-          border-radius: 50%;
-          background-color: #dddddd;
-          border: 0.2rem solid #fff;
-
-          img {
-            width: 100%;
-            height: 100%;
-            border-radius: 50%;
-            object-fit: cover;
-          }
-        }
-
-        .up-info-wrapper {
-          margin-left: 4rem; // 控制与 .up-face 的间距
-          display: flex;
-          flex-direction: column;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          flex-grow: 1;
-          justify-content: space-between; /* Space elements evenly */
-
-          .up-anchor {
-            margin: 0;
-            line-height: 1.5rem;
-            font-size: 1rem;
-            color: #212121;
-          }
-
-          .up-count {
-            margin-top: 0.3rem;
-            line-height: 0.8rem !important;
-            font-size: 0.8rem;
-            color: #999999;
-
-            .up-fans {
-              margin-left: 1rem !important;
-            }
-          }
-        }
-
-        .up-followed-container {
-          display: flex;
-          justify-content: flex-end; /* Aligns the button to the right */
-          margin-right: 0.5rem !important;
-          margin-top: 0.5rem;
-        }
-      }
-
-      .sound-tab-container {
-        flex-grow: 1;
-        overflow-y: auto; /* 仅 sound-tab-container 启用滚动 */
+      &:active {
+        opacity: 0.7;
       }
     }
   }
 }
+
+/* 主播信息 */
+.up-container {
+  display: flex;
+  align-items: center;
+  background: #fff;
+  padding: 0.6rem 1rem 0.75rem;
+
+  .up-face {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    overflow: hidden;
+    background-color: #f0f1f3;
+    flex: none;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+  }
+
+  .up-info-wrapper {
+    flex: 1;
+    min-width: 0;
+    margin-left: 0.65rem;
+
+    .up-anchor {
+      margin: 0;
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--text, #212121);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .up-count {
+      margin: 0.2rem 0 0;
+      font-size: 0.72rem;
+      color: var(--text-secondary, #969799);
+
+      .up-fans {
+        margin-left: 0.75rem;
+      }
+    }
+  }
+
+  .up-followed-container {
+    flex: none;
+    margin-left: 0.5rem;
+
+    :deep(.van-button) {
+      min-width: 4.2rem;
+      height: 1.85rem;
+      font-size: 0.8rem;
+    }
+  }
+}
+
+/* 简介 / 评论 */
+.sound-tab-container {
+  margin-top: 0.5rem;
+  background: #fff;
+
+  :deep(.van-tabs__wrap) {
+    border-bottom: 1px solid var(--border, #f0f1f3);
+  }
+
+  :deep(.van-tab) {
+    font-size: 0.88rem;
+  }
+
+  .tab-body {
+    min-height: 12rem;
+  }
+}
 </style>
+

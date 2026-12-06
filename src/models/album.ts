@@ -298,6 +298,31 @@ export class AlbumCreator {
      * 属性值列表
      */
     attributeValues: AlbumAlbumAttributeValueCreator[];
+
+    /**
+     * 付费价格
+     */
+    price?: number;
+
+    /**
+     * 计价单位：ALBUM-整张；EPISODE-单集
+     */
+    priceUnit?: string;
+
+    /**
+     * 试听方式：NONE/EPISODE/TIME
+     */
+    trialType?: string;
+
+    /**
+     * 前N集免费
+     */
+    trialEpisodeCount?: number;
+
+    /**
+     * 单集试听秒数
+     */
+    trialSeconds?: number;
 }
 
 export class AlbumAlbumAttributeValueCreator {
@@ -545,6 +570,31 @@ export interface Album {
      * 属性值列表
      */
     attributeValues: AlbumAlbumAttributeValueCreator[];
+
+    /**
+     * 付费价格
+     */
+    price?: number;
+
+    /**
+     * 计价单位：ALBUM-整张；EPISODE-单集
+     */
+    priceUnit?: string;
+
+    /**
+     * 试听方式：NONE/EPISODE/TIME
+     */
+    trialType?: string;
+
+    /**
+     * 前N集免费
+     */
+    trialEpisodeCount?: number;
+
+    /**
+     * 单集试听秒数
+     */
+    trialSeconds?: number;
 }
 
 export class AlbumForRecallResp {

@@ -1,5 +1,5 @@
 <template>
-  <div :class="videoPlayerState.fullscreen?'video-player fullscreen':'video-player'">
+  <div :class="['video-player', {fullscreen: videoPlayerState.fullscreen, 'is-compact': compact, 'no-side-bar': showSideBar === false}]">
     <!-- 新增的透明图层 -->
     <video preload="auto"
            loop
@@ -64,7 +64,7 @@
     <div class="cover" :style="videoPlayerState.isShowCover?{'display':'block'}:{'display':'none'}">
       <div v-if="!isLive">
         <div class="title">
-          av{{ video.title }}
+          {{ video.title }}
         </div>
         <img class="pic" :src="video.cover" :alt="video.title"/>
         <div class="pre-play">
@@ -132,7 +132,7 @@
         <p>{{ video.collectionCount }}</p>
       </div>
       <div>
-        <van-icon @click="emits('handleShare')" name="share" size="30" color="#1989fa"/>
+        <van-icon @click="emits('handleShare')" name="share" size="30" color="#FFF"/>
         <p>{{ video.shareCount }}</p>
       </div>
       <div>
@@ -214,6 +214,10 @@ const props = defineProps<{
   living: boolean; //直播中
   isLive?: boolean;
   liveTime?: number;
+  // 紧凑模式：播放器高度受限时隐藏弹幕输入条（互动按钮由页面底部操作条承担）
+  compact?: boolean;
+  // 是否显示右侧竖排互动栏（作者头像/点赞/评论/收藏/分享），默认显示
+  showSideBar?: boolean;
   video: {
     // 专辑ID
     albumId?: string;
@@ -329,7 +333,8 @@ onMounted(async () => {
   const currentTimeDOM = currentTimeRef.value;
   const progressDOM = progressRef.value;
   initPlayer();
-  // 调用play方法时触发
+  // 进入即播放
+  tryAutoplay();
   videoDOM.addEventListener("play", play);
 
   // 暂停或者在缓冲后准备重新开始播放时触发
@@ -455,6 +460,28 @@ const safePlay = async (video: HTMLVideoElement) => {
   }
 };
 
+/* 默认自动播放：浏览器策略拦截有声播放时降级为静音自动播放，首次点击恢复声音 */
+const tryAutoplay = async () => {
+  const videoDOM = videoRef.value;
+  if (!videoDOM) return;
+  try {
+    await videoDOM.play();
+  } catch (err: any) {
+    if (err?.name === 'AbortError') return;
+    videoDOM.muted = true;
+    try {
+      await videoDOM.play();
+      const unmute = () => {
+        videoDOM.muted = false;
+        window.removeEventListener('pointerdown', unmute);
+      };
+      window.addEventListener('pointerdown', unmute);
+    } catch (e) {
+      console.warn('Autoplay blocked:', e);
+    }
+  }
+};
+
 onBeforeUnmount(() => {
   try {
     if (videoRef.value) {
@@ -497,6 +524,24 @@ const play = () => {
 .video-player {
   position: relative;
   height: 100%;
+
+  /* 紧凑模式：高度受限时隐藏弹幕输入条，避免元素互相压盖（右侧互动栏由 showSideBar 单独控制） */
+  &.is-compact {
+    .barrage-bar {
+      display: none !important;
+    }
+
+    .control-bar {
+      padding-bottom: 0.4rem;
+    }
+  }
+
+  /* 不显示右侧竖排互动栏（信息流详情页用底部横排操作条替代） */
+  &.no-side-bar {
+    .right-bar {
+      display: none !important;
+    }
+  }
 
   &.fullscreen {
     // 通过上层的按钮控制

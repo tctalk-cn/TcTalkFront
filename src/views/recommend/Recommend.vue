@@ -7,6 +7,9 @@
         <div class="channel-header__sub">该频道下的热门专辑</div>
       </div>
 
+      <!-- 广告位：频道页顶部横幅 -->
+      <AdSlot slot-code="home_recommend_channel" layout="banner"/>
+
       <van-list
           v-model:loading="channelLoading"
           :finished="channelFinished"
@@ -26,6 +29,8 @@
     <template v-else>
       <!-- 顶部运营位 -->
       <HeroBanner/>
+      <!-- 广告位：首页推荐顶部横幅 -->
+      <AdSlot slot-code="home_recommend_banner" layout="banner"/>
       <!-- 快捷分类入口 -->
       <QuickEntries @select="openCategory"/>
 
@@ -47,6 +52,8 @@
       </div>
       <!-- 信息流 -->
       <div id="feed-section">
+        <!-- 广告位：信息流内嵌 -->
+        <AdSlot slot-code="home_recommend_feed" layout="feed" :limit="1"/>
         <RecommendForU :albums="feed?.guessYouLike as any"/>
       </div>
     </template>
@@ -66,6 +73,7 @@ import SuddenPopularRecommend from "@/views/recommend/SuddenPopularRecommend.vue
 import RecommendForU from "@/views/recommend/RecommendForU.vue";
 import Title from "@/components/common/Title.vue";
 import AlbumCard from "@/components/common/AlbumCard.vue";
+import AdSlot from "@/components/ad/AdSlot.vue";
 import {useRecallStore} from "@/stores/recall_store.ts";
 import {useChannelStore} from "@/stores/channel_store.ts";
 import {storeToRefs} from "pinia";

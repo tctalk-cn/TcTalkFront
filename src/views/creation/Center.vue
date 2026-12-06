@@ -23,22 +23,22 @@
         </van-button>
       </div>
       <div class="center-container__stats">
-        <div class="stat-item">
+        <button type="button" class="stat-item" @click="goStat(Pages.myWorksList)">
           <b>{{ getWorksCount }}</b>
           <span>作品</span>
-        </div>
-        <div class="stat-item">
+        </button>
+        <button type="button" class="stat-item" @click="goStat(Pages.myLikesDetail)">
           <b>{{ getLikesCount }}</b>
           <span>获赞</span>
-        </div>
-        <div class="stat-item">
+        </button>
+        <button type="button" class="stat-item" @click="goStat(Pages.myFollowingList)">
           <b>{{ getAttendCount }}</b>
           <span>关注</span>
-        </div>
-        <div class="stat-item">
+        </button>
+        <button type="button" class="stat-item" @click="goStat(Pages.myFansList)">
           <b>{{ getFansCount }}</b>
           <span>粉丝</span>
-        </div>
+        </button>
       </div>
     </div>
     <!-- 内容区域-->
@@ -154,6 +154,15 @@ const handlePublishClick = () => {
   showUpload.value = true
 }
 
+// 作品 / 获赞 / 关注 / 粉丝 四个统计数字都可点击，进入对应明细页
+const goStat = (name: string) => {
+  if (!router.hasRoute(name)) {
+    showToast('该功能暂未开放');
+    return;
+  }
+  router.push({name}).catch(() => showToast('页面跳转失败'));
+};
+
 </script>
 
 <style lang="scss" scoped>
@@ -246,6 +255,18 @@ const handlePublishClick = () => {
       display: flex;
       flex-direction: column;
       align-items: center;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font-family: inherit;
+      cursor: pointer;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+
+      &:active {
+        transform: scale(0.94);
+        opacity: 0.85;
+      }
 
       &:not(:last-child)::after {
         content: '';

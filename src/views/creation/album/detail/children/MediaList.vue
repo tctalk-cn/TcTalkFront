@@ -19,7 +19,7 @@
         <div v-for="(item) in sortedList"
              :key="item.id"
              :title="item.name"
-             @click="router.push({path:'/sound/soundDetail',query:{albumId:route.query.albumId as string,mediaId:item.id,creatorMemberId:item.creatorMemberId}})">
+             @click="router.push({path: item.mediaType === 0 ? '/sound/soundDetail' : '/sound/audioDetail',query:{albumId:route.query.albumId as string,mediaId:item.id,creatorMemberId:item.creatorMemberId}})">
           <VideoPlay :pic-url="item.coverUrl"
                      :title="item.title"
                      :description="item.description"

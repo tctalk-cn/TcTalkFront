@@ -32,7 +32,7 @@
               :create-time="item.createTime"
               :duration-in-ms="item.durationInMs"
               :pin2-top="item.position===1"
-              :on-play="() => {router.push({path:'/sound/soundDetail',query:{albumId:route.query.albumId as string,mediaId:item.id,creatorMemberId:item.creatorMemberId}})}"
+              :on-play="() => goPlay(item)"
               :on-pin2-top="() => {pin2Top(route.query.albumId as string,item.id)}"
               :on-edit="()=>{router.push({path:'/creative/videoUpload',query:{mediaId:item.id,creatorMemberId:item.creatorMemberId}})}"
               :on-delete="() => {deleteMediaById(item.id);loadMediaData('refresh');}"
@@ -72,10 +72,33 @@ const mediaList = ref([]);
 const totalCount = ref(0);
 // 排序状态
 const isAscending = ref(false);
+
+// 按 id 去重合并（后端分页游标会重复返回同一批数据，直接 Set 去重无效，因为对象引用不同）
+const mergeById = (target: any[], source: any[]) => {
+  const map = new Map<string, any>();
+  [...target, ...source].forEach((item) => {
+    if (item && item.id !== undefined && item.id !== null) {
+      map.set(String(item.id), item);
+    }
+  });
+  return [...map.values()];
+};
+
+// 取本页最大 id 作为下一页游标
+const getMaxId = (list: any[]) => {
+  return list.reduce((max, item) => {
+    const id = Number(item?.id);
+    return Number.isFinite(id) && id > max ? id : max;
+  }, 0);
+};
+
 // 加载专辑数据
 const loadMediaData = async (type = 'refresh') => {
-  // 如果有请求正在进行中，直接返回
+  // 如果有请求正在进行中：刷新请求直接忽略，但要复位下拉状态，避免刷新动画卡住
   if (loadingInProgress.value) {
+    if (type === 'refresh') {
+      refreshing.value = false;
+    }
     return;
   }
   // 开始加载
@@ -93,13 +116,22 @@ const loadMediaData = async (type = 'refresh') => {
     const medias = await listMediaByAlbum(route.query.albumId as string, searchParam.beginMediaId, searchParam.pageSize, null);
     if (medias.list && medias.list.length > 0) {
       if (type === 'refresh') {
-        mediaList.value = medias.list; // 刷新时替换数据
+        mediaList.value = mergeById([], medias.list); // 刷新时替换数据
       } else {
-        mediaList.value = [...new Set([...mediaList.value, ...medias.list])]; // 加载更多时追加数据
+        const before = mediaList.value.length;
+        mediaList.value = mergeById(mediaList.value, medias.list); // 加载更多时按 id 去重追加
+        // 本页没有带来任何新数据，说明后端游标已在重复返回，直接结束，避免重复 key 和无限加载
+        if (mediaList.value.length === before) {
+          finished.value = true;
+          return;
+        }
       }
 
-      // 更新 `beginMediaId` 为最后一项的 ID
-      searchParam.beginMediaId = medias.list[medias.list.length - 1].id > medias.list[0].id ? medias.list[medias.list.length - 1].id : medias.list[0].id;
+      // 更新 `beginMediaId` 为本页最大 id
+      const maxId = getMaxId(medias.list);
+      if (maxId > 0) {
+        searchParam.beginMediaId = String(maxId);
+      }
 
       // 仅在首次加载或数据变化时更新 `totalCount`
       if (type === 'refresh' || totalCount.value === 0) {
@@ -117,6 +149,24 @@ const loadMediaData = async (type = 'refresh') => {
     loadingInProgress.value = false;
   }
 }
+
+// 播放：进作品详情页（mediaType 可能是字符串，统一转数字后再判断）
+const goPlay = (item: any) => {
+  if (!item?.id) {
+    return;
+  }
+  const isVideo = Number(item.mediaType) === 0;
+  router.push({
+    path: isVideo ? '/sound/soundDetail' : '/sound/audioDetail',
+    query: {
+      albumId: route.query.albumId as string,
+      mediaId: String(item.id),
+      creatorMemberId: String(item.creatorMemberId ?? route.query.albumCreatorMemberId ?? ''),
+    },
+  }).catch((e) => {
+    console.warn('跳转作品详情失败：', e);
+  });
+};
 
 // 刷新
 const onRefresh = () => {

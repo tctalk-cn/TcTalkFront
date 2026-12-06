@@ -32,7 +32,7 @@
               :create-time="item.createTime"
               :duration-in-ms="item.durationInMs"
               :pin2-top="item.position===1"
-              :on-play="() => {router.push({path:'/sound/soundDetail',query:{albumId:route.query.albumId as string,mediaId:item.id,creatorMemberId:item.creatorMemberId}})}"
+              :on-play="() => {router.push({path: item.mediaType === 0 ? '/sound/soundDetail' : '/sound/audioDetail',query:{albumId:route.query.albumId as string,mediaId:item.id,creatorMemberId:item.creatorMemberId}})}"
               :on-pin2-top="() => {pin2Top(route.query.albumId as string,item.id)}"
               :on-edit="()=>{router.push({path:'/creative/videoUpload',query:{mediaId:item.id,creatorMemberId:item.creatorMemberId}})}"
               :on-delete="() => {deleteMediaById(item.id);loadMediaData('refresh');}"

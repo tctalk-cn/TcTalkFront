@@ -134,3 +134,16 @@ export async function useAddFavorite(mediaId: number | string) {
         data: boolean,
     }>("/creation_api/video/favorites/add?mediaId=" + mediaId);
 }
+
+/**
+ * 当前用户是否已收藏该媒体
+ *
+ * @param mediaId 媒体ID
+ */
+export async function useIsFavorite(mediaId: number | string) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: boolean,
+    }>("/creation_api/video/favorites/isFavorites", {mediaId: mediaId});
+}

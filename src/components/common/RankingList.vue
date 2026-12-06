@@ -163,6 +163,13 @@ defineProps<{
           background-size: 100% 100%;
           background-position: left center;
           background-image: url("@/assets/images/ico-play.png");
+
+          // 全局 iconfont.css 中的 .icon-play::before 会注入一个 content 字形，
+          // 该字形在正文字体里是缺失字形（灰色方块），叠加在背景图标右侧形成“阴影”，此处清除
+          &::before {
+            content: none;
+            display: none;
+          }
         }
 
         .play-count {

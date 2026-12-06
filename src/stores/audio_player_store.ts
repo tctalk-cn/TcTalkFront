@@ -41,6 +41,8 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
     /** 开发环境接口不可用时，仅模拟进度，不播放声音 */
     demo: false,
     error: "",
+    /** 是否运行在原生壳内：为 true 时播放由原生播放器接管 */
+    native: false,
     /** 组件监听该值执行跳转 */
     seekRequest: -1,
   }),
@@ -51,6 +53,10 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
   actions: {
     setPlaylist(tracks: AudioTrack[]) {
       this.playlist = tracks;
+    },
+    /** 标记当前运行在原生壳内，播放内核切换为原生播放器 */
+    setNative(v: boolean) {
+      this.native = v;
     },
     async playTrack(track: AudioTrack) {
       if (this.track?.id === track.id && this.track.src === track.src) {

@@ -96,6 +96,16 @@
         </van-list>
       </van-pull-refresh>
     </section>
+
+    <!--发布作品：音频/视频二选一-->
+    <van-action-sheet
+        v-model:show="showPublish"
+        title="发布作品"
+        :actions="publishActions"
+        cancel-text="取消"
+        close-on-click-action
+        @select="onPublishSelect"
+    />
   </div>
 </template>
 
@@ -130,6 +140,8 @@ const typeState = reactive<Record<'video' | 'audio', TypeState>>({
 const activeTab = ref<'all' | 0 | 1>('all')
 const listLoading = ref(false)
 const refreshing = ref(false)
+// 发布面板（音频/视频）
+const showPublish = ref(false)
 
 const typeKey = (mediaType: number) => (mediaType === 0 ? 'video' : 'audio')
 
@@ -242,8 +254,10 @@ const formatTime = (time?: string) => {
 }
 
 const goPlay = (item: MemberManuscript) => {
+    // 音频（含音频节目）走独立的声音详情页
+    const path = Number(item.mediaType) === 0 ? '/sound/soundDetail' : '/sound/audioDetail'
     router.push({
-        path: '/sound/soundDetail',
+        path,
         query: {
             albumId: String(item.albumId ?? ''),
             mediaId: String(item.id),
@@ -253,11 +267,21 @@ const goPlay = (item: MemberManuscript) => {
 }
 
 const goPublish = () => {
-    router.push('/creative/quickUpload')
+    showPublish.value = true
+}
+
+const publishActions = [
+    {name: '上传音频', subname: '支持 mp3 / m4a / wav 等常见格式，200MB 内', type: 'audio'},
+    {name: '上传视频', subname: '支持 mp4 / mov 等常见格式，200MB 内', type: 'video'},
+]
+
+const onPublishSelect = (action: { type?: string }) => {
+    router.push({name: 'quickUpload', query: {type: action?.type || 'audio'}})
 }
 
 const onShare = async (item: MemberManuscript) => {
-    const url = `${window.location.origin}${window.location.pathname}#/sound/soundDetail?mediaId=${item.id}&creatorMemberId=${item.creatorMemberId ?? ''}`
+    const detailPath = Number(item.mediaType) === 0 ? 'soundDetail' : 'audioDetail'
+    const url = `${window.location.origin}${window.location.pathname}#/sound/${detailPath}?mediaId=${item.id}&creatorMemberId=${item.creatorMemberId ?? ''}`
     try {
         if (navigator.clipboard && window.isSecureContext) {
             await navigator.clipboard.writeText(url)

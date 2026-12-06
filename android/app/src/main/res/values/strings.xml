@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">TcTalk</string>
+    <string name="title_activity_main">TcTalk</string>
+    <string name="package_name">cn.tctalk.app</string>
+    <string name="custom_url_scheme">cn.tctalk.app</string>
+</resources>

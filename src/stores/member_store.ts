@@ -6,7 +6,7 @@ import {
     useResetGender, useResetNickname,
     useResetSignature, useResetUsername, useUploadAvatar,
     useMemberById, useMemberStatisticsInfoById,
-    useAddMemberFollowed, useIsMemberFollowed,
+    useAddMemberFollowed, useDeleteMemberFollowed, useIsMemberFollowed,
     useQueryTransactionStatistics
 }
     from "@/api/member/member_api.ts";
@@ -273,19 +273,24 @@ export const useProfileStore = defineStore(
             },
             // 判断是否已经关注
             async isFollowed(followedMemberId: string) {
-                if (followedMemberId === this.mId) {
+                if (String(followedMemberId) === String(this.memberInfo?.id ?? '')) {
                     return true;
                 }
                 const {data} = await useIsMemberFollowed(followedMemberId);
                 return data;
             },
-            // 判断是不是当前登陆人自身
-            async isSelf(followedMemberId: string) {
-                return followedMemberId === this.memberInfo.id;
+            // 判断是不是当前登陆人自身（同步方法，模板中可直接用于 v-if）
+            isSelf(followedMemberId: string) {
+                return String(followedMemberId) === String(this.memberInfo?.id ?? '');
             },
             // 添加关注
             async addMemberFollowed(followedMemberId: string) {
                 const {data} = await useAddMemberFollowed(followedMemberId);
+                return data;
+            },
+            // 取消关注
+            async removeMemberFollowed(followedMemberId: string) {
+                const {data} = await useDeleteMemberFollowed(followedMemberId);
                 return data;
             },
             // 添加搜索记录

@@ -15,6 +15,7 @@ export const Pages = {
     discover: 'discover',
     subscriber: 'subscriber',
     quickUpload: 'quickUpload',
+    audioDetail: 'audioDetail',
     login: 'login',
 
     profile: 'profile',
@@ -99,4 +100,9 @@ export const Pages = {
     points:'points',
     benefit:'benefit',
     balance:'balance',
+    // 创作中心-账号数据明细（作品/获赞/关注/粉丝）
+    myWorksList:'myWorksList',
+    myLikesDetail:'myLikesDetail',
+    myFollowingList:'myFollowingList',
+    myFansList:'myFansList',
 }

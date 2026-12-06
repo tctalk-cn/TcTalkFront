@@ -12,6 +12,12 @@
     <div class="album-card__content">
       <div class="album-card__heading">
         <router-link class="album-card__title" :to="detailRoute()" @click.stop>{{ name }}</router-link>
+        <van-tag
+            v-if="feeTypeText"
+            round
+            :color="feeType === 'FREE' ? '#eef6ff' : '#fff3e0'"
+            :text-color="feeType === 'FREE' ? '#3178c6' : '#c26a00'"
+        >{{ feeTypeText }}</van-tag>
         <span class="album-card__time">{{ formatDateTime(updateTime) }}</span>
       </div>
 
@@ -53,6 +59,7 @@ import {AlarmClock, Comment, Like, Play, Rss} from '@icon-park/vue-next'
 import IconPark from '@/components/common/IconPark.vue'
 import {useNumberFormat} from '@/utils/number.ts'
 import {formatDate} from '@/utils/date.ts'
+import {computed} from 'vue'
 import {useRouter} from 'vue-router'
 
 const router = useRouter()
@@ -63,6 +70,7 @@ const props = defineProps({
   coverUrl: String,
   albumCreatorMemberId: String,
   creatorNickname: String,
+  feeType: String,
   showPlayCount: Boolean,
   playCount: Number,
   showCommentCount: Boolean,
@@ -86,6 +94,12 @@ const props = defineProps({
 const detailRoute = () => ({
   path: '/creative/albumCreativeDetail',
   query: {albumId: props.id, albumCreatorMemberId: props.albumCreatorMemberId}
+})
+
+const feeTypeText = computed(() => {
+  if (props.feeType === 'PAID') return '付费'
+  if (props.feeType === 'VIP') return 'VIP专享'
+  return '免费'
 })
 
 const formatDateTime = (time?: string) => {
@@ -159,6 +173,12 @@ const navigateToDetail = () => {
     align-items: flex-start;
     justify-content: space-between;
     gap: 0.5rem;
+
+    :deep(.van-tag) {
+      flex: none;
+      margin-top: 0.12rem;
+      font-size: 0.6rem;
+    }
   }
 
   &__title {

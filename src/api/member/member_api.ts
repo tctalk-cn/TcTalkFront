@@ -1,5 +1,7 @@
 import http from "@/utils/http.ts";
 import {UmsMember} from "@/models/member.ts";
+import {CommonPage} from "@/models/common_page.ts";
+import {MemberFans, MemberFollowed} from "@/models/member_followed.ts";
 import {MemberStatisticsInfo,MemberTransactionStatistics} from "@/models/member_statistics_info.ts";
 import {MemberTag} from "@/models/member_tag.ts";
 import {MemberVipCurrent} from "@/models/member_vip.ts";
@@ -158,4 +160,42 @@ export async function useAddMemberFollowed(followedMemberId: string) {
         message: string,
         data: number,
     }>("/member_api/member/followed/add", {followedMemberId: followedMemberId});
+}
+
+/**
+ * 取消关注
+ * @param followedMemberId 被关注的会员ID
+ */
+export async function useDeleteMemberFollowed(followedMemberId: string) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: number,
+    }>("/member_api/member/followed/delete", {followedMemberId: followedMemberId});
+}
+
+/**
+ * 我关注的会员列表
+ * @param pageNum 页码（从 0 开始）
+ * @param pageSize 每页数量
+ */
+export async function useListMemberFollowed(pageNum: number, pageSize: number) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: CommonPage<MemberFollowed>,
+    }>("/member_api/member/followed/list", {pageNum: pageNum, pageSize: pageSize});
+}
+
+/**
+ * 我的粉丝列表
+ * @param pageNum 页码（从 0 开始）
+ * @param pageSize 每页数量
+ */
+export async function useListMemberFans(pageNum: number, pageSize: number) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: CommonPage<MemberFans>,
+    }>("/member_api/member/followed/fansList", {pageNum: pageNum, pageSize: pageSize});
 }

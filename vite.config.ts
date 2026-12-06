@@ -64,6 +64,19 @@ export default defineConfig({
                 changeOrigin: true,
                 ws: true,
             },
+            // 广告位：talk-advertise（8892）直连，去掉 /ads_api 前缀
+            '/ads_api': {
+                target: 'http://127.0.0.1:8892',
+                changeOrigin: true,
+                rewrite: (path) => path.replace(new RegExp('^/ads_api'), ''),
+            },
+            // 直播：talk-live（8896）直连，去掉 /live_api 前缀。
+            // 媒体面（WHIP/WHEP）走 tc-server:7880，不经过这里。
+            '/live_api': {
+                target: 'http://127.0.0.1:8896',
+                changeOrigin: true,
+                rewrite: (path) => path.replace(new RegExp('^/live_api'), ''),
+            },
         },
     },
 })

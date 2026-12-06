@@ -78,7 +78,8 @@
 import {computed, onMounted, onUnmounted, ref, watch} from "vue";
 import Hls from "hls.js";
 import {useRoute} from "vue-router";
-import {useAudioPlayerStore} from "@/stores/audio_player_store.ts";
+import {useAudioPlayerStore, type AudioTrack} from "@/stores/audio_player_store.ts";
+import {NativeAudio, isNativeShell} from "@/plugins/native_audio";
 
 const player = useAudioPlayerStore();
 const route = useRoute();
@@ -179,6 +180,80 @@ const setupSource = async (src: string) => {
   }
 };
 
+// ---------------------------------------------------------------------------
+// 原生壳播放内核：App 内由 ExoPlayer 播放，后台播放 / 锁屏 / 耳机线控由系统接管
+// ---------------------------------------------------------------------------
+let nativeBound = false;
+
+const playNative = (track: AudioTrack, positionSec = 0) => {
+  void NativeAudio.play({
+    src: track.src || '',
+    title: track.title,
+    artist: track.creator,
+    artwork: track.cover,
+    positionMs: Math.round(positionSec * 1000),
+    autoPlay: true,
+  }).catch((e: unknown) => {
+    player.error = `原生播放失败：${String(e)}`;
+  });
+};
+
+const reportNativeProgress = () => {
+  if (player.duration <= 0) return;
+  const ratio = player.currentTime / player.duration;
+  for (const milestone of [0.25, 0.5, 0.8]) {
+    if (ratio >= milestone && !reportedMilestones.has(milestone)) {
+      reportedMilestones.add(milestone);
+      void player.reportBehavior('MEMBER_PLAY_PROGRESS_EVENT');
+    }
+  }
+  const now = Date.now();
+  if (now - lastProgressReportAt >= 30000) {
+    lastProgressReportAt = now;
+    void player.reportBehavior('MEMBER_PLAY_PROGRESS_EVENT');
+  }
+};
+
+const bindNative = async () => {
+  if (nativeBound) return;
+  nativeBound = true;
+  player.setNative(true);
+
+  await NativeAudio.addListener('progress', (s) => {
+    player.setTime(s.positionMs / 1000);
+    player.setDuration(s.durationMs / 1000);
+    player.loading = !!s.buffering;
+    reportNativeProgress();
+  });
+
+  await NativeAudio.addListener('stateChange', (s) => {
+    player.setPlaying(!!s.playing);
+    if (s.playing && !playReported) {
+      playReported = true;
+      void player.reportBehavior('MEMBER_PLAY_EVENT');
+    }
+    // 播放到结尾：切下一集
+    if (!s.playing && s.durationMs > 0 && s.positionMs >= s.durationMs - 500) {
+      void player.reportBehavior('MEMBER_PLAY_COMPLETE_EVENT');
+      player.next();
+    }
+  });
+
+  // 锁屏 / 通知栏 / 耳机线控触发的指令回传
+  await NativeAudio.addListener('remoteCommand', (e) => {
+    if (e.action === 'play') player.playing = true;
+    if (e.action === 'pause') player.playing = false;
+    if (e.action === 'next') skipNext();
+    if (e.action === 'prev') skipPrev();
+  });
+
+  // 恢复上次收听内容与进度
+  const track = player.track;
+  if (track?.src) {
+    playNative(track, player.currentTime);
+  }
+};
+
 watch(() => player.track, (track) => {
   lastProgressReportAt = 0;
   playReported = false;
@@ -186,13 +261,26 @@ watch(() => player.track, (track) => {
   if (!track) {
     destroyHls();
     stopDemo();
-    if (audioRef.value) audioRef.value.removeAttribute('src');
+    if (player.native) {
+      void NativeAudio.stop();
+    } else if (audioRef.value) {
+      audioRef.value.removeAttribute('src');
+    }
+    return;
+  }
+  if (player.native) {
+    // 原生壳：直接交给原生播放器，HLS 切片由 ExoPlayer 解析
+    if (track.src) playNative(track, 0);
     return;
   }
   setupSource(track.src || '');
 });
 
 watch(() => player.playing, (playing) => {
+  if (player.native) {
+    void (playing ? NativeAudio.resume() : NativeAudio.pause());
+    return;
+  }
   const audio = audioRef.value;
   if (player.demo) {
     playing ? startDemo() : stopDemo();
@@ -208,16 +296,38 @@ watch(() => player.playing, (playing) => {
 });
 
 watch(() => player.seekRequest, (value) => {
-  if (value < 0 || !audioRef.value || !audioRef.value.src) return;
+  if (value < 0) return;
+  if (player.native) {
+    void NativeAudio.seek({positionMs: Math.round(value * 1000)});
+    player.seekRequest = -1;
+    return;
+  }
+  if (!audioRef.value || !audioRef.value.src) return;
   audioRef.value.currentTime = value;
   player.seekRequest = -1;
 });
 
-watch(() => player.volume, (v) => { if (audioRef.value) audioRef.value.volume = v; });
-watch(() => player.speed, (v) => { if (audioRef.value) audioRef.value.playbackRate = v; });
+watch(() => player.volume, (v) => {
+  if (player.native) {
+    void NativeAudio.setVolume({volume: v});
+    return;
+  }
+  if (audioRef.value) audioRef.value.volume = v;
+});
+watch(() => player.speed, (v) => {
+  if (player.native) {
+    void NativeAudio.setRate({rate: v});
+    return;
+  }
+  if (audioRef.value) audioRef.value.playbackRate = v;
+});
 
 // 首屏挂载：如果 store 里已有上次播放的内容（持久化恢复），把音频源接上但不自动播放
 onMounted(() => {
+  if (isNativeShell()) {
+    void bindNative();
+    return;
+  }
   const track = player.track;
   if (!track?.src) return;
   restoreSeekPending = player.currentTime > 0;
