@@ -3,13 +3,28 @@
     <HeaderTop go-back="true" :head-title="title" go-back-url="/home/recommend"/>
 
     <!-- 分类头部 -->
-    <section class="category-hero">
-      <h2 class="category-hero__name">{{ title }}</h2>
-      <p class="category-hero__desc">{{ categoryConfig?.desc || '按分类浏览全部专辑' }}</p>
-      <p class="category-hero__meta">
-        <span>{{ chips.length > 1 ? `${chips.length - 1} 个子分类` : '全部分类' }}</span>
-        <span v-if="total">· 共 {{ numberFormat(total) }} 张专辑</span>
-      </p>
+    <section class="category-hero" :style="heroStyle">
+      <span class="category-hero__blob"/>
+      <van-icon class="category-hero__watermark" :name="categoryConfig?.icon || 'apps-o'" size="4.8rem"/>
+      <div class="category-hero__main">
+        <div class="category-hero__icon" :style="{background: categoryConfig?.bg || 'linear-gradient(135deg,#4facfe,#00c6ff)'}">
+          <van-icon :name="categoryConfig?.icon || 'apps-o'" size="1.1rem" color="#fff"/>
+        </div>
+        <div class="category-hero__text">
+          <h2>{{ title }}</h2>
+          <p>{{ categoryConfig?.desc || '按分类浏览全部专辑' }}</p>
+        </div>
+      </div>
+      <div class="category-hero__meta">
+        <span class="hero-pill">
+          <van-icon name="apps-o" size="10"/>
+          {{ chips.length > 1 ? `${chips.length - 1} 个子分类` : '全部分类' }}
+        </span>
+        <span v-if="total" class="hero-pill">
+          <van-icon name="bar-chart-o" size="10"/>
+          {{ numberFormat(total) }} 张专辑
+        </span>
+      </div>
     </section>
 
     <!-- 子分类 + 排序（吸顶） -->
@@ -126,6 +141,25 @@ const numberFormat = useNumberFormat
 const code = computed(() => String(route.params.code || ''))
 const categoryConfig = computed(() => findCategoryByCode(code.value))
 const title = computed(() => categoryConfig.value?.name || '分类')
+
+// 头部配色跟随分类主题色，浅底 + 点缀，避免整块深色渐变压住页面
+const hexToRgba = (hex: string, alpha: number) => {
+  const value = (hex || '').replace('#', '')
+  const r = parseInt(value.slice(0, 2), 16) || 0
+  const g = parseInt(value.slice(2, 4), 16) || 0
+  const b = parseInt(value.slice(4, 6), 16) || 0
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
+
+const heroStyle = computed(() => {
+  const accent = categoryConfig.value?.accent || '#1a9bf5'
+  return {
+    '--accent': accent,
+    '--accent-soft': hexToRgba(accent, 0.14),
+    '--accent-line': hexToRgba(accent, 0.22),
+    '--accent-glow': hexToRgba(accent, 0.34),
+  }
+})
 
 // 分类 code -> 后端真实频道 id（频道由后端下发，前端只维护名称映射）
 const channelId = computed(() => {
@@ -314,35 +348,110 @@ const goDetail = (item: AlbumItem) => {
 }
 
 .category-hero {
-  margin: 0.5rem 0.6rem 0;
-  padding: 0.8rem 0.85rem;
-  border-radius: 0.8rem;
-  color: #fff;
-  background: linear-gradient(135deg, #4aa3f5 0%, #1f6fd0 100%);
+  position: relative;
+  margin: 0.55rem 0.6rem 0.1rem;
+  padding: 0.85rem 0.8rem 0.7rem;
+  border-radius: 0.9rem;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--accent-soft, rgba(26, 155, 245, 0.1)) 0%, var(--module-bg, #fff) 62%);
+  border: 1px solid var(--accent-line, rgba(26, 155, 245, 0.2));
+  box-shadow: 0 0.15rem 0.6rem rgba(0, 0, 0, 0.05);
 
-  &__name {
-    margin: 0;
-    font-size: 1.05rem;
-    font-weight: 700;
-    line-height: 1.3;
+  &__blob {
+    position: absolute;
+    top: -2.6rem;
+    right: -1.8rem;
+    width: 6.6rem;
+    height: 6.6rem;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--accent-glow, rgba(26, 155, 245, 0.3)) 0%, transparent 70%);
+    pointer-events: none;
   }
 
-  &__desc {
-    margin: 0.25rem 0 0;
-    font-size: 0.6rem;
-    line-height: 1.5;
-    opacity: 0.9;
+  // 右侧低透明度图标做装饰，填充留白又不抢文字
+  &__watermark {
+    position: absolute;
+    right: 0.2rem;
+    bottom: -0.9rem;
+    color: var(--accent, #1a9bf5);
+    opacity: 0.12;
+    transform: rotate(-12deg);
+    pointer-events: none;
+  }
+
+  &__main {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  &__icon {
+    flex: none;
+    width: 2.55rem;
+    height: 2.55rem;
+    border-radius: 0.8rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0.2rem 0.5rem var(--accent-line, rgba(26, 155, 245, 0.24));
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+
+    h2 {
+      margin: 0;
+      color: var(--text, #1f1f1f);
+      font-size: 0.98rem;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: 0.01rem;
+    }
+
+    p {
+      margin: 0.2rem 0 0;
+      color: var(--text-secondary, #8a8a8a);
+      font-size: 0.62rem;
+      line-height: 1.5;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+    }
   }
 
   &__meta {
-    margin: 0.35rem 0 0;
-    font-size: 0.56rem;
-    opacity: 0.85;
-
-    span + span {
-      margin-left: 0.25rem;
-    }
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-top: 0.6rem;
   }
+}
+
+.hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.16rem;
+  height: 1.2rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line, rgba(26, 155, 245, 0.22));
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--accent, #1a9bf5);
+  font-size: 0.56rem;
+  line-height: 1;
+
+  :deep(.van-icon) {
+    color: currentColor;
+    opacity: 0.85;
+  }
+}
+
+:global(#root-body.dark) .hero-pill {
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .category-bar {

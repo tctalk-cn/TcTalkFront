@@ -36,10 +36,8 @@
       <section class="info-data">
         <ul class="clear">
           <li v-for="(item, index) in statisticsItems" :key="index" class="info-data-link">
-            <router-link :to="item.to">
-              <span class="info-data-top"><b>{{ item.value }}</b>个</span>
-              <span class="info-data-bottom">{{ item.label }}</span>
-            </router-link>
+            <span class="info-data-top"><b>{{ item.value }}</b>个</span>
+            <span class="info-data-bottom">{{ item.label }}</span>
           </li>
         </ul>
       </section>
@@ -69,7 +67,7 @@ import {computed, markRaw, onMounted, ref} from "vue";
 import {useProfileStore} from "@/stores/member_store.ts";
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {storeToRefs} from "pinia";
-import {Application, DownloadFour, Order, Phone, Right, SixPoints, Vip} from "@icon-park/vue-next";
+import {Application, Balance, DownloadFour, Order, Phone, Right, SixPoints, Trophy, Vip, Wallet} from "@icon-park/vue-next";
 import IconPark from "@/components/common/IconPark.vue";
 import {useRouter} from "vue-router";
 import ServiceSection from "@/views/member/components/ServiceSection.vue";
@@ -95,11 +93,11 @@ const onAvatarError = () => {
   avatarFailed.value = true;
 };
 
-// 统计模块
+// 统计模块：动态/关注/粉丝是展示数据，不对应页面，避免跳到不相关的模块
 const statisticsItems = computed(() => [
-  {label: '动态', value: memberStatisticsInfo.value?.newsCount || 0, to: '/balance'},
-  {label: '关注', value: memberStatisticsInfo.value?.attendCount || 0, to: '/benefit'},
-  {label: '粉丝', value: memberStatisticsInfo.value?.fansCount || 0, to: '/points'},
+  {label: '动态', value: memberStatisticsInfo.value?.newsCount || 0},
+  {label: '关注', value: memberStatisticsInfo.value?.attendCount || 0},
+  {label: '粉丝', value: memberStatisticsInfo.value?.fansCount || 0},
 ]);
 
 const navItems = ref([
@@ -232,7 +230,10 @@ const recommendServiceItems = ref([
 // 下面是"我的订单"、"积分商城"、"会员卡"等列表
 const actionList = ref([
   {to: '/orderCenter/orders', icon: markRaw(Order), text: '我的订单', isLink: true, isSvg: true},
+  {to: '/balance', icon: markRaw(Wallet), text: '我的余额', isLink: true, isSvg: true},
+  {to: '/points', icon: markRaw(Trophy), text: '我的积分', isLink: true, isSvg: true},
   {to: '/shop', icon: markRaw(SixPoints), text: '积分商城', isLink: true, isSvg: true},
+  {to: '/benefit', icon: markRaw(Balance), text: '我的权益', isLink: true, isSvg: true},
   {to: '/vipcard', icon: markRaw(Vip), text: '会员卡', isLink: true, isSvg: true},
   {to: '/service', icon: markRaw(Application), text: '服务中心', isLink: true, isSvg: true},
   {to: '/download', icon: markRaw(DownloadFour), text: '下载同辰APP', isLink: true, isSvg: true},

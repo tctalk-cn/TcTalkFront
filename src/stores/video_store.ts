@@ -6,6 +6,7 @@ import {useUploadVideo} from "@/api/creation/video_api.ts";
 import {useUploadCover} from "@/api/creation/video_api.ts";
 import {useAddComment, useListComment} from "@/api/creation/comment_api.ts";
 import {useQueryMediaById, useVideoCreator} from "@/api/creation/video_api.ts";
+import {useQueryMemberManuscript} from "@/api/creation/media_api.ts";
 import {MediaReplayCreator} from "@/models/media_replay.ts";
 import {MediaCommentCreator} from "@/models/media_comment.ts";
 import {VideoDataCreator} from "@/models/video.ts";
@@ -53,10 +54,48 @@ export const useVideoStore = defineStore(
                 const {data} = await useVideoCreator(videoDataCreator);
                 return data;
             },
-            // 获取作品明细
+            // 获取作品明细：优先创作中心，稿件管理（会员稿件表）的数据兜底
             async queryMediaById(memberId: string, mediaId: string) {
-                const {data} = await useQueryMediaById(memberId, mediaId);
-                return data;
+                let media = null as MediaData | null;
+                try {
+                    const {data} = await useQueryMediaById(memberId, mediaId);
+                    media = data;
+                } catch (e) {
+                    media = null;
+                }
+                if (media && media.id) {
+                    return media;
+                }
+                const {data: manuscript} = await useQueryMemberManuscript(memberId, mediaId);
+                if (!manuscript) {
+                    return media;
+                }
+                return {
+                    id: String(manuscript.id),
+                    coverUrl: manuscript.coverUrl,
+                    playUrl: manuscript.playUrl ?? '',
+                    fullHlsUrl: manuscript.fullHlsUrl ?? '',
+                    height: 0,
+                    width: 0,
+                    title: manuscript.title,
+                    durationInMs: manuscript.durationInMs,
+                    description: manuscript.description ?? '',
+                    commentCount: manuscript.commentCount ?? 0,
+                    shareCount: 0,
+                    playCount: manuscript.playCount ?? 0,
+                    barrageCount: 0,
+                    collectionCount: 0,
+                    createTime: manuscript.createTime,
+                    praisedCount: manuscript.praisedCount ?? 0,
+                    creatorUsername: '',
+                    creatorMemberId: String(manuscript.creatorMemberId ?? manuscript.memberId ?? memberId),
+                    creatorNickname: '',
+                    mediaType: manuscript.mediaType,
+                    position: 0,
+                    albumId: String(manuscript.albumId ?? ''),
+                    albumName: manuscript.albumName ?? '',
+                    permissions: 0,
+                } as MediaData;
             },
             // 数据还原
             resetState() {

@@ -83,11 +83,12 @@
 </template>
 
 <script setup lang="ts">
-import {computed, ref} from 'vue'
+import {computed, onMounted, ref} from 'vue'
 import {showConfirmDialog, showToast} from 'vant'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import {formatDate} from '@/utils/date.ts'
 import {useProfileStore} from '@/stores/member_store.ts'
+import {useConsumePoints, useMemberPointsSummary, usePointsSignIn} from '@/api/member/asset_api.ts'
 import {
   POINTS_GOODS,
   POINTS_GOODS_CATEGORIES,
@@ -97,12 +98,11 @@ import {
 
 const recordsKey = 'points_mall_records'
 const signKey = 'points_mall_sign_date'
-/** 演示用初始积分：接口未返回积分时兜底，兑换后会写回会员信息 */
-const DEMO_POINTS = 1280
 
 const profileStore = useProfileStore()
 
-const points = ref(profileStore.memberInfo.integration || DEMO_POINTS)
+/** 积分以后端 ums_member.integration 为准，进页面即拉取最新值 */
+const points = ref(Number(profileStore.memberInfo.integration) || 0)
 const activeCategory = ref<'all' | PointsGoods['category']>('all')
 const showRecords = ref(false)
 
@@ -142,16 +142,40 @@ const syncPoints = () => {
   profileStore.memberInfo.integration = points.value
 }
 
-const onSign = () => {
+/** 拉取后端积分与签到状态 */
+const fetchPoints = async () => {
+  try {
+    const res = await useMemberPointsSummary()
+    if (res.data) {
+      points.value = Number(res.data.points) || 0
+      signedToday.value = !!res.data.signedToday
+      localStorage.setItem(signKey, signedToday.value ? todayKey : '')
+      syncPoints()
+    }
+  } catch (e) {
+    // 接口不可用时沿用本地缓存的积分
+  }
+}
+
+const onSign = async () => {
   if (signedToday.value) {
     showToast('今天已经签过到了')
     return
   }
-  points.value += 10
-  signedToday.value = true
-  localStorage.setItem(signKey, todayKey)
-  syncPoints()
-  showToast('签到成功，积分 +10')
+  try {
+    const res = await usePointsSignIn()
+    if (String(res.code) !== '200') {
+      showToast(res.message || '签到失败，请稍后重试')
+      return
+    }
+    points.value = Number(res.data?.points) || points.value
+    signedToday.value = true
+    localStorage.setItem(signKey, todayKey)
+    syncPoints()
+    showToast(`签到成功，积分 +${Number(res.data?.signReward) || 10}`)
+  } catch (e) {
+    showToast('签到失败，请稍后重试')
+  }
 }
 
 const onExchange = async (item: PointsGoods) => {
@@ -172,7 +196,19 @@ const onExchange = async (item: PointsGoods) => {
   } catch (e) {
     return
   }
-  points.value -= item.points
+  const bizNo = `EX${item.id}-${Date.now()}`
+  try {
+    const res = await useConsumePoints(item.points, `兑换「${item.name}」`, bizNo)
+    if (String(res.code) !== '200') {
+      showToast(res.message || '兑换失败，请稍后重试')
+      return
+    }
+    points.value = Number(res.data?.points) || points.value - item.points
+    syncPoints()
+  } catch (e) {
+    showToast('兑换失败，请稍后重试')
+    return
+  }
   item.stock -= 1
   records.value.unshift({
     id: `${item.id}-${Date.now()}`,
@@ -183,9 +219,10 @@ const onExchange = async (item: PointsGoods) => {
     createTime: formatDate(new Date(), 'yyyy-MM-dd hh:mm:ss'),
   })
   persistRecords()
-  syncPoints()
   showToast('兑换成功，可在兑换记录中查看')
 }
+
+onMounted(fetchPoints)
 </script>
 
 <style lang="scss" scoped>

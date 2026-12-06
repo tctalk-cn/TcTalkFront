@@ -1,0 +1,710 @@
+<template>
+  <div class="my-balance">
+    <HeaderTop go-back="true" head-title="我的余额" go-back-url="/member"/>
+
+    <!-- 余额卡 -->
+    <section class="balance-hero">
+      <span class="balance-hero__glow"/>
+      <p class="balance-hero__label">账户余额（元）</p>
+      <p class="balance-hero__value">
+        <span>¥</span>{{ money(summary.balance) }}
+      </p>
+      <p class="balance-hero__hint">
+        累计充值 ¥{{ money(summary.totalRecharge) }} · 累计消费 ¥{{ money(summary.totalConsume) }}
+      </p>
+      <div class="balance-hero__actions">
+        <button type="button" class="is-primary" @click="openRecharge">立即充值</button>
+        <button type="button" @click="router.push('/orderCenter/orders')">我的订单</button>
+      </div>
+    </section>
+
+    <!-- 交易概览 -->
+    <section class="stat-card">
+      <div class="stat-card__head">
+        <h3>交易概览</h3>
+        <span>{{ hasStatData ? '数据来自会员交易统计' : '暂无统计数据' }}</span>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-item">
+          <b>¥{{ money(stats.totalPaymentAmount) }}</b>
+          <span>累计消费</span>
+        </div>
+        <div class="stat-item">
+          <b>{{ stats.orderCount }}</b>
+          <span>订单数</span>
+        </div>
+        <div class="stat-item">
+          <b>{{ stats.pendingPaymentCount }}</b>
+          <span>待支付</span>
+        </div>
+        <div class="stat-item">
+          <b>¥{{ money(stats.totalRefundAmount) }}</b>
+          <span>累计退款</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 余额流水 -->
+    <section class="flow-card">
+      <div class="flow-card__head">
+        <h3>余额流水</h3>
+        <span>共 {{ flows.length }} 条</span>
+      </div>
+      <van-list
+        v-if="flows.length"
+        v-model:loading="loading"
+        :finished="finished"
+        finished-text="没有更多了"
+        :immediate-check="false"
+        @load="loadMore"
+      >
+        <div class="flow-list">
+          <div v-for="flow in flows" :key="flow.id" class="flow-item">
+            <span class="flow-item__icon" :class="flow.direction === 1 ? 'is-in' : 'is-out'">
+              <van-icon :name="flow.direction === 1 ? 'plus' : 'minus'" size="11"/>
+            </span>
+            <div class="flow-item__main">
+              <p class="flow-item__title">{{ flow.title }}</p>
+              <p class="flow-item__time">
+                {{ flow.createTime }}<template v-if="flow.remark"> · {{ flow.remark }}</template>
+              </p>
+            </div>
+            <div class="flow-item__right">
+              <p class="flow-item__amount" :class="flow.direction === 1 ? 'is-in' : 'is-out'">
+                {{ flow.direction === 1 ? '+' : '-' }}{{ money(flow.amount) }}
+              </p>
+              <p class="flow-item__balance">余额 {{ money(flow.balanceAfter) }}</p>
+            </div>
+          </div>
+        </div>
+      </van-list>
+      <van-empty v-if="!loading && !flows.length" image="search" description="暂无余额流水">
+        <p class="flow-card__empty-tip">充值、消费、退款记录会在这里按时间展示</p>
+      </van-empty>
+    </section>
+
+    <!-- 常见问题 -->
+    <section class="faq-card">
+      <h3>常见问题</h3>
+      <div class="faq-item">
+        <p class="faq-item__q">余额可以用来做什么？</p>
+        <p class="faq-item__a">余额可用于购买会员套餐、付费专辑与商城商品，也可用于部分活动的差价抵扣。</p>
+      </div>
+      <div class="faq-item">
+        <p class="faq-item__q">如何充值？</p>
+        <p class="faq-item__a">点击余额卡上的「立即充值」，选择金额与支付方式即可完成充值，单次充值 0.01 ~ 50000 元。</p>
+      </div>
+      <div class="faq-item">
+        <p class="faq-item__q">余额可以提现吗？</p>
+        <p class="faq-item__a">余额仅限平台内消费，不支持提现或转让；退款会按原支付渠道退回。</p>
+      </div>
+    </section>
+
+    <!-- 充值弹层 -->
+    <van-popup v-model:show="showRecharge" position="bottom" round :style="{padding: '0.9rem'}">
+      <div class="recharge">
+        <div class="recharge__head">
+          <h3>余额充值</h3>
+          <van-icon name="cross" size="16" @click="showRecharge = false"/>
+        </div>
+        <p class="recharge__label">充值金额</p>
+        <div class="recharge__amounts">
+          <button
+            v-for="item in amountOptions"
+            :key="item"
+            type="button"
+            :class="{active: amount === item}"
+            @click="amount = item"
+          >
+            ¥{{ item }}
+          </button>
+        </div>
+        <van-field
+          v-model="customAmount"
+          type="number"
+          label="自定义"
+          placeholder="请输入充值金额（元）"
+          input-align="right"
+          @update:model-value="onCustomInput"
+        />
+        <p class="recharge__label">支付方式</p>
+        <div class="recharge__channels">
+          <button
+            v-for="item in channels"
+            :key="item.value"
+            type="button"
+            :class="{active: channel === item.value}"
+            @click="channel = item.value"
+          >
+            <van-icon :name="item.icon" size="14"/>
+            {{ item.label }}
+          </button>
+        </div>
+        <van-button
+          type="primary"
+          block
+          round
+          :loading="paying"
+          loading-text="支付中..."
+          @click="onRecharge"
+        >
+          确认支付 ¥{{ money(amount) }}
+        </van-button>
+        <p class="recharge__tip">充值后余额实时到账，可用于购买会员套餐与付费内容。</p>
+      </div>
+    </van-popup>
+  </div>
+</template>
+
+<script setup lang="ts">
+import {onMounted, reactive, ref} from 'vue'
+import {storeToRefs} from 'pinia'
+import {useRouter} from 'vue-router'
+import {showToast} from 'vant'
+import HeaderTop from '@/components/layout/header/HeaderTop.vue'
+import {useProfileStore} from '@/stores/member_store.ts'
+import {useQueryTransactionStatistics} from '@/api/member/member_api.ts'
+import {
+  useMemberBalanceFlow,
+  useMemberBalanceSummary,
+  useRechargeBalance,
+} from '@/api/member/asset_api.ts'
+import type {MemberBalanceFlow, MemberBalanceSummary} from '@/models/member_asset.ts'
+
+const PAGE_SIZE = 20
+
+const router = useRouter()
+const profileStore = useProfileStore()
+const {memberStatisticsInfo} = storeToRefs(profileStore)
+
+const summary = reactive<MemberBalanceSummary>({
+  balance: 0,
+  frozenAmount: 0,
+  totalRecharge: 0,
+  totalConsume: 0,
+})
+const hasStatData = ref(false)
+
+const stats = reactive({
+  totalPaymentAmount: '0.00',
+  orderCount: 0,
+  pendingPaymentCount: 0,
+  totalRefundAmount: '0.00',
+})
+
+const flows = ref<MemberBalanceFlow[]>([])
+const loading = ref(false)
+const finished = ref(false)
+const cursor = ref<string | number>(0)
+
+const showRecharge = ref(false)
+const paying = ref(false)
+const amount = ref(100)
+const customAmount = ref('')
+const channel = ref('alipay')
+const amountOptions = [50, 100, 200, 500]
+const channels = [
+  {value: 'alipay', label: '支付宝', icon: 'alipay'},
+  {value: 'wechat', label: '微信支付', icon: 'wechat-pay'},
+]
+
+const money = (value?: string | number | null) => {
+  const num = Number(value ?? 0)
+  return isNaN(num) ? '0.00' : num.toFixed(2)
+}
+
+const fetchSummary = async () => {
+  try {
+    const res = await useMemberBalanceSummary()
+    if (res.data) {
+      summary.balance = Number(res.data.balance) || 0
+      summary.frozenAmount = Number(res.data.frozenAmount) || 0
+      summary.totalRecharge = Number(res.data.totalRecharge) || 0
+      summary.totalConsume = Number(res.data.totalConsume) || 0
+    }
+  } catch (e) {
+    showToast('余额信息加载失败，请稍后重试')
+  }
+}
+
+const fetchStats = async () => {
+  try {
+    const {data} = await useQueryTransactionStatistics()
+    if (data) {
+      stats.totalPaymentAmount = data.totalPaymentAmount ?? data.consumeAmount ?? '0.00'
+      stats.orderCount = Number(data.orderCount) || 0
+      stats.pendingPaymentCount = Number(data.pendingPaymentCount) || 0
+      stats.totalRefundAmount = data.totalRefundAmount ?? '0.00'
+      hasStatData.value = true
+      return
+    }
+  } catch (e) {
+    // 接口不可用时回落到会员统计信息
+  }
+  const fallback = memberStatisticsInfo.value
+  if (fallback) {
+    stats.totalPaymentAmount = String(fallback.consumeAmount ?? 0)
+    stats.orderCount = Number(fallback.orderCount) || 0
+  }
+}
+
+const loadMore = async () => {
+  if (loading.value) return
+  loading.value = true
+  try {
+    const res = await useMemberBalanceFlow(cursor.value, PAGE_SIZE)
+    const list = res.data?.list || []
+    flows.value = cursor.value === 0 ? list : [...flows.value, ...list]
+    if (list.length < PAGE_SIZE) {
+      finished.value = true
+    } else {
+      cursor.value = list[list.length - 1].id
+    }
+  } catch (e) {
+    finished.value = true
+  } finally {
+    loading.value = false
+  }
+}
+
+const reloadFlows = () => {
+  flows.value = []
+  cursor.value = 0
+  finished.value = false
+  loading.value = false
+  loadMore()
+}
+
+const openRecharge = () => {
+  customAmount.value = ''
+  amount.value = 100
+  channel.value = 'alipay'
+  showRecharge.value = true
+}
+
+const onCustomInput = (value: string) => {
+  customAmount.value = value
+  const num = Number(value)
+  if (value && !isNaN(num) && num > 0) {
+    amount.value = Math.round(num * 100) / 100
+  }
+}
+
+const onRecharge = async () => {
+  const value = Number(amount.value)
+  if (!value || value <= 0) {
+    showToast('请输入正确的充值金额')
+    return
+  }
+  if (value < 0.01 || value > 50000) {
+    showToast('单次充值金额需在 0.01 ~ 50000 元之间')
+    return
+  }
+  paying.value = true
+  try {
+    const res = await useRechargeBalance(value, channel.value)
+    if (String(res.code) !== '200') {
+      showToast(res.message || '充值失败，请稍后重试')
+      return
+    }
+    if (res.data) {
+      summary.balance = Number(res.data.balance) || 0
+      summary.totalRecharge = Number(res.data.totalRecharge) || 0
+      summary.totalConsume = Number(res.data.totalConsume) || 0
+    }
+    showRecharge.value = false
+    showToast(`充值成功，到账 ¥${money(value)}`)
+    reloadFlows()
+  } catch (e: any) {
+    showToast(e?.message || '充值失败，请稍后重试')
+  } finally {
+    paying.value = false
+  }
+}
+
+onMounted(async () => {
+  await Promise.all([fetchSummary(), fetchStats()])
+  reloadFlows()
+})
+</script>
+
+<style lang="scss" scoped>
+.my-balance {
+  min-height: 100vh;
+  padding-bottom: 1.2rem;
+  background: var(--body-bg, #f5f5f5);
+}
+
+.balance-hero {
+  position: relative;
+  margin: 0.6rem;
+  padding: 0.95rem 0.9rem 0.85rem;
+  border-radius: 0.9rem;
+  overflow: hidden;
+  color: #fff;
+  background: linear-gradient(135deg, #3a7bd5 0%, #1f4f9c 65%, #17386f 100%);
+  box-shadow: 0 0.2rem 0.6rem rgba(31, 79, 156, 0.28);
+
+  &__glow {
+    position: absolute;
+    top: -2.4rem;
+    right: -2rem;
+    width: 6rem;
+    height: 6rem;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.28) 0%, transparent 70%);
+  }
+
+  &__label {
+    position: relative;
+    margin: 0;
+    font-size: 0.64rem;
+    opacity: 0.85;
+  }
+
+  &__value {
+    position: relative;
+    margin: 0.2rem 0 0;
+    font-size: 1.85rem;
+    font-weight: 700;
+    line-height: 1.2;
+
+    span {
+      margin-right: 0.1rem;
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+  }
+
+  &__hint {
+    position: relative;
+    margin: 0.3rem 0 0;
+    font-size: 0.56rem;
+    line-height: 1.5;
+    opacity: 0.82;
+  }
+
+  &__actions {
+    position: relative;
+    display: flex;
+    gap: 0.4rem;
+    margin-top: 0.7rem;
+
+    button {
+      flex: 1;
+      height: 1.7rem;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-size: 0.64rem;
+
+      &.is-primary {
+        border-color: transparent;
+        background: #fff;
+        color: #1f4f9c;
+        font-weight: 600;
+      }
+    }
+  }
+}
+
+.stat-card,
+.flow-card,
+.faq-card {
+  margin: 0.5rem 0.6rem 0;
+  padding: 0.7rem 0.7rem 0.5rem;
+  border-radius: 0.8rem;
+  background: var(--module-bg, #fff);
+}
+
+.stat-card {
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+
+    h3 {
+      margin: 0;
+      font-size: 0.76rem;
+      color: var(--text, #222);
+    }
+
+    span {
+      font-size: 0.52rem;
+      color: var(--text-secondary, #aaa);
+    }
+  }
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.4rem 0.1rem;
+  border-radius: 0.5rem;
+  background: rgba(58, 123, 213, 0.06);
+
+  b {
+    font-size: 0.72rem;
+    color: var(--text, #222);
+  }
+
+  span {
+    font-size: 0.52rem;
+    color: var(--text-secondary, #999);
+  }
+}
+
+.flow-card {
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 0.2rem;
+
+    h3 {
+      margin: 0;
+      font-size: 0.76rem;
+      color: var(--text, #222);
+    }
+
+    span {
+      font-size: 0.52rem;
+      color: var(--text-secondary, #999);
+    }
+  }
+
+  &__empty-tip {
+    margin: 0.2rem 0 0.4rem;
+    color: var(--text-secondary, #aaa);
+    font-size: 0.56rem;
+  }
+
+  :deep(.van-empty) {
+    padding: 0.6rem 0;
+  }
+
+  :deep(.van-empty__image) {
+    width: 3.2rem;
+    height: 3.2rem;
+  }
+
+  :deep(.van-list__finished-text) {
+    font-size: 0.56rem;
+  }
+}
+
+.flow-list {
+  padding-top: 0.1rem;
+}
+
+.flow-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.1rem;
+  border-bottom: 1px solid var(--border, #f4f4f4);
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &__icon {
+    flex: none;
+    width: 1.3rem;
+    height: 1.3rem;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &.is-in {
+      background: rgba(16, 185, 129, 0.12);
+      color: #10b981;
+    }
+
+    &.is-out {
+      background: rgba(242, 109, 11, 0.12);
+      color: #f26d0b;
+    }
+  }
+
+  &__main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 0.7rem;
+    color: var(--text, #333);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__time {
+    margin: 0.12rem 0 0;
+    font-size: 0.54rem;
+    color: var(--text-secondary, #aaa);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__right {
+    flex: none;
+    text-align: right;
+  }
+
+  &__amount {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 700;
+
+    &.is-in {
+      color: #10b981;
+    }
+
+    &.is-out {
+      color: #f26d0b;
+    }
+  }
+
+  &__balance {
+    margin: 0.1rem 0 0;
+    font-size: 0.5rem;
+    color: var(--text-secondary, #aaa);
+  }
+}
+
+.faq-card {
+  padding-bottom: 0.6rem;
+
+  h3 {
+    margin: 0 0 0.4rem;
+    font-size: 0.76rem;
+    color: var(--text, #222);
+  }
+}
+
+.faq-item {
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--border, #f4f4f4);
+
+  &:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  &__q {
+    margin: 0;
+    font-size: 0.66rem;
+    color: var(--text, #333);
+    font-weight: 600;
+  }
+
+  &__a {
+    margin: 0.15rem 0 0;
+    font-size: 0.56rem;
+    line-height: 1.6;
+    color: var(--text-secondary, #999);
+  }
+}
+
+.recharge {
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+
+    h3 {
+      margin: 0;
+      font-size: 0.82rem;
+      color: var(--text, #222);
+    }
+  }
+
+  &__label {
+    margin: 0.4rem 0 0.35rem;
+    font-size: 0.6rem;
+    color: var(--text-secondary, #888);
+  }
+
+  &__amounts,
+  &__channels {
+    display: grid;
+    gap: 0.4rem;
+  }
+
+  &__amounts {
+    grid-template-columns: repeat(4, 1fr);
+
+    button {
+      height: 1.9rem;
+      border: 1px solid var(--border, #e6e6e6);
+      border-radius: 0.45rem;
+      background: var(--module-bg, #fff);
+      color: var(--text, #333);
+      font-size: 0.72rem;
+      font-weight: 600;
+
+      &.active {
+        border-color: #3a7bd5;
+        background: rgba(58, 123, 213, 0.08);
+        color: #3a7bd5;
+      }
+    }
+  }
+
+  &__channels {
+    grid-template-columns: repeat(2, 1fr);
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.25rem;
+      height: 1.8rem;
+      border: 1px solid var(--border, #e6e6e6);
+      border-radius: 0.45rem;
+      background: var(--module-bg, #fff);
+      color: var(--text, #333);
+      font-size: 0.64rem;
+
+      &.active {
+        border-color: #3a7bd5;
+        background: rgba(58, 123, 213, 0.08);
+        color: #3a7bd5;
+      }
+    }
+  }
+
+  :deep(.van-field) {
+    padding: 0.35rem 0;
+    background: transparent;
+  }
+
+  :deep(.van-button) {
+    margin-top: 0.7rem;
+    height: 2.1rem;
+  }
+
+  &__tip {
+    margin: 0.4rem 0 0;
+    font-size: 0.52rem;
+    color: var(--text-secondary, #aaa);
+    line-height: 1.6;
+  }
+}
+</style>

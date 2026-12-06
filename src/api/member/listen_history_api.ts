@@ -41,3 +41,15 @@ export async function useLastListenHistory(albumId: string) {
         data: MemberListenHistory,
     }>("/member_api/member/listenHistory/lastListen", {albumId: albumId});
 }
+
+/**
+ * 批量删除收听历史
+ * 后端签名为 @RequestParam List<Long> ids，这里按逗号拼接，避免数组序列化成 ids[] 导致绑定失败
+ */
+export async function useDeleteListenHistory(ids: (string | number)[]) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: number,
+    }>("/member_api/member/listenHistory/delete", {ids: ids.join(',')});
+}

@@ -94,4 +94,9 @@ export const Pages = {
     download:'download',
     // 首页分类页
     categoryHome:'categoryHome',
+    // 我的-历史记录 / 积分 / 权益 / 余额
+    readHistory:'readHistory',
+    points:'points',
+    benefit:'benefit',
+    balance:'balance',
 }

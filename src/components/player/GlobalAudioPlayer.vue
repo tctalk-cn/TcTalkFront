@@ -8,8 +8,10 @@
       <div class="mini-title">{{ player.track?.title }}</div>
       <div class="mini-sub">{{ player.loading ? '加载中…' : (player.track?.creator || '正在播放') }}</div>
     </div>
-    <van-icon class="mini-control" :name="player.playing ? 'pause-circle' : 'play-circle'"
-              size="2rem" color="#ff7a1a" @click.stop="player.toggle()"/>
+    <button class="mini-control" type="button" :aria-label="player.playing ? '暂停' : '播放'"
+            @click.stop="player.toggle()">
+      <van-icon :name="player.playing ? 'pause-circle' : 'play-circle'" size="1.9rem" color="#ff7a1a"/>
+    </button>
   </div>
 
   <!-- 全屏播放页 -->
@@ -349,7 +351,23 @@ onUnmounted(() => {
   }
 
   .mini-control {
-    flex-shrink: 0;
+    flex: none;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    cursor: pointer;
+
+    :deep(.van-icon) {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
   }
 }
 

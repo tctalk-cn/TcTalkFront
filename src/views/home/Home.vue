@@ -19,8 +19,8 @@
       </div>
       <!--top bar-->
       <div class="top-bar">
-        <!-- 左侧图标 -->
-        <van-icon name="apps-o" @click="showChannelSelectDialog=!showChannelSelectDialog" class="nav-icon"/>
+        <!-- 左侧：快捷入口面板（扫一扫 / 钱包 / 券码 / 消息 / 常用功能） -->
+        <van-icon name="apps-o" @click="showQuickPanel = true" class="nav-icon"/>
         <!-- 中间 Tabs -->
         <div class="center-tabs-container">
           <van-tabs v-model:active="currentKey"
@@ -38,7 +38,7 @@
           </van-tabs>
         </div>
 
-        <!-- 右侧图标 -->
+        <!-- 右侧图标：频道管理 -->
         <van-icon name="setting-o" @click="showChannelSelectDialog=!showChannelSelectDialog" class="nav-icon"/>
       </div>
     </div>
@@ -91,6 +91,9 @@
       </van-popup>
     </section>
 
+    <!-- 左侧快捷入口面板 -->
+    <QuickAccessPanel v-model:show="showQuickPanel"/>
+
     <!-- 上传作品选择 -->
     <van-action-sheet
         v-model:show="showUploadSheet"
@@ -110,6 +113,7 @@ import {useRoute, useRouter} from "vue-router";
 import {useChannelStore} from "@/stores/channel_store.ts";
 import {CustomizedMediaChannel, CustomizedMediaChannelCreator, MediaChannel} from "@/models/media_channel.ts";
 import {Pages} from "@/router/pages.ts";
+import QuickAccessPanel from "@/views/home/QuickAccessPanel.vue";
 import {
   DEFAULT_NAV_KEY,
   NAV_CHANNELS,
@@ -136,6 +140,8 @@ const onSelectUpload = (action: { type?: string }) => {
 };
 // 是否显示分类对话框
 const showChannelSelectDialog = ref(false);
+// 左侧快捷入口面板
+const showQuickPanel = ref(false);
 
 /**
  * tab 列表 = 4 个固定导航频道 + 用户定制的真实频道。

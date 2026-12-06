@@ -32,9 +32,10 @@
             <div class="tab-player" :class="{ 'is-playing': player.playing }">
               <img v-if="player.track?.cover" class="tab-player__cover" :src="player.track.cover"
                    :alt="player.track?.title" @error="coverFailed = true" v-show="!coverFailed"/>
-              <van-icon v-else name="music-o" class="tab-player__placeholder"/>
-              <span class="tab-player__badge">
-                <van-icon :name="player.playing ? 'pause' : 'play'"/>
+              <span v-if="player.track?.cover && !coverFailed" class="tab-player__veil"/>
+              <span class="tab-player__control">
+                <span v-if="player.playing" class="badge-pause"><i/><i/></span>
+                <span v-else class="badge-play"/>
               </span>
             </div>
           </template>
@@ -169,20 +170,32 @@ watch(() => player.track?.cover, () => {
   background: #f6f6f6;
 }
 
-/* 中间「播放」入口：封面 + 播放/暂停角标 */
+/* 所有 tab 图标统一成同一高度的盒子，避免中间「播放」比其它项高导致整排错位 */
+:deep(.van-tabbar-item__icon) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.375rem;
+  margin-bottom: 0.12rem;
+}
+
+/* 中间「播放」入口：圆形按钮，播放/暂停图形居中在圆内（有封面时压一层暗色蒙版保证对比度） */
 .tab-player {
   position: relative;
-  width: 1.55rem;
-  height: 1.55rem;
+  // 与 vant 默认 tabbar 图标同尺寸（22px）
+  width: 1.375rem;
+  height: 1.375rem;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   background: linear-gradient(135deg, #ffb27a 0%, #ff7a1a 100%);
   box-shadow: 0 0.15rem 0.4rem rgba(255, 122, 26, 0.35);
-  overflow: visible;
+  overflow: hidden;
 
   &__cover {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     border-radius: 50%;
@@ -190,25 +203,50 @@ watch(() => player.track?.cover, () => {
     display: block;
   }
 
-  &__placeholder {
-    color: #fff;
-    font-size: 0.9rem;
+  &__veil {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.32);
   }
 
-  &__badge {
+  // 绝对定位 + 位移居中，避免 flex 受伪元素/字体影响产生 1px 偏差
+  &__control {
     position: absolute;
-    right: -0.15rem;
-    bottom: -0.1rem;
-    width: 0.85rem;
-    height: 0.85rem;
-    border-radius: 50%;
-    background: #fff;
-    color: #ff7a1a;
-    font-size: 0.5rem;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 0.05rem 0.2rem rgba(0, 0, 0, 0.2);
+    color: #fff;
+    line-height: 0;
+  }
+
+  // 播放三角 / 暂停双竖条用纯 CSS 绘制，几何尺寸可控，能精确居中
+  .badge-play {
+    width: 0;
+    height: 0;
+    // 右向三角形的视觉重心偏左，补偿 1px 让它在圆里看起来居中
+    margin-left: 0.06rem;
+    border-left: 0.44rem solid currentColor;
+    border-top: 0.26rem solid transparent;
+    border-bottom: 0.26rem solid transparent;
+    filter: drop-shadow(0 0.05rem 0.1rem rgba(0, 0, 0, 0.25));
+  }
+
+  .badge-pause {
+    display: flex;
+    align-items: center;
+    gap: 0.1rem;
+
+    i {
+      display: block;
+      width: 0.1rem;
+      height: 0.42rem;
+      border-radius: 0.03rem;
+      background: currentColor;
+    }
   }
 
   &.is-playing {

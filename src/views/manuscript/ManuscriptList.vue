@@ -106,16 +106,15 @@ import {useRouter} from 'vue-router'
 import {Comment, Like, Play} from '@icon-park/vue-next'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import IconPark from '@/components/common/IconPark.vue'
-import {useLoadMediaByType} from '@/api/creation/media_api.ts'
-import {useDeleteMediaById} from '@/api/creation/video_api.ts'
+import {useDeleteMemberManuscript, useLoadMemberManuscript} from '@/api/creation/media_api.ts'
+import type {MemberManuscript} from '@/api/creation/media_api.ts'
 import {useNumberFormat} from '@/utils/number.ts'
 import {formatDate} from '@/utils/date.ts'
-import type {MediaData} from '@/models/media.ts'
 
 const PAGE_SIZE = 10
 
 interface TypeState {
-    list: MediaData[]
+    list: MemberManuscript[]
     cursor: string | number
     finished: boolean
     loading: boolean
@@ -168,7 +167,7 @@ const loadType = async (mediaType: number, reset = false) => {
     }
     state.loading = true
     try {
-        const res = await useLoadMediaByType(mediaType, state.cursor, PAGE_SIZE)
+        const res = await useLoadMemberManuscript(mediaType, state.cursor, PAGE_SIZE)
         const rows = res?.data ?? []
         state.list = reset ? rows : state.list.concat(rows)
         if (rows.length < PAGE_SIZE) {
@@ -242,7 +241,7 @@ const formatTime = (time?: string) => {
     return formatDate(new Date(ts), 'yyyy-MM-dd')
 }
 
-const goPlay = (item: MediaData) => {
+const goPlay = (item: MemberManuscript) => {
     router.push({
         path: '/sound/soundDetail',
         query: {
@@ -257,7 +256,7 @@ const goPublish = () => {
     router.push('/creative/quickUpload')
 }
 
-const onShare = async (item: MediaData) => {
+const onShare = async (item: MemberManuscript) => {
     const url = `${window.location.origin}${window.location.pathname}#/sound/soundDetail?mediaId=${item.id}&creatorMemberId=${item.creatorMemberId ?? ''}`
     try {
         if (navigator.clipboard && window.isSecureContext) {
@@ -279,7 +278,7 @@ const onShare = async (item: MediaData) => {
     }
 }
 
-const onDelete = async (item: MediaData) => {
+const onDelete = async (item: MemberManuscript) => {
     try {
         await showConfirmDialog({
             title: '删除稿件',
@@ -290,7 +289,7 @@ const onDelete = async (item: MediaData) => {
         return
     }
     try {
-        await useDeleteMediaById(String(item.id))
+        await useDeleteMemberManuscript(String(item.id))
         const state = typeState[typeKey(item.mediaType)]
         state.list = state.list.filter((row) => row.id !== item.id)
         showToast('稿件已删除')

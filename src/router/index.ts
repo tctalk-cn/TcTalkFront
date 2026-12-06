@@ -369,6 +369,34 @@ const router = createRouter({
                         component: () => import("@/views/category/Index.vue"),
                         meta: {showTabBar: false},
                     },
+                    // 我的-历史记录（收听历史）
+                    {
+                        path: '/readHistory',
+                        name: Pages.readHistory,
+                        component: () => import("@/views/history/ReadHistory.vue"),
+                        meta: {showTabBar: false},
+                    },
+                    // 我的-积分
+                    {
+                        path: '/points',
+                        name: Pages.points,
+                        component: () => import("@/views/points/MyPoints.vue"),
+                        meta: {showTabBar: false},
+                    },
+                    // 我的-权益
+                    {
+                        path: '/benefit',
+                        name: Pages.benefit,
+                        component: () => import("@/views/benefit/MyBenefit.vue"),
+                        meta: {showTabBar: false},
+                    },
+                    // 我的-余额
+                    {
+                        path: '/balance',
+                        name: Pages.balance,
+                        component: () => import("@/views/balance/MyBalance.vue"),
+                        meta: {showTabBar: false},
+                    },
                 ]
 
             },

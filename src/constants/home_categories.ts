@@ -21,6 +21,8 @@ export interface HomeCategory {
     icon: string;
     /** 图标底色 */
     bg: string;
+    /** 主题色，用于分类页头部的浅色底与文字点缀 */
+    accent: string;
     /** 可选：进入分类页时默认选中的子分类关键词（避免与共用同一频道的分类内容重复） */
     chipKeyword?: string;
 }
@@ -33,6 +35,7 @@ export const HOME_CATEGORIES: HomeCategory[] = [
         desc: '都市、悬疑、言情、玄幻，热门小说一网打尽',
         icon: 'bookmark-o',
         bg: 'linear-gradient(135deg,#ff9a44,#fc6076)',
+        accent: '#f4693c',
     },
     {
         code: 'kids',
@@ -41,6 +44,7 @@ export const HOME_CATEGORIES: HomeCategory[] = [
         desc: '睡前故事、童话寓言、国学启蒙，陪孩子安心入睡',
         icon: 'smile-o',
         bg: 'linear-gradient(135deg,#ffb74d,#ff7043)',
+        accent: '#f39237',
     },
     {
         code: 'science',
@@ -49,6 +53,7 @@ export const HOME_CATEGORIES: HomeCategory[] = [
         desc: '科学、科技、人文通识，用碎片时间涨知识',
         icon: 'bulb-o',
         bg: 'linear-gradient(135deg,#4facfe,#00c6ff)',
+        accent: '#1a9bf5',
     },
     {
         code: 'crosstalk',
@@ -57,6 +62,7 @@ export const HOME_CATEGORIES: HomeCategory[] = [
         desc: '单口相声、经典评书，老段子听个够',
         icon: 'music-o',
         bg: 'linear-gradient(135deg,#a18cd1,#fbc2eb)',
+        accent: '#9a6bee',
     },
     {
         code: 'literature',
@@ -65,6 +71,7 @@ export const HOME_CATEGORIES: HomeCategory[] = [
         desc: '名著精读与文学赏析，慢下来读一本好书',
         icon: 'fire-o',
         bg: 'linear-gradient(135deg,#f093fb,#f5576c)',
+        accent: '#f2557f',
         // 与「有声小说」共用小说频道，默认落到文学类子分类以区分内容
         chipKeyword: '文学',
     },
@@ -75,6 +82,7 @@ export const HOME_CATEGORIES: HomeCategory[] = [
         desc: '历史通识、人物传记、文化漫谈',
         icon: 'label-o',
         bg: 'linear-gradient(135deg,#43e97b,#38f9d7)',
+        accent: '#20c08b',
     },
 ];
 
