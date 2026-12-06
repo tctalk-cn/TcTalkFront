@@ -2,9 +2,10 @@
   <div class="search-result-container">
     <div class="search-result-for-best-match-container" v-if="bestMatchAlbum">
       <Title title="最佳匹配"/>
-      <div class="album-card">
+      <div v-exposure="{album: bestMatchAlbum, position: 1}" class="album-card">
         <router-link class="album-image"
-                     :to='{path: "/creative/albumDetail", query: {albumId: bestMatchAlbum.id,albumCreatorMemberId:bestMatchAlbum.creatorMemberId}}'>
+                     :to='{path: "/album/albumDetail", query: {albumId: bestMatchAlbum.id,albumCreatorMemberId:bestMatchAlbum.creatorMemberId}}'
+                     @click="reportItemClick(bestMatchAlbum, 1)">
           <van-image :src="bestMatchAlbum.coverUrl" :alt="bestMatchAlbum.name"/>
         </router-link>
         <div class="album-content">
@@ -15,7 +16,7 @@
           <div class="album-footer">
             <van-tag color="#7232dd" round class="tag">好评如潮</van-tag>
             <span class="icon-play"/>
-            <span class="play-count">{{ bestMatchAlbum.commentCount }}</span>
+            <span class="play-count">{{ bestMatchAlbum.viewsCount || 0 }}</span>
           </div>
         </div>
       </div>
@@ -26,7 +27,8 @@
                       type="default"
                       size="small"
                       round
-                      class="w-full flex items-center justify-center text-xs">
+                      class="w-full flex items-center justify-center text-xs"
+                      @click="playBest">
             续播
             <van-divider vertical :hairline="false"/>
             <span>{{ latestListenHistory.mediaTitle }}</span>
@@ -36,7 +38,8 @@
                       type="default"
                       size="small"
                       round
-                      class="w-full flex items-center justify-center text-xs">
+                      class="w-full flex items-center justify-center text-xs"
+                      @click="playBest">
             开始播放
             <van-divider vertical :hairline="false"/>
           </van-button>
@@ -48,7 +51,7 @@
                       round
                       class="w-full flex items-center justify-center text-xs"
                       v-if="!isSubscribed"
-                      @click="addSubscription(bestMatchAlbum.creatorMemberId,bestMatchAlbum.id)">
+                      @click="subscribe">
             免费订阅
           </van-button>
           <van-button type="default"
@@ -56,11 +59,19 @@
                       round
                       class="w-full flex items-center justify-center text-xs"
                       v-else
-                      @click="cancelSubscription(bestMatchAlbum.creatorMemberId,bestMatchAlbum.id)">
+                      @click="unsubscribe">
             已订阅
           </van-button>
         </van-col>
       </van-row>
+    </div>
+    <div v-if="relatedAlbums.length" class="search-related-container">
+      <Title title="相关推荐"/>
+      <div class="related-grid">
+        <AlbumCard v-for="(album, index) in relatedAlbums" :key="album.id" :album="album"
+                   :scene="'search'" :position="index + 1" :keyword="doRealQuery"
+                   :show-views-count="true" :show-subscription-count="true"/>
+      </div>
     </div>
     <div class="search-result-for-album-container">
       <Title :title="title"/>
@@ -73,6 +84,7 @@
         >
           <div v-for="(item,index) in realSearchResult"
                :key="item.id"
+               v-exposure="{album: item, position: index + 1}"
                :title="item.name">
             <div class="album-card">
 
@@ -85,7 +97,8 @@
                 </div>
               </div>
               <router-link class="album-image"
-                           :to='{path: "/creative/albumDetail", query: {albumId: item.id,albumCreatorMemberId:item.creatorMemberId}}'>
+                           :to='{path: "/album/albumDetail", query: {albumId: item.id,albumCreatorMemberId:item.creatorMemberId}}'
+                           @click="reportItemClick(item, index + 1)">
                 <van-image :src="item.coverUrl" :alt="item.name"/>
               </router-link>
               <div class="album-content">
@@ -97,7 +110,11 @@
                   <van-tag v-if="index<3" color="#ffe1e1" text-color="#ad0000" class="mr-1">神仙作品</van-tag>
                   <van-tag v-else color="#7232dd" round class="tag">好评如潮</van-tag>
                   <span class="icon-play"/>
-                  <span class="play-count">{{ item.commentCount }}</span>
+                  <span class="play-count">{{ item.viewsCount || 0 }}</span>
+                  <van-button class="result-play" size="mini" round type="primary"
+                              @click.stop="playAlbum(item, index + 1)">
+                    <van-icon name="play-circle-o"/> 播放
+                  </van-button>
                 </div>
               </div>
 
@@ -111,12 +128,16 @@
 <script setup lang="ts">
 import {Album} from "@/models/album.ts";
 import Title from "@/components/common/Title.vue";
+import AlbumCard from "@/components/common/AlbumCard.vue";
+import {useRecallStore} from "@/stores/recall_store.ts";
 import {ref, toRefs, watch} from "vue";
 import {useRoute} from "vue-router";
 import {useSearchStore} from "@/stores/search_store.ts";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useProfileStore} from "@/stores/member_store.ts";
 import {MemberListenHistory} from "@/models/member_listen_history.ts";
+import {useAudioPlayerStore, type AudioTrack} from "@/stores/audio_player_store.ts";
+import {createTraceId, observeExposure, setBehaviorAttribution, trackClick} from "@/utils/behavior_tracking.ts";
 
 const refreshing = ref(false);
 const loading = ref(false);
@@ -142,11 +163,14 @@ const {
 
 const {memberInfo} = toRefs(useProfileStore());
 const {loadMemberInfo} = useProfileStore();
+const {similarRecommend} = useRecallStore();
+const player = useAudioPlayerStore();
 const channelId = route.query.channelId as string;
 const bestMatchAlbum = ref<Album>(null);
 const realSearchResult = ref<Album[]>([]);
 const searchParam = {pageNum: 0, pageSize: 10,};
 const latestListenHistory = ref<MemberListenHistory>(null);
+const relatedAlbums = ref<any[]>([]);
 
 // 加载专辑数据
 const loadSearchResultData = async (type = 'refresh') => {
@@ -187,15 +211,120 @@ const loadSearchResultData = async (type = 'refresh') => {
   }
 };
 
+// 播放搜索结果中的专辑
+const albumIdOf = (album: any) => String(album?.id || album?.albumId || '');
+const titleOf = (album: any) => String(album?.name || album?.albumTitle || '未知专辑');
+const coverOf = (album: any) => String(album?.coverUrl || '');
+const creatorOf = (album: any) => String(album?.creatorNickname || album?.creator || '');
+
+const buildPlaylist = () => {
+  const tracks: AudioTrack[] = realSearchResult.value.map((album: any) => ({
+    id: `album-${albumIdOf(album)}`,
+    albumId: albumIdOf(album),
+    title: titleOf(album),
+    cover: coverOf(album),
+    creator: creatorOf(album),
+  }));
+  if (bestMatchAlbum.value && !tracks.some(t => t.albumId === albumIdOf(bestMatchAlbum.value))) {
+    tracks.unshift({
+      id: `album-${albumIdOf(bestMatchAlbum.value)}`,
+      albumId: albumIdOf(bestMatchAlbum.value),
+      title: titleOf(bestMatchAlbum.value),
+      cover: coverOf(bestMatchAlbum.value),
+      creator: creatorOf(bestMatchAlbum.value),
+    });
+  }
+  player.setPlaylist(tracks);
+};
+
+const reportItemClick = (album: any, position: number) => trackClick({
+  event: "MEMBER_CLICK_EVENT",
+  albumId: albumIdOf(album),
+  creatorMemberId: album?.creatorMemberId,
+  scene: "search",
+  position,
+  keyword: props.doRealQuery,
+});
+
+const exposureStops = new WeakMap<HTMLElement, () => void>();
+const vExposure = {
+  mounted(el: HTMLElement, binding: any) {
+    const album = binding.value.album;
+    const stop = observeExposure(
+        el,
+        albumIdOf(album),
+        "search",
+        binding.value.position || 1,
+        props.doRealQuery,
+        album?.creatorMemberId,
+    );
+    exposureStops.set(el, stop);
+  },
+  unmounted(el: HTMLElement) {
+    exposureStops.get(el)?.();
+    exposureStops.delete(el);
+  },
+};
+
+const playAlbum = async (album: any, position = 1) => {
+  const albumId = albumIdOf(album);
+  if (!albumId) return;
+  reportItemClick(album, position);
+  buildPlaylist();
+  await player.playAlbum({
+    albumId,
+    creatorMemberId: album?.creatorMemberId,
+    title: titleOf(album),
+    cover: coverOf(album),
+    creator: creatorOf(album),
+  });
+  player.toggleExpanded(true);
+};
+const playBest = () => bestMatchAlbum.value && playAlbum(bestMatchAlbum.value);
+
+const subscribe = async () => {
+  if (!bestMatchAlbum.value) return;
+  const album = bestMatchAlbum.value;
+  try {
+    await addSubscription(album.creatorMemberId, album.id);
+  } catch { /* 后端未连接时仅更新本地状态 */ }
+  isSubscribed.value = true;
+};
+const unsubscribe = async () => {
+  if (!bestMatchAlbum.value) return;
+  const album = bestMatchAlbum.value;
+  try {
+    await cancelSubscription(album.creatorMemberId, album.id);
+  } catch { /* 后端未连接时仅更新本地状态 */ }
+  isSubscribed.value = false;
+};
+
 // 监听 props.doRealQuery 的变化
 watch(
     () => props.doRealQuery,
     async (newVal) => {
-      if (newVal) {
-        await loadMemberInfo();
+      if (!newVal) return;
+      setBehaviorAttribution({
+        traceId: createTraceId(),
+        scene: "search",
+        keyword: newVal,
+      });
+      // 最佳匹配优先展示，不等待会员信息接口（后端不可用时可能长时间挂起）
+      try {
         bestMatchAlbum.value = await bestSearchByKeyword(newVal, "");
-        latestListenHistory.value = await lastListenHistory(bestMatchAlbum.value.id);
-        isSubscribed.value = await isSubscribedByMember(memberInfo.value.id, bestMatchAlbum.value.id);
+      } catch {
+        bestMatchAlbum.value = null;
+      }
+      loadMemberInfo().catch(() => { /* 未登录时忽略 */ });
+      const albumId = bestMatchAlbum.value ? albumIdOf(bestMatchAlbum.value) : '';
+      if (albumId) {
+        try {
+          relatedAlbums.value = await similarRecommend(String(bestMatchAlbum.value.creatorMemberId || ''), albumId, 1, 6);
+        } catch { relatedAlbums.value = []; }
+        try { latestListenHistory.value = await lastListenHistory(albumId); } catch { latestListenHistory.value = null; }
+        try { isSubscribed.value = await isSubscribedByMember(String(memberInfo.value?.id || ''), albumId); } catch { isSubscribed.value = false; }
+      } else {
+        relatedAlbums.value = [];
       }
     },
     {immediate: true} // 可选，首次挂载时是否执行
@@ -224,6 +353,19 @@ const onRefresh = () => {
     scrollbar-width: thin; /* 对 Firefox 设置窄滚动条 */
     scrollbar-color: rgba(0, 0, 0, 0.2) transparent; /* 滚动条颜色 */
     padding: 0.4rem;
+  }
+
+  .search-related-container {
+    margin-top: 0.5rem;
+    padding: 0.4rem;
+    background: #fff;
+    border-radius: 0.2rem;
+
+    .related-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.4rem;
+    }
   }
 
   .search-result-for-album-container {
@@ -317,6 +459,19 @@ const onRefresh = () => {
         .play-count {
           font-size: 0.75rem;
           color: #666;
+        }
+
+        .result-play {
+          margin-left: auto;
+          height: 1.4rem;
+          padding: 0 0.5rem;
+          font-size: 0.7rem;
+          background: #ff7a1a;
+          border-color: #ff7a1a;
+
+          .van-icon {
+            margin-right: 0.15rem;
+          }
         }
       }
     }

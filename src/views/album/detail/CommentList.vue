@@ -17,62 +17,59 @@
             finished-text="没有更多了"
             @load="loadCommentData('load')"
         >
-          <div v-for="(item) in albumComments" :key="item.id" class="comment-msg">
-            <div class="avatar">
-              <img :src="item.commentAvatarUrl||defaultAvatar" :alt="item.commentNickname"/>
-            </div>
-            <div class="content-wrapper">
-              <div class="header">
-                <div class="name">{{ item.commentNickname }}</div>
-                <div class="level">{{ item.commentMemberLevelName }}</div>
-                <van-tag color="#FF69B4"
-                         style="font-size: 0.6rem;
-                     display: inline-block;
-                     margin-left: 0.2rem"
-                         v-if="item.commentMemberId===albumCreatorMemberId">
-                  作者
-                </van-tag>
-              </div>
-              <div class="info">
-                日期：{{ formatDateTime(item.createTime, "yyyy-MM-dd HH:mm") }}
-                &nbsp;&nbsp;IP属地：{{ item.location }}
-              </div>
-              <div class="content">
-                <van-text-ellipsis :content="item.content" expand-text="展开" collapse-text="收起" rows="3"/>
-              </div>
-              <div class="actions">
-                <van-icon name="good-job-o" class="icon" size="15">
-                    <span v-if="item.praisedCount>0">
-                      {{ item.praisedCount }}
-                    </span>
-                </van-icon>
-                <van-icon name="share-o" class="icon" size="15">
-                   <span v-if="item.shareCount>0">
-                    {{ item.shareCount }}
-                  </span>
-                </van-icon>
-                <van-icon name="comment-o" size="15"
-                          @click="replayClick(item.id,item.commentMemberId,item.commentNickname,0)">
-                </van-icon>
-              </div>
-              <!-- 子评论列表 -->
-              <div class="sub-comments" v-if="item.replies && item.replies.length > 0">
-                <div v-for="(reply, replyIndex) in item.replies" :key="replyIndex" class="sub-comment">
-                  <router-link :to="reply.relayMemberId===albumCreatorMemberId?'/creative/center':'/otherProfile'"
-                               class="sub-name">
-                    {{ reply.relayNickname }}
-                    <van-tag color="#FF69B4"
-                             class="author-tag"
-                             v-if="reply.relayMemberId===albumCreatorMemberId">作者
-                    </van-tag>
-                  </router-link>
-                  <div class="sub-content">
-                    <van-text-ellipsis :content="reply.replayContent" expand-text="展开" collapse-text="收起" rows="3"/>
-                  </div>
+          <div v-for="(item) in albumComments" :key="item.id" class="comment-card">
+            <div class="comment-card__head">
+              <img class="comment-card__avatar" :src="item.commentAvatarUrl||defaultAvatar" :alt="item.commentNickname"/>
+              <div class="comment-card__who">
+                <div class="comment-card__name-row">
+                  <span class="comment-card__name">{{ item.commentNickname }}</span>
+                  <span class="comment-card__level" v-if="item.commentMemberLevelName">{{ item.commentMemberLevelName }}</span>
+                  <span class="comment-card__author" v-if="item.commentMemberId===albumCreatorMemberId">作者</span>
                 </div>
-                <router-link to="/replaylist" class="sub-total" v-if="item.commentCount>3">共{{ item.commentCount }}条回复&nbsp;&gt;
-                </router-link>
+                <div class="comment-card__time">
+                  {{ formatDateTime(item.createTime, "yyyy-MM-dd HH:mm") }}
+                  <span v-if="item.location">· IP属地 {{ item.location }}</span>
+                </div>
               </div>
+              <span v-if="item.recommendType" class="comment-card__rating" :class="'is-' + item.recommendType">
+                {{ ratingText(item.recommendType) }}
+              </span>
+            </div>
+
+            <div class="comment-card__content">
+              <van-text-ellipsis :content="item.content" expand-text="展开" collapse-text="收起" rows="3"/>
+            </div>
+
+            <div class="comment-card__actions">
+              <span class="action" :class="{active: item.praisedCount>0}">
+                <van-icon name="good-job-o"/>{{ item.praisedCount || '赞' }}
+              </span>
+              <span class="action">
+                <van-icon name="share-o"/>{{ item.shareCount || '分享' }}
+              </span>
+              <span class="action" @click="replayClick(item.id,item.commentMemberId,item.commentNickname,0)">
+                <van-icon name="comment-o"/>回复
+              </span>
+            </div>
+
+            <!-- 子评论列表 -->
+            <div class="comment-card__replies" v-if="item.replies && item.replies.length > 0">
+              <div v-for="(reply, replyIndex) in item.replies" :key="replyIndex" class="reply-item">
+                <div class="reply-item__head">
+                  <router-link :to="reply.relayMemberId===albumCreatorMemberId?'/creative/center':'/otherProfile'"
+                               class="reply-item__name">
+                    {{ reply.relayNickname }}
+                  </router-link>
+                  <span class="reply-item__author" v-if="reply.relayMemberId===albumCreatorMemberId">作者</span>
+                </div>
+                <div class="reply-item__content">
+                  <van-text-ellipsis :content="reply.replayContent" expand-text="展开" collapse-text="收起" rows="3"/>
+                </div>
+              </div>
+              <router-link to="/replaylist" class="reply-more" v-if="item.commentCount>3">
+                共 {{ item.commentCount }} 条回复
+                <van-icon name="arrow"/>
+              </router-link>
             </div>
           </div>
         </van-list>
@@ -92,6 +89,8 @@ import {storeToRefs} from "pinia";
 
 const route = useRoute();
 const router = useRouter();
+
+const ratingText = (type: number) => ({1: '推荐', 2: '一般', 3: '不行'}[type] || '');
 
 const {defaultAvatar} = storeToRefs(useAlbumStore());
 
@@ -323,4 +322,193 @@ onMounted(async () => {
 }
 
 
+.album-comment-statistic-info {
+  margin-bottom: 0.6rem;
+}
+
+.comment-card {
+  background: #fff;
+  border-radius: 0.8rem;
+  padding: 0.8rem 0.75rem;
+  margin-bottom: 0.55rem;
+  border: 1px solid rgba(240, 242, 245, 0.9);
+  box-shadow: 0 0.12rem 0.5rem rgba(31, 45, 61, 0.04);
+
+  &__head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  &__avatar {
+    width: 1.7rem;
+    height: 1.7rem;
+    border-radius: 50%;
+    object-fit: cover;
+    flex: none;
+    background: #eef1f5;
+  }
+
+  &__who {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__name-row {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    overflow: hidden;
+  }
+
+  &__name {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #1f2329;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__level {
+    flex: none;
+    padding: 0 0.2rem;
+    border-radius: 0.15rem;
+    background: #f6f7f9;
+    border: 1px solid #eceef2;
+    color: #b08d57;
+    font-size: 0.5rem;
+    line-height: 1.5;
+  }
+
+  &__author {
+    flex: none;
+    padding: 0 0.2rem;
+    border-radius: 0.15rem;
+    background: #fff1ea;
+    color: #ee5b3f;
+    font-size: 0.5rem;
+    line-height: 1.5;
+  }
+
+  &__time {
+    margin-top: 0.15rem;
+    color: #9aa0a8;
+    font-size: 0.58rem;
+  }
+
+  &__rating {
+    flex: none;
+    align-self: flex-start;
+    margin-top: 0.05rem;
+    padding: 0.02rem 0.32rem;
+    border-radius: 0.5rem;
+    font-size: 0.55rem;
+    line-height: 1.7;
+
+    &.is-1 {
+      background: #fff1ea;
+      color: #ee5b3f;
+    }
+
+    &.is-2 {
+      background: #fff8e6;
+      color: #c9921f;
+    }
+
+    &.is-3 {
+      background: #f4f5f7;
+      color: #8a9099;
+    }
+  }
+
+  &__content {
+    margin-top: 0.5rem;
+    color: #303540;
+    font-size: 0.74rem;
+    line-height: 1.62;
+    word-break: break-word;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 1.1rem;
+    margin-top: 0.5rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid #f4f5f7;
+
+    .action {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.16rem;
+      color: #9aa0a8;
+      font-size: 0.6rem;
+      cursor: pointer;
+
+      .van-icon {
+        font-size: 0.72rem;
+      }
+
+      &.active {
+        color: #ee5b3f;
+      }
+    }
+  }
+
+  &__replies {
+    margin-top: 0.55rem;
+    padding: 0.5rem 0.55rem;
+    border-radius: 0.5rem;
+    background: #f7f8fa;
+  }
+}
+
+.reply-item {
+  & + & {
+    margin-top: 0.45rem;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+  }
+
+  &__name {
+    color: #3b6fb6;
+    font-size: 0.62rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  &__author {
+    padding: 0 0.16rem;
+    border-radius: 0.15rem;
+    background: #fff1ea;
+    color: #ee5b3f;
+    font-size: 0.48rem;
+    line-height: 1.5;
+  }
+
+  &__content {
+    margin-top: 0.12rem;
+    color: #5b6270;
+    font-size: 0.66rem;
+    line-height: 1.55;
+  }
+}
+
+.reply-more {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0.4rem;
+  color: #3b6fb6;
+  font-size: 0.6rem;
+  text-decoration: none;
+
+  .van-icon {
+    font-size: 0.55rem;
+  }
+}
 </style>

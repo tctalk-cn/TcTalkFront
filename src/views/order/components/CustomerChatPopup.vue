@@ -12,7 +12,7 @@
       <div class="chat-header">
         <div class="chat-header__avatar">
           <van-image
-              v-if="agentAvatar"
+              v-if="agentAvatar && !aiMode"
               :src="agentAvatar"
               round
               width="36"
@@ -30,6 +30,7 @@
           </p>
         </div>
         <div class="chat-header__actions">
+          <span v-if="aiMode" class="text-btn text-btn--human" @click="requestHuman">转人工</span>
           <span v-if="canClose" class="text-btn" @click="endSession">结束会话</span>
           <van-icon name="cross" class="close-btn" @click="handleVisibleChange(false)"/>
         </div>
@@ -52,7 +53,8 @@
       </div>
 
       <!-- 消息列表 -->
-      <div ref="messageListRef" class="message-list">
+      <div ref="messageListRef" class="message-list" @scroll.passive="onListScroll">
+        <div ref="messageListBodyRef" class="message-list__body">
         <div v-if="loading" class="list-tip">正在接入客服…</div>
         <div v-else-if="!messages.length" class="list-tip">
           已为您建立会话，请描述遇到的问题，客服会尽快回复
@@ -63,9 +65,35 @@
             {{ formatTime(message.createTime) }}
           </div>
 
-          <!-- 系统消息 -->
-          <div v-if="message.senderType === 'SYSTEM'" class="system-message">
-            <span>{{ message.content }}</span>
+          <!-- 系统消息 / 系统下发的订单卡片 -->
+          <div
+              v-if="message.senderType === 'SYSTEM'"
+              class="system-message"
+              :class="{ 'system-message--card': message.msgType === 'ORDER', 'system-message--notice': message.msgType !== 'ORDER' && isNotice(message.content) }"
+          >
+            <CustomerOrderCard
+                v-if="message.msgType === 'ORDER'"
+                :content="message.content"
+                :ext-json="message.extJson"
+                :order-id="orderId"
+                :order-no="orderNo"
+                :order-type="orderType"
+                :product-name="productName"
+                :product-img-url="productImgUrl"
+                :order-status="orderStatus"
+                :refund-status="refundStatus"
+                :pay-amount="payAmount"
+                @navigate="handleVisibleChange(false)"
+            />
+            <span v-else>{{ message.content }}</span>
+            <div v-if="message.quickReplies?.length" class="quick-replies">
+              <span
+                  v-for="question in message.quickReplies"
+                  :key="question"
+                  class="quick-reply"
+                  @click="sendQuickReply(question)"
+              >{{ question }}</span>
+            </div>
           </div>
 
           <!-- 客服消息 -->
@@ -91,9 +119,7 @@
                 :pay-amount="payAmount"
                 @navigate="handleVisibleChange(false)"
             />
-            <div v-else class="bubble bubble--agent">
-              <span>{{ message.content }}</span>
-            </div>
+            <div v-else class="bubble bubble--agent" v-html="renderMessage(message)"></div>
           </div>
 
           <!-- 我的消息 -->
@@ -112,9 +138,7 @@
                 :pay-amount="payAmount"
                 @navigate="handleVisibleChange(false)"
             />
-            <div v-else class="bubble bubble--member" :class="{ 'bubble--failed': message.failed }">
-              <span>{{ message.content }}</span>
-            </div>
+            <div v-else class="bubble bubble--member" :class="{ 'bubble--failed': message.failed }" v-html="renderMessage(message)"></div>
             <div class="message-meta">
               <span v-if="message.sending" class="sending">发送中</span>
               <span v-else-if="message.failed" class="failed" @click="resend(message)">重发</span>
@@ -124,7 +148,16 @@
         </template>
 
         <div v-if="typingTip" class="typing-tip">{{ typingTip }}</div>
+        </div>
       </div>
+
+      <!-- 上滑看历史时，新消息用浮标提示，点一下回到底部 -->
+      <transition name="jump-fade">
+        <div v-if="showJumpBottom" class="jump-bottom" @click="jumpToBottom">
+          <van-icon name="arrow-down"/>
+          <span>回到最新</span>
+        </div>
+      </transition>
 
       <!-- 底部输入 -->
       <div class="chat-footer">
@@ -133,28 +166,47 @@
           <span class="text-btn" @click="reopenSession">重新发起</span>
         </div>
         <template v-else>
-          <van-field
-              v-model="draft"
-              class="chat-input"
-              type="textarea"
-              rows="1"
-              autosize
-              maxlength="500"
-              placeholder="请输入咨询内容，客服会尽快回复…"
-              :disabled="loading"
-              @keydown.enter.exact.prevent="sendMessage"
-          />
-          <van-button
-              type="danger"
-              size="small"
-              round
-              class="send-btn"
-              :loading="sending"
-              :disabled="!draft.trim() || loading"
-              @click="sendMessage"
-          >
-            发送
-          </van-button>
+          <!-- 表情面板 -->
+          <div v-if="emojiVisible" class="emoji-panel">
+            <span
+                v-for="emoji in EMOJIS"
+                :key="emoji"
+                class="emoji-item"
+                @click="insertEmoji(emoji)"
+            >{{ emoji }}</span>
+          </div>
+          <div class="chat-footer__row">
+            <van-field
+                ref="inputRef"
+                v-model="draft"
+                class="chat-input"
+                type="textarea"
+                rows="1"
+                autosize
+                maxlength="500"
+                placeholder="请输入咨询内容，客服会尽快回复…"
+                :disabled="loading"
+                @keydown.enter.exact.prevent="sendMessage"
+                @blur="rememberCursor"
+            />
+            <van-icon
+                name="smile-o"
+                class="emoji-toggle"
+                :class="{ 'emoji-toggle--active': emojiVisible }"
+                @click="toggleEmoji"
+            />
+            <van-button
+                type="danger"
+                size="small"
+                round
+                class="send-btn"
+                :loading="sending"
+                :disabled="!draft.trim() || loading"
+                @click="sendMessage"
+            >
+              发送
+            </van-button>
+          </div>
         </template>
       </div>
     </div>
@@ -169,6 +221,7 @@ import {
   useCloseCustomerSession,
   useEnterCustomerSession,
   useLoadCustomerMessages,
+  useRequestHumanAgent,
   useSendCustomerMessage,
 } from '@/api/customer/customer_api.ts'
 import type { CsMessage, CsSession, CustomerSessionDetail } from '@/models/customer.ts'
@@ -203,17 +256,104 @@ const sending = ref(false)
 const wsStatus = ref<CustomerWsStatus>('CONNECTING')
 const typingTip = ref('')
 const messageListRef = ref<HTMLElement | null>(null)
+const messageListBodyRef = ref<HTMLElement | null>(null)
+const inputRef = ref<any>(null)
+const emojiVisible = ref(false)
+/** 是否跟随到底部：用户上滑查看历史时暂停自动滚动 */
+const followBottom = ref(true)
+const showJumpBottom = ref(false)
+
+/** 距底部小于该值视为“在底部”，避免像素级抖动导致判断失效 */
+const BOTTOM_THRESHOLD = 80
+
+/** 人工排队时，用户发言后多久没有任何回复就抛兜底话术 */
+const FALLBACK_DELAY = 8000
+
+/** 排队中的第一句通用提示（进入会话时立刻给出，避免面对空白） */
+const QUEUE_TIP = '已为您接入人工客服排队，客服接入后会尽快回复，可先描述您遇到的问题～'
+
+/** 客服迟迟未响应时的兜底话术 */
+const FALLBACK_TIP = '客服当前接待较多，正在为您加急接入，您的消息已送达。补充订单号或售后单号可以让客服更快定位问题。'
+
+/** 兜底提示附带的常见问题，点击即发送 */
+const QUICK_REPLIES = ['退款什么时候能到账？', '帮我催一下退款进度', '怎么修改收货地址？']
+
+/** 客服已接入但暂时没回复时的通用话术 */
+const WAITING_TIP = '客服已收到您的消息，正在为您处理，请稍候片刻～如需补充信息可直接继续发送。'
+
+/** 会员端常用表情，点击插入到光标处 */
+const EMOJIS = [
+  '😀', '😊', '😄', '🙂', '😉', '😍', '🤩', '😘',
+  '😅', '😂', '🤣', '😢', '😭', '🥲', '😤', '😡',
+  '😱', '😴', '🤔', '🤗', '🙏', '👍', '👎', '👌',
+  '💪', '👏', '🙌', '✌️', '🤝', '❤️', '💔', '💯',
+  '🎉', '🎁', '🔥', '⭐', '🌹', '☕', '🍀', '✅',
+  '❌', '⚠️', '📦', '🚚', '💰', '💳', '⏰', '😇',
+]
+
+let lastCursor = -1
+
+function textareaEl(): HTMLTextAreaElement | null {
+  const root = inputRef.value?.$el as HTMLElement | undefined
+  return (root?.querySelector('textarea') as HTMLTextAreaElement | null) || null
+}
+
+function rememberCursor() {
+  const el = textareaEl()
+  if (el && typeof el.selectionStart === 'number') {
+    lastCursor = el.selectionStart
+  }
+}
+
+function toggleEmoji() {
+  const el = textareaEl()
+  if (el && typeof el.selectionStart === 'number') {
+    lastCursor = el.selectionStart
+  }
+  emojiVisible.value = !emojiVisible.value
+}
+
+function insertEmoji(emoji: string) {
+  const value = draft.value || ''
+  if (value.length + emoji.length > 500) {
+    showToast('最多输入 500 字')
+    return
+  }
+  const el = textareaEl()
+  let pos = lastCursor
+  if (el && document.activeElement === el) {
+    pos = el.selectionStart
+  }
+  if (pos < 0 || pos > value.length) {
+    pos = value.length
+  }
+  draft.value = value.slice(0, pos) + emoji + value.slice(pos)
+  lastCursor = pos + emoji.length
+  nextTick(() => {
+    const target = textareaEl()
+    if (target) {
+      target.focus()
+      target.setSelectionRange(lastCursor, lastCursor)
+    }
+  })
+}
 
 let wsClient: CustomerWsClient | null = null
 let typingTimer: number | undefined
 let pollTimer: number | undefined
+let fallbackTimer: number | undefined
 
 const sessionClosed = computed(() => session.value?.status === 2)
 const canClose = computed(() => !!session.value && session.value.status !== 2)
+/** AI 托管中：头部展示机器人身份，并允许一键转人工 */
+const aiMode = computed(() => Number(session.value?.aiMode) === 1 && !sessionClosed.value)
 const agentAvatar = computed(() => session.value?.agentAvatar || '')
 const headerName = computed(() => {
   if (!session.value) {
     return '在线客服'
+  }
+  if (aiMode.value) {
+    return 'AI 助手'
   }
   if (session.value.agentId && session.value.agentId !== '0') {
     return session.value.agentName || '在线客服'
@@ -226,6 +366,9 @@ const headerStatus = computed(() => {
   }
   switch (wsStatus.value) {
     case 'AUTHED':
+      if (aiMode.value) {
+        return 'AI 正在为您服务，需要人工可点「转人工」'
+      }
       return session.value?.agentId && session.value.agentId !== '0' ? '在线，正在为您服务' : '排队中，客服稍后接入'
     case 'RECONNECTING':
       return '网络不稳定，正在重连…'
@@ -247,6 +390,14 @@ const connectionClass = computed(() => ({
  */
 watch(() => props.show, (visible) => {
   if (visible) {
+    followBottom.value = true
+    showJumpBottom.value = false
+    window.addEventListener('resize', onViewportResize)
+    window.visualViewport?.addEventListener('resize', onViewportResize)
+    nextTick(() => {
+      observeListSize()
+      scrollToBottom(true)
+    })
     void initSession()
   } else {
     dispose()
@@ -271,8 +422,10 @@ async function initSession() {
       orderNo: props.orderNo,
       orderType: props.orderType,
       productName: props.productName,
-      productImgUrl: props.productImgUrl,
+      productImgUrl: absoluteUrl(props.productImgUrl),
       entrySource: 'order_detail',
+      nickname: profileStore.getNickname,
+      avatar: absoluteUrl(profileStore.getAvatarUrl),
     })
     if (String(res?.code) !== '200' || !res.data) {
       showToast(res?.message || '客服接入失败，请稍后再试')
@@ -293,7 +446,9 @@ async function initSession() {
     emit('update:show', false)
   } finally {
     loading.value = false
-    scrollToBottom()
+    observeListSize()
+    notifyNewContent(true)
+    pushQueueTipIfNeeded()
   }
 }
 
@@ -302,7 +457,7 @@ function applyDetail(data: CustomerSessionDetail) {
   session.value = data.session
   messages.value = data.messages || []
   emit('session-updated', data.session)
-  nextTick(scrollToBottom)
+  notifyNewContent()
 }
 
 function connectWebSocket() {
@@ -383,7 +538,7 @@ function onIncomingMessage(message?: CsMessage) {
     const localIndex = messages.value.findIndex((item) => item.clientMsgId === message.clientMsgId)
     if (localIndex > -1) {
       messages.value.splice(localIndex, 1, {...message})
-      scrollToBottom()
+      notifyNewContent()
       return
     }
   }
@@ -392,7 +547,11 @@ function onIncomingMessage(message?: CsMessage) {
   }
   messages.value.push(message)
   clearTyping()
-  scrollToBottom()
+  if (message.senderType === 'AGENT') {
+    // 客服已回复：撤掉兜底计时，下次用户发言再重新计时
+    clearFallbackTimer()
+  }
+  notifyNewContent()
 }
 
 function applyAck(data?: { clientMsgId?: string, message?: CsMessage }) {
@@ -409,8 +568,136 @@ function updateSession(next?: CsSession) {
   if (!next) {
     return
   }
+  // AI 托管 -> 人工排队：主动弹一次提示，避免会员以为还是机器人在答
+  const wasAi = Number(session.value?.aiMode) === 1
+  const isAi = Number(next.aiMode) === 1
   session.value = next
+  if (wasAi && !isAi) {
+    showToast('已为您转接人工客服，客服接入后会第一时间回复')
+  }
+  if (isManualMode()) {
+    pushQueueTipIfNeeded()
+    scheduleFallback()
+  } else {
+    // AI 托管中或会话已结束：撤掉兜底计时，避免多余的排队提示
+    clearFallbackTimer()
+  }
   emit('session-updated', next)
+}
+
+/**
+ * 人工模式（非 AI 托管、会话未结束）：此时用户发言后没有机器人兜底
+ */
+function isManualMode() {
+  const current = session.value
+  if (!current || current.status === 2) {
+    return false
+  }
+  return Number(current.aiMode) !== 1
+}
+
+/** 人工排队中：客服还没接入 */
+function isAgentPending() {
+  const current = session.value
+  return !!current && (!current.agentId || current.agentId === '0')
+}
+
+function nowText() {
+  const date = new Date()
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
+
+/**
+ * 插入本地系统提示（不落库、不参与服务端消息合并）
+ */
+function pushLocalTip(content: string, quickReplies?: string[]) {
+  if (messages.value.some((item) => item.local && item.content === content)) {
+    return
+  }
+  messages.value.push({
+    id: `local-${Date.now()}`,
+    sessionId: session.value ? String(session.value.id) : '',
+    senderType: 'SYSTEM',
+    msgType: 'SYSTEM',
+    content,
+    createTime: nowText(),
+    local: true,
+    quickReplies,
+  })
+  notifyNewContent()
+}
+
+function clearFallbackTimer() {
+  if (fallbackTimer) {
+    clearTimeout(fallbackTimer)
+    fallbackTimer = undefined
+  }
+}
+
+/**
+ * 人工排队时启动兜底计时：到点仍无客服回复就抛通用话术 + 常见问题
+ */
+function scheduleFallback() {
+  clearFallbackTimer()
+  if (!isManualMode()) {
+    return
+  }
+  // 只有“用户刚说完、客服还没吭声”才需要兜底
+  const last = [...messages.value].reverse().find((item) => !item.local)
+  if (!last || last.senderType !== 'MEMBER') {
+    return
+  }
+  fallbackTimer = window.setTimeout(() => {
+    fallbackTimer = undefined
+    if (!isManualMode()) {
+      return
+    }
+    pushLocalTip(isAgentPending() ? FALLBACK_TIP : WAITING_TIP, QUICK_REPLIES)
+  }, FALLBACK_DELAY)
+}
+
+/** 排队中且没有人工/接入类提示时，进入会话就给一句通用说明 */
+function pushQueueTipIfNeeded() {
+  if (!isManualMode() || !isAgentPending()) {
+    return
+  }
+  const hasTip = messages.value.some(
+      (item) => item.senderType === 'SYSTEM' && /人工|排队|接入|稍后回复/.test(item.content || ''),
+  )
+  if (!hasTip) {
+    pushLocalTip(QUEUE_TIP)
+  }
+  scheduleFallback()
+}
+
+function sendQuickReply(text: string) {
+  if (sessionClosed.value) {
+    showToast('会话已结束，请重新发起')
+    return
+  }
+  draft.value = text
+  void sendMessage()
+}
+
+/**
+ * 主动转人工：调用后端把会话从 AI 托管切到坐席排队
+ */
+async function requestHuman() {
+  if (!session.value || !aiMode.value) {
+    return
+  }
+  try {
+    const res = await useRequestHumanAgent(String(session.value.id))
+    if (String(res?.code) === '200' && res.data) {
+      updateSession(res.data)
+      showToast('已为您转接人工客服，请稍候')
+    } else {
+      showToast(res?.message || '转人工失败，请稍后再试')
+    }
+  } catch (e: any) {
+    showToast('转人工失败：' + (e?.message || '请稍后再试'))
+  }
 }
 
 async function sendMessage() {
@@ -436,7 +723,11 @@ async function sendMessage() {
   }
   messages.value.push(localMessage)
   draft.value = ''
-  scrollToBottom()
+  emojiVisible.value = false
+  lastCursor = -1
+  notifyNewContent(true)
+  // 人工排队中发言后没有任何人回复，兜底给一句通用说明与常见问题
+  scheduleFallback()
 
   if (wsClient?.isReady()) {
     wsClient.sendChat(content, clientMsgId)
@@ -526,6 +817,10 @@ function handleVisibleChange(visible: boolean) {
 function dispose() {
   stopPollingFallback()
   clearTyping()
+  clearFallbackTimer()
+  unobserveListSize()
+  window.removeEventListener('resize', onViewportResize)
+  window.visualViewport?.removeEventListener('resize', onViewportResize)
   if (wsClient) {
     wsClient.close()
     wsClient = null
@@ -548,8 +843,10 @@ function startPollingFallback() {
           const local = messages.value.find((msg) => msg.clientMsgId && msg.clientMsgId === item.clientMsgId)
           return local ? {...item, sending: undefined, failed: undefined} : item
         })
-        messages.value = merged
-        scrollToBottom()
+        // 本地兜底提示不在服务端，刷新时保留在末尾
+        const locals = messages.value.filter((item) => item.local)
+        messages.value = [...merged, ...locals]
+        notifyNewContent()
       }
     } catch (e) {
       // 轮询失败不打扰用户，等待 WebSocket 重连
@@ -590,12 +887,85 @@ function markSendingFailed() {
   }
 }
 
-function scrollToBottom() {
+/**
+ * 滚到底部：默认只在“跟随模式”下生效，force 用于首次进入 / 用户主动点击
+ */
+function scrollToBottom(force = false, smooth = false) {
+  if (force) {
+    followBottom.value = true
+    showJumpBottom.value = false
+  }
   nextTick(() => {
-    if (messageListRef.value) {
-      messageListRef.value.scrollTop = messageListRef.value.scrollHeight
+    const el = messageListRef.value
+    if (!el || !followBottom.value) {
+      return
+    }
+    el.scrollTo({top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto'})
+  })
+}
+
+/** 新内容到达（新消息、卡片图片撑高、输入框变高）时统一走这里 */
+function notifyNewContent(force = false) {
+  if (force) {
+    scrollToBottom(true, true)
+    return
+  }
+  if (!followBottom.value) {
+    showJumpBottom.value = true
+    return
+  }
+  scrollToBottom()
+}
+
+function onListScroll() {
+  const el = messageListRef.value
+  if (!el) {
+    return
+  }
+  const distance = el.scrollHeight - el.scrollTop - el.clientHeight
+  const nearBottom = distance <= BOTTOM_THRESHOLD
+  followBottom.value = nearBottom
+  if (nearBottom) {
+    showJumpBottom.value = false
+  }
+}
+
+function jumpToBottom() {
+  scrollToBottom(true, true)
+}
+
+/**
+ * 消息容器高度变化（文本换行、订单卡片/图片异步加载）时补一次滚动，
+ * 只靠消息数组变化触发会漏掉这些异步撑高的场景
+ */
+let listResizeObserver: ResizeObserver | null = null
+
+function observeListSize() {
+  const el = messageListBodyRef.value
+  if (!el || typeof ResizeObserver === 'undefined') {
+    return
+  }
+  listResizeObserver?.disconnect()
+  listResizeObserver = new ResizeObserver(() => {
+    if (followBottom.value) {
+      scrollToBottom()
+    } else {
+      showJumpBottom.value = true
     }
   })
+  listResizeObserver.observe(el)
+}
+
+function unobserveListSize() {
+  listResizeObserver?.disconnect()
+  listResizeObserver = null
+}
+
+/** 键盘弹出 / 窗口尺寸变化后同样保持贴底 */
+function onViewportResize() {
+  if (followBottom.value) {
+    scrollToBottom()
+  }
 }
 
 function messageKey(message: CsMessage, index: number) {
@@ -640,6 +1010,60 @@ function formatTime(value?: string) {
   return `${month}-${day} ${hours}:${minutes}`
 }
 
+/**
+ * 把站内相对路径补成绝对地址，便于坐席端工作台正常加载图片
+ */
+function absoluteUrl(url?: string) {
+  if (!url) {
+    return undefined
+  }
+  if (/^(https?:)?\/\//i.test(url) || url.startsWith('data:')) {
+    return url
+  }
+  if (url.startsWith('/')) {
+    return `${window.location.origin}${url}`
+  }
+  return url
+}
+
+/**
+ * 系统消息里属于状态变更的（转人工、接入、结束、排队），用高亮样式区分
+ */
+function isNotice(content?: string) {
+  return !!content && /转人工|转接|已接入|排队|会话已结束/.test(content)
+}
+
+/**
+ * 气泡内容渲染：坐席侧富文本按白名单渲染，会员自己的纯文本一律转义后保留换行
+ */
+function renderMessage(message: CsMessage) {
+  const raw = message.content || ''
+  if (message.senderType !== 'AGENT') {
+    return escapeHtml(raw).replace(/\n/g, '<br/>')
+  }
+  if (/<(b|strong|i|em|u|s|strike|ul|ol|li|blockquote|span|p|div)[\s>]/i.test(raw)) {
+    return sanitizeHtml(raw)
+  }
+  return escapeHtml(raw).replace(/\n/g, '<br/>')
+}
+
+function escapeHtml(text: string) {
+  return text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+}
+
+function sanitizeHtml(html: string) {
+  return html
+      .replace(/<\/?(script|style|iframe|object|embed|link|meta)[^>]*>/gi, '')
+      .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/javascript:/gi, '')
+      .replace(/<div[^>]*>/gi, '<div>')
+      .replace(/<span[^>]*>/gi, '<span>')
+}
+
 function generateClientMsgId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
@@ -650,6 +1074,7 @@ function generateClientMsgId() {
   overflow: hidden;
 
   .chat-panel {
+    position: relative;
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -739,6 +1164,13 @@ function generateClientMsgId() {
     font-size: 12px;
     color: #ee0a24;
     cursor: pointer;
+
+    &--human {
+      color: #1989fa;
+      padding: 2px 8px;
+      border-radius: 10px;
+      background: rgba(25, 137, 250, 0.08);
+    }
   }
 
   .close-btn {
@@ -778,6 +1210,23 @@ function generateClientMsgId() {
       text-align: center;
       margin: 8px 0;
 
+      // 系统下发的订单卡片：整行展示，不再套灰色气泡
+      &.system-message--card {
+        margin: 10px 0 6px;
+
+        :deep(.customer-order-card) {
+          margin: 0 auto;
+          text-align: left;
+        }
+      }
+
+      // 转人工 / 客服接入 / 结束等状态变更：用醒目一点的底色，避免被当成普通提示划过去
+      &.system-message--notice span {
+        background: #fff3e6;
+        color: #e8842c;
+        font-weight: 500;
+      }
+
       span {
         display: inline-block;
         max-width: 86%;
@@ -787,6 +1236,30 @@ function generateClientMsgId() {
         color: #969799;
         font-size: 12px;
         line-height: 1.5;
+      }
+    }
+
+    // 兜底提示附带的常见问题，点击直接发送，减少排队期间的空白等待
+    .quick-replies {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: center;
+      margin-top: 8px;
+
+      .quick-reply {
+        padding: 5px 10px;
+        font-size: 12px;
+        color: #ee0a24;
+        background: #fff;
+        border: 1px solid rgba(238, 10, 36, 0.28);
+        border-radius: 12px;
+        cursor: pointer;
+        transition: all 0.2s;
+
+        &:active {
+          background: rgba(238, 10, 36, 0.08);
+        }
       }
     }
 
@@ -813,7 +1286,48 @@ function generateClientMsgId() {
         font-size: 14px;
         line-height: 1.5;
         word-break: break-word;
-        white-space: pre-wrap;
+        white-space: normal;
+
+        :deep(b),
+        :deep(strong) {
+          font-weight: 600;
+        }
+
+        :deep(i),
+        :deep(em) {
+          font-style: italic;
+        }
+
+        :deep(u) {
+          text-decoration: underline;
+        }
+
+        :deep(s),
+        :deep(strike) {
+          text-decoration: line-through;
+        }
+
+        :deep(ul),
+        :deep(ol) {
+          margin: 2px 0;
+          padding-left: 18px;
+        }
+
+        :deep(li) {
+          list-style: inherit;
+        }
+
+        :deep(blockquote) {
+          margin: 2px 0;
+          padding-left: 8px;
+          border-left: 3px solid rgba(0, 0, 0, 0.12);
+          opacity: 0.85;
+        }
+
+        :deep(div),
+        :deep(p) {
+          margin: 0;
+        }
       }
 
       .bubble--agent {
@@ -860,13 +1374,86 @@ function generateClientMsgId() {
     }
   }
 
+  .jump-bottom {
+    position: absolute;
+    right: 16px;
+    bottom: 82px;
+    z-index: 3;
+    display: flex;
+    gap: 3px;
+    align-items: center;
+    padding: 5px 10px;
+    font-size: 12px;
+    color: #ee0a24;
+    background: #fff;
+    border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+    cursor: pointer;
+  }
+
+  .jump-fade-enter-active,
+  .jump-fade-leave-active {
+    transition: opacity 0.2s, transform 0.2s;
+  }
+
+  .jump-fade-enter-from,
+  .jump-fade-leave-to {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
   .chat-footer {
     display: flex;
-    align-items: flex-end;
+    flex-direction: column;
+    align-items: stretch;
     gap: 8px;
     padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
     background: #fff;
     border-top: 1px solid #f2f3f5;
+
+    .chat-footer__row {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    .emoji-toggle {
+      flex: 0 0 auto;
+      font-size: 24px;
+      color: #969799;
+      padding-bottom: 8px;
+      cursor: pointer;
+
+      &--active {
+        color: #ee0a24;
+      }
+    }
+
+    .emoji-panel {
+      max-height: 168px;
+      overflow-y: auto;
+      padding: 6px 4px 2px;
+      border-radius: 10px;
+      background: #f7f8fa;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 2px;
+
+      .emoji-item {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 34px;
+        font-size: 22px;
+        line-height: 1;
+        border-radius: 8px;
+        cursor: pointer;
+
+        &:active {
+          background: rgba(0, 0, 0, 0.06);
+        }
+      }
+    }
 
     .chat-input {
       flex: 1;

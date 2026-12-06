@@ -42,7 +42,52 @@ const router = createRouter({
                                 name: Pages.recommend,
                                 component: () => import('@/views/recommend/Recommend.vue'),
                             },
+                            {
+                                path: "member",
+                                name: Pages.homeMember,
+                                component: () => import('@/views/home/Member.vue'),
+                            },
                         ]
+                    },
+                    // 搜索页（热搜 / 热点 / 儿童 / 有声书 / 历史）
+                    {
+                        path: '/search',
+                        name: Pages.search,
+                        component: () => import("@/views/search/Index.vue"),
+                        meta: {showTabBar: false},
+                        redirect: (to) => ({name: Pages.hotSearch, query: to.query}),
+                        children: [
+                            {
+                                path: 'hotSearch',
+                                name: Pages.hotSearch,
+                                component: () => import("@/views/search/components/HotSearch.vue"),
+                                meta: {menu: Pages.hotSearch},
+                            },
+                            {
+                                path: 'hotspotSearch',
+                                name: Pages.hotspotSearch,
+                                component: () => import("@/views/search/components/HotSearch.vue"),
+                                meta: {menu: Pages.hotspotSearch},
+                            },
+                            {
+                                path: 'childSearch',
+                                name: Pages.childSearch,
+                                component: () => import("@/views/search/components/HotSearch.vue"),
+                                meta: {menu: Pages.childSearch},
+                            },
+                            {
+                                path: 'audioBook',
+                                name: Pages.audioBook,
+                                component: () => import("@/views/search/components/HotSearch.vue"),
+                                meta: {menu: Pages.audioBook},
+                            },
+                            {
+                                path: 'historySearch',
+                                name: Pages.historySearch,
+                                component: () => import("@/views/search/components/HotSearch.vue"),
+                                meta: {menu: Pages.historySearch},
+                            },
+                        ],
                     },
                     // 会员首页
                     {

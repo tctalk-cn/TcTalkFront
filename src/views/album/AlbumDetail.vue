@@ -59,36 +59,22 @@
     <van-floating-panel v-model:height="height" :anchors="anchors">
       <div class="media-container">
         <div class="media-container__header">
-          <van-grid :column-num="2" :border="false">
-            <van-grid-item>
-              <van-button v-if="latestListenHistory?.mediaTitle"
-                          icon="play-circle"
-                          type="default"
-                          size="normal"
-                          class="w-full text-xs"
-              >
-                继续播放
-                <van-divider vertical :hairline="false"/>
-                <span class="last-play-media-name">{{ latestListenHistory?.mediaTitle }}</span>
-              </van-button>
-              <van-button v-else icon="play-circle" type="default" size="normal" class="w-full text-xs">
-                开始播放
-                <van-divider vertical :hairline="false"/>
-              </van-button>
-            </van-grid-item>
-            <van-grid-item>
-              <van-button icon="add" type="default" size="normal" class="w-full text-xs"
-                          v-if="!isSubscribed"
-                          @click="addSubscription(albumInfo.creatorMemberId,albumInfo.id)">
-                免费订阅
-              </van-button>
-              <van-button type="default" size="normal" class="w-full text-xs"
-                          v-else
-                          @click="cancelSubscription(albumInfo.creatorMemberId,albumInfo.id)">
-                已订阅
-              </van-button>
-            </van-grid-item>
-          </van-grid>
+          <button class="album-action album-action--primary">
+            <van-icon name="play"/>
+            <span>{{ latestListenHistory?.mediaTitle ? '继续播放' : '开始播放' }}</span>
+          </button>
+          <button v-if="!isSubscribed"
+                  class="album-action album-action--ghost"
+                  @click="addSubscription(albumInfo.creatorMemberId,albumInfo.id)">
+            <van-icon name="plus"/>
+            <span>免费订阅</span>
+          </button>
+          <button v-else
+                  class="album-action album-action--ghost is-subscribed"
+                  @click="cancelSubscription(albumInfo.creatorMemberId,albumInfo.id)">
+            <van-icon name="success"/>
+            <span>已订阅</span>
+          </button>
         </div>
         <div class="media-container__tabs">
           <!-- 内容 -->
@@ -215,7 +201,8 @@ watch(
 // tab点击切换页面
 const onTabClick = (tab) => {
   currentActivity.value = tab.name;
-  router.push({
+  // 详情页内部 Tab 切换不产生新的历史记录，返回时直接回到进入详情页前的页面
+  router.replace({
     name: tab.name,
     query:
         {
@@ -438,8 +425,14 @@ const onAlbumShareSelect = (option) => {
 
 .media-container {
 
-  &____header {
-
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    max-width: 26rem;
+    margin: 0 auto;
+    padding: 0.2rem 0.6rem 0.6rem;
   }
 
   &__tabs {
@@ -448,6 +441,51 @@ const onAlbumShareSelect = (option) => {
 
   &__content {
     padding: 0 0.5rem;
+  }
+}
+
+.album-action {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  height: 2.15rem;
+  padding: 0 0.5rem;
+  border: none;
+  border-radius: 1.08rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  -webkit-tap-highlight-color: transparent;
+
+  .van-icon {
+    font-size: 0.85rem;
+  }
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  &--primary {
+    flex: 1.25;
+    color: #fff;
+    background: linear-gradient(135deg, #ff8a4c 0%, #ee5b3f 100%);
+    box-shadow: 0 0.2rem 0.6rem rgba(238, 91, 63, 0.28);
+  }
+
+  &--ghost {
+    color: #ee5b3f;
+    background: #fff4ef;
+    border: 1px solid #ffd9cc;
+
+    &.is-subscribed {
+      color: #8a9099;
+      background: #f6f7f9;
+      border-color: #eceef2;
+    }
   }
 }
 </style>

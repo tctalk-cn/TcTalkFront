@@ -8,28 +8,36 @@
     </HeaderTop>
     <!-- 用户信息区域 -->
     <div class="center-container__user-info">
-      <!-- 导航栏 -->
       <div class="user-info__header">
-        <img class="user-info__avatar" :src="getAvatarUrl" alt=""/>
+        <img class="user-info__avatar" :src="getAvatarUrl" alt="头像"/>
         <div class="user-info__details">
-          <p>昵称：{{ getNickname }}</p>
-          <p>等级：
-            <van-tag type="danger" color="#ffe1e1" text-color="#ad0000">{{ getMemberLevelName }}</van-tag>
-          </p>
-          <span>TC账号：{{ getUid }}</span>
+          <p class="user-info__name">{{ getNickname }}</p>
+          <div class="user-info__meta">
+            <van-tag round color="#ffe1e1" text-color="#ad0000">{{ getMemberLevelName }}</van-tag>
+            <span class="user-info__uid">TC账号：{{ getUid }}</span>
+          </div>
         </div>
-        <div class="user-info__action">
-          <van-button color="#ff69b4" size="normal" @click="handlePublishClick">
-            发布
-          </van-button>
-        </div>
+        <van-button class="user-info__publish" round @click="handlePublishClick">
+          <van-icon name="plus"/>
+          发布
+        </van-button>
       </div>
       <div class="center-container__stats">
-        <div class="flex justify-evenly mb-2 mt-4">
-          <p class="text-sm text-gray-300">{{ getWorksCount }}作品</p>
-          <p class="text-sm text-gray-300">{{ getLikesCount }}获赞</p>
-          <p class="text-sm text-gray-300">{{ getAttendCount }}关注</p>
-          <p class="text-sm text-gray-300">{{ getFansCount }}粉丝</p>
+        <div class="stat-item">
+          <b>{{ getWorksCount }}</b>
+          <span>作品</span>
+        </div>
+        <div class="stat-item">
+          <b>{{ getLikesCount }}</b>
+          <span>获赞</span>
+        </div>
+        <div class="stat-item">
+          <b>{{ getAttendCount }}</b>
+          <span>关注</span>
+        </div>
+        <div class="stat-item">
+          <b>{{ getFansCount }}</b>
+          <span>粉丝</span>
         </div>
       </div>
     </div>
@@ -151,47 +159,114 @@ const handlePublishClick = () => {
   flex-direction: column;
 
   &__user-info {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    align-items: center;
-    background-color: $blue;
+    position: relative;
+    padding: 0.9rem 0.9rem 0.6rem;
+    background: linear-gradient(160deg, #4aa3f5 0%, #3190e8 45%, #1f6fd0 100%);
+    overflow: hidden;
 
     .user-info__header {
       display: flex;
       align-items: center;
-      gap: 1rem;
+      gap: 0.8rem;
     }
 
     .user-info__avatar {
-      width: 5rem;
-      height: 5rem;
+      flex: none;
+      width: 3.6rem;
+      height: 3.6rem;
       border-radius: 50%;
       object-fit: cover;
-      border: 0.1rem solid #fff;
+      background-color: #eef2f7;
+      border: 0.12rem solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0.12rem 0.4rem rgba(0, 0, 0, 0.16);
     }
 
     .user-info__details {
-      p {
-        margin: 0;
-        font-size: $font-size-mx;
-        color: #fff;
-      }
-
-      span {
-        font-size: $font-size;
-        color: #c1c1c1;
-      }
+      flex: 1;
+      min-width: 0;
     }
 
-    .user-info__action .van-button {
-      padding: 0.5rem 1rem;
+    .user-info__name {
+      margin: 0;
+      font-size: $font-size-mx;
+      font-weight: 700;
+      color: #fff;
+      line-height: 1.3;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .user-info__meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      margin-top: 0.3rem;
+    }
+
+    .user-info__uid {
+      font-size: $font-size-sm;
+      color: rgba(255, 255, 255, 0.82);
+    }
+
+    .user-info__publish {
+      flex: none;
+      height: 2.4rem;
+      padding: 0 1.15rem;
+      border: none;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: $blue;
+      background: #fff;
+      box-shadow: 0 0.1rem 0.3rem rgba(0, 0, 0, 0.12);
+
+      .van-icon {
+        margin-right: 0.2rem;
+        font-size: 0.9rem;
+        vertical-align: -0.05rem;
+      }
     }
   }
 
   &__stats {
-    width: 100%;
-    padding: 1rem;
+    display: flex;
+    justify-content: space-around;
+    margin-top: 0.9rem;
+    padding: 0.7rem 0.2rem;
+    border-radius: 0.6rem;
+    background: rgba(255, 255, 255, 0.14);
+
+    .stat-item {
+      position: relative;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+
+      &:not(:last-child)::after {
+        content: '';
+        position: absolute;
+        right: 0;
+        top: 15%;
+        height: 70%;
+        width: 1px;
+        background: rgba(255, 255, 255, 0.25);
+      }
+
+      b {
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: #fff;
+        line-height: 1.2;
+      }
+
+      span {
+        margin-top: 0.15rem;
+        font-size: $font-size-xs;
+        color: rgba(255, 255, 255, 0.82);
+      }
+    }
   }
 
   &__tabs {

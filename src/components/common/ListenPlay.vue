@@ -14,9 +14,9 @@
         <van-text-ellipsis :content="title"/>
       </div>
     </div>
-    <div class="listen-footer">
+    <div class="listen-footer" @click="onPlayClick">
       <div class="listen-play-icon">
-        <van-icon name="play-circle"/>
+        <van-icon :name="playing ? 'pause-circle' : 'play-circle'"/>
       </div>
       <div class="listen-progress-bar" v-if="typ==1&&(mediaTotalDuration-mediaListenTo)>0">
         <van-slider v-model="ration" active-color="#666666">
@@ -47,8 +47,10 @@ const props = defineProps<{
   updateTime: string;
   // 1.最近收听；2.专辑订阅；3.最近热点；4.历史故事
   typ: number;
+  playing?: boolean;
 }>();
-// 播放进度
+const emit = defineEmits<{ (e: 'play', event: MouseEvent): void }>();
+// Vant Slider 值域是 0-100
 const ration = ref(0);
 // 剩余时间text
 const remainingTime = ref("");
@@ -57,7 +59,7 @@ const listenTag = ref("");
 const backgroundStyles = ref({});
 onMounted(() => {
   if (props.mediaListenTo && props.mediaListenTo && props.mediaTotalDuration > 0) {
-    ration.value = props.mediaListenTo / props.mediaTotalDuration;
+    ration.value = (props.mediaListenTo / props.mediaTotalDuration) * 100;
     remainingTime.value = formatReamingTimeText(props.mediaListenTo, props.mediaTotalDuration);
   }
   if (props.typ === 1) {
@@ -128,6 +130,11 @@ const formatTag = (updateTime: string) => {
     return `曾经听过`;
   }
 }
+
+const onPlayClick = (event: MouseEvent) => {
+  event.stopPropagation();
+  emit('play', event);
+};
 
 const backgroundClass = computed(() => {
   if (props.index === 0) {

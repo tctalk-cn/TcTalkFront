@@ -4,7 +4,7 @@
       <van-search
           v-model="realQuery"
           show-action
-          placeholder="搜索音乐、故事、专辑"
+          placeholder="搜索有声书、主播、专辑"
           @input="onInput"
           @cancel="onCancel"
           @search="onSearch"
@@ -77,8 +77,8 @@
     </div>
     <div class="search-autocomplete" v-else-if="realQuery&&searchAutoCompleteResult.length>0">
       <div v-for="(item,index) in searchAutoCompleteResult"
-           :key="item.id" class="search-item">
-        <van-cell :title="item.name" url="/pages/dashboard/index"/>
+           :key="item.id || index" class="search-item">
+        <van-cell :title="item.name" is-link @click="handleHistoryClick(item.name)"/>
       </div>
     </div>
     <div class="search-result" v-else-if="doRealQuery">
@@ -128,26 +128,29 @@ const onInput = async (event) => {
 }
 
 const onSearch = async (event) => {
+  const keyword = String(typeof event === 'string' && event ? event : realQuery.value).trim();
+  if (!keyword) return;
+  realQuery.value = keyword;
   searchAutoCompleteResult.value = [];
-  doRealQuery.value = realQuery.value;
-  // 记录搜索日志
-  await addSearchLog(event, "-1");
-  // 查询搜索结果
+  doRealQuery.value = keyword;
+  router.replace({path: route.path, query: {...route.query, keyword}});
+  // 记录搜索日志（后端不可用时不影响搜索结果）
+  try { await addSearchLog(keyword, "-1"); } catch { /* ignore */ }
 }
 
 const handleHistoryClick = async (item: string) => {
   realQuery.value = item;
   searchAutoCompleteResult.value = [];
-  doRealQuery.value = realQuery.value;
-  // 记录搜索日志
-  await addSearchLog(item, "-1");
-  // 查询搜索结果
+  doRealQuery.value = item;
+  router.replace({path: route.path, query: {...route.query, keyword: item}});
+  try { await addSearchLog(item, "-1"); } catch { /* ignore */ }
 }
 const onClear = () => {
   realQuery.value = "";
   searchAutoCompleteResult.value = [];
   doRealQuery.value = "";
   realSearchResult.value = [];
+  router.replace({path: route.path, query: {...route.query, keyword: undefined}});
 }
 
 const onCancel = () => {
@@ -201,6 +204,25 @@ watch(
     (menu) => {
       searchKey.value = menu as string;
     }
+);
+
+// 支持首页/外部带关键词进入：/search?keyword=xxx
+watch(
+    () => route.query.keyword,
+    (value) => {
+      const keyword = String(value || '').trim();
+      if (keyword) {
+        realQuery.value = keyword;
+        doRealQuery.value = keyword;
+        searchAutoCompleteResult.value = [];
+      } else {
+        // 从结果页返回热搜页时重置输入
+        realQuery.value = '';
+        doRealQuery.value = '';
+        searchAutoCompleteResult.value = [];
+      }
+    },
+    {immediate: true}
 );
 // tab点击切换页面
 const onTabClick = (tab) => {

@@ -4,7 +4,8 @@ import qs from "qs";
 axios.defaults.timeout = 20 * 1000;
 axios.defaults.maxBodyLength = 5 * 1024 * 1024;
 axios.defaults.withCredentials = true
-axios.defaults.baseURL = "http://127.0.0.1:8000";
+// 开发环境通过 Vite 代理同源访问网关；生产环境可由构建环境指定网关地址。
+axios.defaults.baseURL = import.meta.env.VITE_API_BASE_URL || "";
 
 /**  关键：全局数组参数序列化 */
 axios.defaults.paramsSerializer = (params) => {
@@ -21,9 +22,10 @@ axios.interceptors.request.use(
         // 读取 localStorage 中的 token，无 token 时不发送 Authorization，避免网关收到空的 "Bearer "
         const profileRaw = localStorage.getItem('userProfile');
         let token = '';
+        let profile: any = null;
         if (profileRaw) {
             try {
-                const profile = JSON.parse(profileRaw);
+                profile = JSON.parse(profileRaw);
                 token = profile.token || '';
             } catch (e) {
                 console.warn('Failed to parse profile from localStorage:', e);
@@ -31,6 +33,11 @@ axios.interceptors.request.use(
         }
         if (token) {
             config.headers['Authorization'] = 'Bearer ' + token;
+        }
+        // dev 网关匿名联调时用该头指定会员；生产环境网关会忽略该头。
+        const memberId = profile?.memberInfo?.id ?? profile?.id;
+        if (import.meta.env.DEV && memberId != null && String(memberId) !== '') {
+            config.headers['X-Member-Id'] = String(memberId);
         }
         config.params = {
             ...config.params,

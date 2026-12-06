@@ -316,11 +316,11 @@ export async function useQueryRegionsByAlbumId(creatorMemberId: string, albumId:
 }
 
 export async function useSearchSuggest(keywords: string) {
-    const {result} = await http.get<{ result: SearchSuggest }>('api/search/suggest', {keywords: keywords})
+    const {result} = await http.get<{ result: SearchSuggest }>('/recommend_api/search/suggestSearch', {keyword: keywords, channelId: '-1', pageSize: 10})
     return result
 }
 
 export async function useSearchHotDetail() {
-    const {data} = await http.get<{ data: SearchHotDetail[] }>('api/search/hot/detail')
+    const {data} = await http.get<{ data: SearchHotDetail[] }>('/recommend_api/search/hot/detail', {keyword: '', channelId: '-1', pageSize: 10})
     return data
 }

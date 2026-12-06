@@ -3,6 +3,25 @@ import http from "@/utils/http.ts";
 import {AlbumForRecallResp} from "@/models/album.ts";
 import {CommonPage} from "@/models/common_page.ts";
 
+export interface HomeFeedData {
+  traceId?: string;
+  experimentId?: string;
+  bucket?: number;
+  personal: AlbumForRecallResp[];
+  suddenPopular: AlbumForRecallResp[];
+  guessYouLike: AlbumForRecallResp[];
+  explore: AlbumForRecallResp[];
+  mixedFeed: AlbumForRecallResp[];
+}
+
+export async function useHomeFeed(topK = 9) {
+    return await http.get<{
+        code: number;
+        message: string;
+        data: HomeFeedData;
+    }>("/recall_api/album/recall/homeFeed", {topK});
+}
+
 /**
  * 猜你喜欢搜索
  */

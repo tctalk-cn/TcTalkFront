@@ -32,6 +32,16 @@ export class EnterSessionParams {
      * 入口来源，默认 order_detail
      */
     entrySource?: string;
+
+    /**
+     * 会员昵称
+     */
+    nickname?: string;
+
+    /**
+     * 会员头像
+     */
+    avatar?: string;
 }
 
 export class CsAgent {
@@ -60,6 +70,14 @@ export class CsSession {
      * 0排队中 1接待中 2已结束
      */
     status: number;
+    /**
+     * 0人工接待 1AI托管
+     */
+    aiMode?: number;
+    /**
+     * AI 已自动回复轮次
+     */
+    aiRounds?: number;
     agentId?: string;
     agentName?: string;
     agentAvatar?: string;
@@ -98,6 +116,14 @@ export class CsMessage {
      * 仅前端使用：发送失败
      */
     failed?: boolean;
+    /**
+     * 仅前端使用：本地兜底提示，不参与服务端消息合并与去重
+     */
+    local?: boolean;
+    /**
+     * 仅前端使用：兜底提示附带的常见问题快捷入口
+     */
+    quickReplies?: string[];
 }
 
 export class CustomerSessionDetail {

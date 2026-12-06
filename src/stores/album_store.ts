@@ -19,6 +19,7 @@ import {
     useCancelAlbumSubscription
 } from "@/api/creation/album_subscription_api.ts";
 import {useLastListenHistory} from "@/api/member/listen_history_api.ts";
+import {reportMemberBehavior} from "@/api/member/behavior_api.ts";
 import {
     useListMediaByAlbum, usePin2Top, useLatest30DayPlayStats, useLatest7DayPlayStats,
     useLatestOneYearDayPlayStats,
@@ -153,6 +154,11 @@ export const useAlbumStore = defineStore(
                     });
                     this.isSubscribed = true;
                     this.albumInfo.subscriptionCount += 1;
+                    reportMemberBehavior({
+                        event: 'MEMBER_SUBSCRIBE_EVENT',
+                        albumId,
+                        creatorMemberId: albumCreatorMemberId,
+                    }).catch(() => { /* 埋点失败不影响订阅 */ });
                     return data;
                 },
                 /**

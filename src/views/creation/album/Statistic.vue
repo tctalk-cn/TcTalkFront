@@ -6,7 +6,7 @@
         <!-- 左侧封面 -->
         <div class="album-data-cover">
           <router-link
-              :to="{path: '/creative/albumDetail', query: {albumId: albumId,albumCreatorMemberId:albumCreatorMemberId}}">
+              :to="{path: '/album/albumDetail', query: {albumId: albumId,albumCreatorMemberId:albumCreatorMemberId}}">
             <van-image :src="albumInfo.coverUrl" :alt="albumInfo.name"/>
           </router-link>
         </div>
@@ -115,7 +115,7 @@ const onTabClick = (tab) => {
 
 const goToAlbumDetail = () => {
   router.push({
-    path: '/creative/albumDetail',
+    path: '/album/albumDetail',
     query: {albumId, albumCreatorMemberId}
   });
 }

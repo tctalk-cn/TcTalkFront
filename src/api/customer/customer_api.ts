@@ -62,6 +62,17 @@ export async function useReadCustomerSession(sessionId: string) {
 }
 
 /**
+ * 主动转人工：AI 托管会话进入坐席排队
+ */
+export async function useRequestHumanAgent(sessionId: string) {
+    return await http.post<{
+        code: string,
+        message: string,
+        data: CsSession
+    }>("/customer_api/customer/session/" + sessionId + "/human");
+}
+
+/**
  * 结束会话
  */
 export async function useCloseCustomerSession(params: { sessionId: string, reason?: string }) {

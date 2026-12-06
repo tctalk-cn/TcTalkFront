@@ -16,109 +16,124 @@ import {
     useGuessYouLikeNovelRecommendAlbums,
     useGuessYouLikeChildrenRecommendAlbums
 } from "@/api/recommend/recommend_api.ts";
+import {demoAlbums, demoHistories, demoSubscriptions, withDemo} from "@/mocks/home_mock.ts";
 
 /**
- * player store
+ * 推荐数据 Store。
+ * 所有请求统一走 withDemo：开发环境接口不可用时自动降级为演示数据，
+ * 生产环境保持原行为（异常继续抛出，由调用方处理）。
  */
 export const useRecommendStore = defineStore({
     id: "recommend",
-    state: () => {
-        return {
-            // 媒体收听历史
-            // memberListenHistories: [] as MemberListenHistory[],
-        }
-
-    },
+    state: () => ({}),
     actions: {
-        // 获取收听历史
         async listListenHistory(toHistoryId: string, pageSize: number) {
-            const {data} = await useListListenHistory(toHistoryId, pageSize);
-            return data.list;
+            return withDemo(async () => {
+                const {data} = await useListListenHistory(toHistoryId, pageSize);
+                return data.list;
+            }, () => demoHistories.slice(0, pageSize));
         },
-        // 获取订阅专辑
         async listAlbumSubscriptions(toAlbumSubscriptionId: string, pageSize: number) {
-            const {data} = await useLoadAlbumSubscriptions(toAlbumSubscriptionId, pageSize);
-            return data;
+            return withDemo(async () => {
+                const {data} = await useLoadAlbumSubscriptions(toAlbumSubscriptionId, pageSize);
+                return Array.isArray(data) ? data : [];
+            }, () => demoSubscriptions.slice(0, pageSize));
         },
-        // 获取童年相关专辑
         async childhoodAlbums() {
-            const {data} = await useChildhoodAlbums(1, 10);
-            return data.list;
+            return withDemo(async () => {
+                const {data} = await useChildhoodAlbums(1, 10);
+                return data.list;
+            }, () => demoAlbums(10).slice(2, 10));
         },
-        // 获取个性化相关专辑
         async personalRecommendAlbums() {
-            const {data} = await usePersonalRecommendAlbums(1, 10);
-            return data.list;
+            return withDemo(async () => {
+                const {data} = await usePersonalRecommendAlbums(1, 10);
+                return data.list;
+            }, () => demoAlbums(10, 'personal'));
         },
-        // 获取儿童相关专辑
         async childrenRecommendAlbums() {
-            const {data} = await useChildrenRecommendAlbums(1, 10);
-            return data.list;
+            return withDemo(async () => {
+                const {data} = await useChildrenRecommendAlbums(1, 10);
+                return data.list;
+            }, () => demoAlbums(8, 'children'));
         },
-        // 音乐榜推荐
         async musicRecommendAlbums() {
-            const {data} = await useMusicRecommendAlbums(1, 10);
-            return data.list;
+            return withDemo(async () => {
+                const {data} = await useMusicRecommendAlbums(1, 10);
+                return data.list;
+            }, () => demoAlbums(8, 'music'));
         },
-        // 人气榜推荐
         async popularRecommendAlbums() {
-            const {data} = await usePopularRecommendAlbums(null, 1, 10);
-            return data.list;
+            return withDemo(async () => {
+                const {data} = await usePopularRecommendAlbums(null, 1, 10);
+                return data.list;
+            }, () => demoAlbums(8, 'popular'));
         },
-        // 最新热品推荐
         async latestHotRecommendAlbums() {
-            const {data} = await useLatestHotRecommendAlbums(null, 1, 10);
-            return data.list;
+            return withDemo(async () => {
+                const {data} = await useLatestHotRecommendAlbums(null, 1, 10);
+                return data.list;
+            }, () => demoAlbums(8, 'hot'));
         },
-
-        // 好评最多推荐
         async mostPositiveReviewsRecommendAlbums() {
-            const {data} = await useMostPositiveReviewsRecommendAlbums(1, 10);
-            return data.list;
+            return withDemo(async () => {
+                const {data} = await useMostPositiveReviewsRecommendAlbums(1, 10);
+                return data.list;
+            }, () => demoAlbums(8, 'good'));
         },
-        // 最热免费推荐
         async hottestFreeReviewsRecommendAlbums() {
-            const {data} = await useHottestFreeReviewsRecommendAlbums(1, 10);
-            return data.list;
+            return withDemo(async () => {
+                const {data} = await useHottestFreeReviewsRecommendAlbums(1, 10);
+                return data.list;
+            }, () => demoAlbums(8, 'free'));
         },
-
-        // 猜你喜欢推荐
         async guessYouLikeRecommendAlbums(pageNum: number, pageSize: number) {
-            const {data} = await useGuessYouLikeRecommendAlbums(pageNum, pageSize);
-            return data.list;
+            return withDemo(async () => {
+                const {data} = await useGuessYouLikeRecommendAlbums(pageNum, pageSize);
+                return data.list;
+            }, () => {
+                const start = Math.max(0, (pageNum - 1) * pageSize);
+                const all = demoAlbums(60, 'feed');
+                return start >= all.length ? [] : all.slice(start, start + pageSize);
+            });
         },
-        // 完结小说推荐
         async finishedNovelRecommendAlbums() {
-            const {data} = await useFinishedNovelRecommendAlbums(1, 6);
-            return data.list;
+            return withDemo(async () => {
+                const {data} = await useFinishedNovelRecommendAlbums(1, 6);
+                return data.list;
+            }, () => demoAlbums(6, 'finished'));
         },
-        // 爆款免费小说推荐
         async hitFreeNovelRecommendAlbums() {
-            const {data} = await useHitFreeNovelRecommendAlbums(1, 6);
-            return data.list;
+            return withDemo(async () => {
+                const {data} = await useHitFreeNovelRecommendAlbums(1, 6);
+                return data.list;
+            }, () => demoAlbums(6, 'free-novel'));
         },
-        // 热门小说推荐
         async hotNovelRecommendAlbums(filterAttributeValId: string) {
-            const {data} = await useHotNovelRecommendAlbums(filterAttributeValId, 1, 6);
-            return data.list;
+            return withDemo(async () => {
+                const {data} = await useHotNovelRecommendAlbums(filterAttributeValId, 1, 6);
+                return data.list;
+            }, () => demoAlbums(6, 'hot-novel'));
         },
-        // 热门小说推荐
         async guessYouLikeNovelRecommendAlbums(pageNum: number, pageSize: number,
                                                sortType: number, filterType: number, novelType: number,
                                                preachingType: number, paidType: number, finishedType: number,
                                                newNovel: number) {
-            const {data} = await useGuessYouLikeNovelRecommendAlbums(pageNum, pageSize,
-                sortType, filterType, novelType, preachingType, paidType, finishedType, newNovel);
-            return data.list;
+            return withDemo(async () => {
+                const {data} = await useGuessYouLikeNovelRecommendAlbums(pageNum, pageSize,
+                    sortType, filterType, novelType, preachingType, paidType, finishedType, newNovel);
+                return data.list;
+            }, () => demoAlbums(pageSize, 'novel'));
         },
-        // 热门儿童推荐
         async guessYouLikeChildrenRecommendAlbums(channelId: string, pageNum: number, pageSize: number,
                                                   sortType: number, filterType: number, novelType: number,
                                                   preachingType: number, paidType: number, finishedType: number,
                                                   newNovel: number) {
-            const {data} = await useGuessYouLikeChildrenRecommendAlbums(channelId, pageNum, pageSize,
-                sortType, filterType, novelType, preachingType, paidType, finishedType, newNovel);
-            return data.list;
+            return withDemo(async () => {
+                const {data} = await useGuessYouLikeChildrenRecommendAlbums(channelId, pageNum, pageSize,
+                    sortType, filterType, novelType, preachingType, paidType, finishedType, newNovel);
+                return data.list;
+            }, () => demoAlbums(pageSize, 'children-feed'));
         },
     }
 });

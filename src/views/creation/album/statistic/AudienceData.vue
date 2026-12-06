@@ -99,6 +99,11 @@ const albumCreatorMemberId = route.query.albumCreatorMemberId as string;
 // 选项状态
 const analyseType = ref("portrait");
 
+// 切换观众分析 Tab（v-model 已更新 analyseType，这里保留显式处理便于后续扩展）
+const changeAnalyseType = (name: string | number) => {
+  analyseType.value = String(name);
+};
+
 
 // 媒体统计数据
 const mediaSummaryData = ref({} as MediaSummary);

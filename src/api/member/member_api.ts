@@ -2,6 +2,7 @@ import http from "@/utils/http.ts";
 import {UmsMember} from "@/models/member.ts";
 import {MemberStatisticsInfo,MemberTransactionStatistics} from "@/models/member_statistics_info.ts";
 import {MemberTag} from "@/models/member_tag.ts";
+import {MemberVipCurrent} from "@/models/member_vip.ts";
 
 export async function useMemberInfo() {
     return await http.get<{
@@ -9,6 +10,18 @@ export async function useMemberInfo() {
         message: string,
         data: UmsMember,
     }>("/member_api/member/info");
+}
+
+/**
+ * 当前会员状态（"我的会员"卡片数据源）。
+ * memberId 由网关从 token 注入，前端无需传参；未登录时后端返回 vip=false。
+ */
+export async function useMemberVipCurrent() {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: MemberVipCurrent | null,
+    }>("/member_api/member/subscription/current");
 }
 
 export async function useMemberStatisticsInfo() {

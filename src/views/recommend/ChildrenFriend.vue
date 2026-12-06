@@ -14,7 +14,7 @@
             }">
       <!-- 童年伴侣 -->
       <swiper-slide v-for="(item, index) in childrenAlbums" :key="index"
-                    @click="router.push({path: '/creative/albumDetail', query: {albumId: item.id,albumCreatorMemberId:item.creatorMemberId}})">
+                    @click="router.push({path: '/album/albumDetail', query: {albumId: item.id,albumCreatorMemberId:item.creatorMemberId}})">
         <div class="children_friend_album">
           <div class="children_friend_album_imag">
             <van-image

@@ -27,6 +27,8 @@
               <IconPark :icon="Right" theme="filled" fill="#fff" class="mr-1" :size="20"/>
           </span>
         </router-link>
+        <!--我的会员状态卡片-->
+        <VipStatusCard/>
         <!--会员产品方案-->
         <PlanCategorySection/>
       </section>
@@ -73,6 +75,7 @@ import {useRouter} from "vue-router";
 import ServiceSection from "@/views/member/components/ServiceSection.vue";
 import ActionList from "@/views/member/components/ActionList.vue";
 import PlanCategorySection from "@/views/member/components/PlanCategorySection.vue";
+import VipStatusCard from "@/views/member/components/VipStatusCard.vue";
 import defaultAvatarUrl from "@/assets/images/avatar_default.png";
 
 const {getMemberStatistics} = useProfileStore();

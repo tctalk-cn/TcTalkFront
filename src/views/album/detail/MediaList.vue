@@ -2,13 +2,11 @@
   <div class="media-list-container">
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
       <div class="media-list-header">
-        <p>总数量：{{ totalCount }}</p>
-        <van-icon
-            :name="isAscending ? 'ascending' : 'descending'"
-            @click="toggleSortOrder"
-            color="#1989fa"
-            size="24"
-        />
+        <span class="media-list-header__count">共 {{ totalCount }} 个视频</span>
+        <span class="media-list-header__sort" @click="toggleSortOrder">
+          <van-icon :name="isAscending ? 'ascending' : 'descending'"/>
+          {{ isAscending ? '正序' : '倒序' }}
+        </span>
       </div>
       <van-list
           v-model:loading="loading"
@@ -16,18 +14,22 @@
           finished-text="没有更多了"
           @load="loadMediaData('load')"
       >
-        <div v-for="(item) in sortedList"
-             :key="item.id"
-             :title="item.name"
-             @click="router.push({path:'/sound/soundDetail',query:{albumId:route.query.albumId as string,mediaId:item.id,creatorMemberId:item.creatorMemberId}})">
-          <VideoPlay :pic-url="item.coverUrl"
-                     :title="item.title"
-                     :description="item.description"
-                     show-comment-count
-                     :play-count="item.commentCount"
-                     showPlayCount
-                     :video="item.mediaType===0"/>
-          <van-divider/>
+        <div class="video-grid">
+          <Show v-for="item in sortedList"
+              :key="item.id"
+              :title="item.title"
+              :description="item.description"
+              :cover-url="item.coverUrl"
+              :media-type="item.mediaType ?? 0"
+              :duration-in-ms="item.durationInMs"
+              :play-count="item.playCount"
+              :comment-count="item.commentCount"
+              show-play-count
+              show-comment-count
+              readonly
+              layout="card"
+              @click="router.push({path:'/sound/soundDetail',query:{albumId:route.query.albumId as string,mediaId:item.id,creatorMemberId:item.creatorMemberId}})"
+        />
         </div>
       </van-list>
     </van-pull-refresh>
@@ -38,7 +40,7 @@
 import { ref} from "vue";
 import {useAlbumStore} from "@/stores/album_store.js";
 import {useRoute, useRouter} from "vue-router";
-import VideoPlay from "@/components/common/VideoPlay.vue";
+import Show from "@/components/common/Show.vue";
 
 const {listMediaByAlbum} = useAlbumStore();
 const refreshing = ref(false);
@@ -78,23 +80,26 @@ const loadMediaData = async (type = 'refresh') => {
   }
 
   const medias = await listMediaByAlbum(route.query.albumId as string, searchParam.beginMediaId, searchParam.pageSize, 0);
-  if (medias.list && medias.list.length > 0) {
+  const list = medias?.list || [];
+  if (list.length > 0) {
     if (type === 'refresh') {
-      mediaList.value = medias.list; // 刷新时替换数据
+      mediaList.value = list; // 刷新时替换数据
     } else {
-      mediaList.value = [...new Set([...mediaList.value, ...medias.list])]; // 加载更多时追加数据
+      const merged = new Map();
+      [...mediaList.value, ...list].forEach((m: any) => merged.set(m.id, m));
+      mediaList.value = [...merged.values()];
     }
 
-    // 更新 `beginMediaId` 为最后一项的 ID
-    searchParam.beginMediaId = medias.list[medias.list.length - 1].id > medias.list[0].id ? medias.list[medias.list.length - 1].id : medias.list[0].id;
+    // 后端按 id 倒序 + id < beginMediaId 分页，下一页起点必须取本页最小 id
+    searchParam.beginMediaId = String(Math.min(...list.map((m: any) => m.id)));
 
     // 仅在首次加载或数据变化时更新 `totalCount`
     if (type === 'refresh' || totalCount.value === 0) {
-      totalCount.value = medias.total;
+      totalCount.value = medias?.total || list.length;
     }
   }
   // 判断是否没有更多数据了
-  finished.value = !medias.list || medias.list.length < searchParam.pageSize;
+  finished.value = list.length < searchParam.pageSize;
   // 每次加载完成后更新排序
   updateSortedList();
 
@@ -139,15 +144,53 @@ const updateSortedList = () => {
 
 <style lang="scss" scoped>
 .media-list-container {
-  margin: 0.4rem 0.2rem;
-  background-color: #fff;
+  margin: 0.45rem 0.1rem 0.8rem;
+  background-color: $body-bg;
+
+  .video-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(8.6rem, 1fr));
+    gap: 0.5rem;
+    padding: 0 0.4rem;
+    box-sizing: border-box;
+
+    :deep(.show-card) {
+      margin: 0;
+    }
+  }
 
   .media-list-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0.5rem 1rem;
-    font-size: 0.8rem;
+    padding: 0.2rem 0.5rem 0.55rem;
+
+    &__count {
+      padding: 0.12rem 0.4rem;
+      border-radius: 0.6rem;
+      background: #fff;
+      color: #5b6270;
+      font-size: 0.62rem;
+      box-shadow: 0 0.08rem 0.3rem rgba(31, 45, 61, 0.04);
+    }
+
+    &__sort {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.15rem;
+      padding: 0.12rem 0.4rem;
+      border-radius: 0.6rem;
+      background: #fff;
+      color: #5b6270;
+      font-size: 0.62rem;
+      cursor: pointer;
+      box-shadow: 0 0.08rem 0.3rem rgba(31, 45, 61, 0.04);
+
+      .van-icon {
+        font-size: 0.7rem;
+        color: #ee5b3f;
+      }
+    }
   }
 }
 

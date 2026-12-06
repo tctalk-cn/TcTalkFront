@@ -287,7 +287,7 @@ export class AlbumCreator {
     /**
      * 更新频率(连载, 完结, 每日更新)
      */
-    updatePreference: string;
+    updateFrequencyType: string;
 
     /**
      * 内容类型(有声书, 播客, 新闻, 相声)

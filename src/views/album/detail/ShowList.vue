@@ -2,14 +2,11 @@
   <div class="show-list-container">
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
       <div class="media-list-header">
-        <p>总数量：{{ totalCount }}</p>
-        <van-icon
-            :name="isAscending ? 'ascending' : 'descending'"
-            @click="toggleSortOrder"
-            color="#1989fa"
-            size="24"
-            title="点击切换排序"
-        />
+        <span class="media-list-header__count">共 {{ visibleList.length }} 个节目</span>
+        <span class="media-list-header__sort" @click="toggleSortOrder">
+          <van-icon :name="isAscending ? 'ascending' : 'descending'"/>
+          {{ isAscending ? '正序' : '倒序' }}
+        </span>
       </div>
       <van-list
           v-model:loading="loading"
@@ -17,7 +14,7 @@
           finished-text="没有更多了"
           @load="loadMediaData('load')"
       >
-        <div v-for="(item) in sortedList"
+        <div v-for="(item, index) in visibleList"
              :key="item.id"
              :title="item.name">
           <Show
@@ -32,10 +29,10 @@
               :create-time="item.createTime"
               :duration-in-ms="item.durationInMs"
               :pin2-top="item.position===1"
+              readonly
+              layout="list"
+              :index="index"
               :on-play="() => {router.push({path:'/sound/soundDetail',query:{albumId:route.query.albumId as string,mediaId:item.id,creatorMemberId:item.creatorMemberId}})}"
-              :on-pin2-top="() => {pin2Top(route.query.albumId as string,item.id)}"
-              :on-edit="()=>{router.push({path:'/creative/videoUpload',query:{mediaId:item.id,creatorMemberId:item.creatorMemberId}})}"
-              :on-delete="() => {deleteMediaById(item.id);loadMediaData('refresh');}"
           />
         </div>
       </van-list>
@@ -48,10 +45,8 @@ import {computed, ref} from "vue";
 import {useAlbumStore} from "@/stores/album_store.js";
 import {useRoute, useRouter} from "vue-router";
 import Show from "@/components/common/Show.vue";
-import {useVideoStore} from "@/stores/video_store.js";
 
-const {listMediaByAlbum, pin2Top} = useAlbumStore();
-const {deleteMediaById} = useVideoStore();
+const {listMediaByAlbum} = useAlbumStore();
 const refreshing = ref(false);
 const loading = ref(false);
 const finished = ref(false);
@@ -91,23 +86,26 @@ const loadMediaData = async (type = 'refresh') => {
 
   try {
     const medias = await listMediaByAlbum(route.query.albumId as string, searchParam.beginMediaId, searchParam.pageSize, null);
-    if (medias.list && medias.list.length > 0) {
+    const list = medias?.list || [];
+    if (list.length > 0) {
       if (type === 'refresh') {
-        mediaList.value = medias.list; // 刷新时替换数据
+        mediaList.value = list; // 刷新时替换数据
       } else {
-        mediaList.value = [...new Set([...mediaList.value, ...medias.list])]; // 加载更多时追加数据
+        const merged = new Map();
+        [...mediaList.value, ...list].forEach((m: any) => merged.set(m.id, m));
+        mediaList.value = [...merged.values()];
       }
 
-      // 更新 `beginMediaId` 为最后一项的 ID
-      searchParam.beginMediaId = medias.list[medias.list.length - 1].id > medias.list[0].id ? medias.list[medias.list.length - 1].id : medias.list[0].id;
+      // 后端按 id 倒序 + id < beginMediaId 分页，下一页起点必须取本页最小 id
+      searchParam.beginMediaId = String(Math.min(...list.map((m: any) => m.id)));
 
       // 仅在首次加载或数据变化时更新 `totalCount`
       if (type === 'refresh' || totalCount.value === 0) {
-        totalCount.value = medias.total;
+        totalCount.value = medias?.total || list.length;
       }
     }
     // 判断是否没有更多数据了
-    finished.value = !medias.list || medias.list.length < searchParam.pageSize;
+    finished.value = list.length < searchParam.pageSize;
   } catch (err) {
     console.error("加载媒体失败：", err);
   } finally {
@@ -142,19 +140,48 @@ const sortedList = computed(() => {
     return isAscending.value ? a.id - b.id : b.id - a.id;
   });
 });
+
+// 节目只展示音频类，视频统一放到「视频」Tab
+const visibleList = computed(() => sortedList.value.filter((item: any) => item.mediaType !== 0));
 </script>
 
 <style lang="scss" scoped>
 .show-list-container {
-  margin: 0.4rem 0.2rem;
+  margin: 0.45rem 0.1rem 0.8rem;
   background-color: $body-bg;
 
   .media-list-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: $padding-sm $padding-md;
-    font-size: $font-size;
+    padding: 0.2rem 0.5rem 0.55rem;
+
+    &__count {
+      padding: 0.12rem 0.4rem;
+      border-radius: 0.6rem;
+      background: #fff;
+      color: #5b6270;
+      font-size: 0.62rem;
+      box-shadow: 0 0.08rem 0.3rem rgba(31, 45, 61, 0.04);
+    }
+
+    &__sort {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.15rem;
+      padding: 0.12rem 0.4rem;
+      border-radius: 0.6rem;
+      background: #fff;
+      color: #5b6270;
+      font-size: 0.62rem;
+      cursor: pointer;
+      box-shadow: 0 0.08rem 0.3rem rgba(31, 45, 61, 0.04);
+
+      .van-icon {
+        font-size: 0.7rem;
+        color: #ee5b3f;
+      }
+    }
   }
 }
 </style>

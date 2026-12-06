@@ -58,7 +58,11 @@ onMounted(() => {
 function backHome() {
   if (props?.goBackUrl) {
     router.push({path: props?.goBackUrl});
-  } else if (window.history.length > 1) {
+    return;
+  }
+  // history.state.back 为 vue-router 记录的上一条站内路由，避免直接打开页面时退回浏览器外部历史
+  const hasInAppBack = !!(window.history.state && window.history.state.back);
+  if (hasInAppBack) {
     router.back();
   } else {
     router.push("/");

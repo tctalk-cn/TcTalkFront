@@ -1,12 +1,16 @@
 <template>
-  <div class="album-card">
+  <div ref="root" class="album-card">
     <div class="album-card__header">
       <router-link class="album-card__cover"
-                   :to="{ path: '/album/albumDetail', query: { albumId: album.albumId,albumCreatorMemberId:album.creatorMemberId } }">
+                   :to="{ path: '/album/albumDetail', query: { albumId: album.albumId,albumCreatorMemberId:album.creatorMemberId } }"
+                   @click="navigateToDetail">
         <van-image
             :src="album.coverUrl"
             :alt="album.albumTitle"
             style="width: 100%; height: 100%; object-fit: cover; display: block;"/>
+        <button class="album-card__play" @click.prevent.stop="play" :aria-label="`播放 ${album.albumTitle}`">
+          <van-icon name="play" size="0.8rem"/>
+        </button>
       </router-link>
       <div class="album-card__info">
         <div class="album-card__title">{{ album.albumTitle }}</div>
@@ -14,13 +18,13 @@
         <div class="album-card__stats">
           <!-- VIP 图标 -->
           <p v-if="album.paid">
-            <IconPark :icon="Vip" theme="filled" :size="12" fill="#f5a623"/>
+            <IconPark :icon="Vip" theme="filled" :size="12" fill="#8a8a84"/>
             <span>VIP</span>
-            <van-icon name="fire-o" color="#ee0a24" />
+            <van-icon name="fire-o" color="#8a8a84" />
           </p>
           <!-- 分类标签 -->
           <p v-if="album.categoryLevel1Name" class="album-card__tag">
-            <van-tag plain round color="#fff7e6" text-color="#fa8c16">
+            <van-tag plain round color="#f6f5f2" text-color="#7d766c">
               {{ album.categoryLevel1Name }}
             </van-tag>
           </p>
@@ -44,8 +48,9 @@ import { Play, Rss, Vip} from '@icon-park/vue-next'
 import IconPark from '@/components/common/IconPark.vue'
 import {useNumberFormat} from '@/utils/number.ts'
 import {useRouter} from 'vue-router'
-import {defineProps} from "vue";
+import {defineProps, onBeforeUnmount, onMounted, ref} from "vue";
 import {AlbumForRecallResp} from "@/models/album.ts";
+import {observeExposure, trackClick} from "@/utils/behavior_tracking.ts";
 
 const router = useRouter()
 
@@ -53,14 +58,48 @@ const props = defineProps<{
   album: AlbumForRecallResp,
   showViewsCount: Boolean,
   showSubscriptionCount: Boolean,
+  scene?: string,
+  position?: number,
+  keyword?: string,
 }>();
+const root = ref<HTMLElement | null>(null);
+let stopExposure: (() => void) | null = null;
 
+const emit = defineEmits<{ (e: 'play', album: AlbumForRecallResp): void }>();
+
+onMounted(() => {
+  if (root.value) {
+    stopExposure = observeExposure(
+        root.value,
+        String(props.album.albumId),
+        props.scene || "home",
+        props.position || 1,
+        props.keyword,
+        props.album.creatorMemberId,
+    );
+  }
+});
+onBeforeUnmount(() => stopExposure?.());
+
+const reportClick = () => trackClick({
+  event: "MEMBER_CLICK_EVENT",
+  albumId: String(props.album.albumId),
+  creatorMemberId: props.album.creatorMemberId,
+  scene: props.scene || "home",
+  position: props.position || 1,
+  keyword: props.keyword,
+});
 
 const navigateToDetail = () => {
+  reportClick();
   router.push({
-    path: '/creative/albumDetail',
+    path: '/album/albumDetail',
     query: {albumId: props.album.albumId, albumCreatorMemberId: props.album.creatorMemberId}
   })
+}
+const play = () => {
+  reportClick();
+  emit('play', props.album);
 }
 </script>
 
@@ -85,6 +124,7 @@ const navigateToDetail = () => {
   }
 
   &__cover {
+    position: relative;
     width: 6rem;
     height: 6rem;
     box-shadow: 0 0.1rem 0.2rem rgba(0, 0, 0, 0.1);
@@ -95,8 +135,28 @@ const navigateToDetail = () => {
 
     transition: transform 0.2s;
     &:hover {
-      transform: scale(1.05);
+      transform: scale(1.03);
     }
+  }
+
+  &__cover img {
+    filter: saturate(1) contrast(1);
+  }
+
+  &__play {
+    position: absolute;
+    right: 0.3rem;
+    bottom: 0.3rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(79, 79, 74, 0.86);
+    color: #fff;
+    box-shadow: 0 0.1rem 0.3rem rgba(0, 0, 0, 0.3);
   }
 
 

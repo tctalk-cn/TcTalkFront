@@ -5,7 +5,7 @@
             style="--van-grid-item-content-background: transparent; --van-grid-item-content-padding: 0.2rem;">
     <van-grid-item v-for="(item) in streamerOtherAlbums" :key="item.id">
       <router-link class="similar-album-info"
-                   :to='{path: "/creative/albumDetail",
+                   :to='{path: "/album/albumDetail",
                      query: {albumId: item.id,albumCreatorMemberId:item.creatorMemberId}}'>
         <div class="similar-cover-image-container">
           <van-image :src="item.coverUrl" :alt="item.name"/>
@@ -29,7 +29,7 @@
               style="--van-grid-item-content-background: transparent; --van-grid-item-content-padding: 0.2rem;">
       <van-grid-item v-for="(item) in similarRecommendAlbums" :key="item.albumId">
         <router-link class="similar-album-info"
-                     :to='{path: "/creative/albumDetail",
+                     :to='{path: "/album/albumDetail",
                      query: {albumId: item.albumId,albumCreatorMemberId:item.creatorMemberId}}'>
           <div class="similar-cover-image-container">
             <van-image :src="item.coverUrl" :alt="item.albumTitle"/>

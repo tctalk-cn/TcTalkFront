@@ -14,6 +14,8 @@
         <component :is="Component"/>
       </router-view>
     </div>
+    <!-- 全局听书播放器：跨页面常驻 -->
+    <GlobalAudioPlayer/>
     <!-- 底部导航栏可根据路由 meta 动态控制显示 -->
     <div id="footer" class="footer" v-if="showTabBar">
       <van-tabbar v-model="currentIndex">
@@ -34,6 +36,7 @@
 <script setup lang="ts">
 import {onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
+import GlobalAudioPlayer from "@/components/player/GlobalAudioPlayer.vue";
 
 const route = useRoute();
 const router = useRouter();

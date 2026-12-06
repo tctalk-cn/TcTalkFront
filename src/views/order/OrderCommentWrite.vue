@@ -33,10 +33,8 @@ import {useRouter, useRoute} from 'vue-router';
 import {showToast} from 'vant';
 import {useCommentStore} from "@/stores/comment_store.ts";
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
-import {useOrderStore} from "@/stores/order_store.ts";
 
 const {addTransactionComment} = useCommentStore();
-const {markLocalOrderCommented} = useOrderStore();
 
 const router = useRouter();
 const route = useRoute();

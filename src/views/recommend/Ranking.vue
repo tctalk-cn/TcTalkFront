@@ -1,31 +1,32 @@
 <template>
   <div class="ranking_container">
+    <Title title="热门榜单" :show-arrow="true"/>
     <swiper
         :slidesPerView="'auto'"
         :spaceBetween="5"
         class="ranking_swiper"
         :modules="modules"
     >
-      <swiper-slide clas="swiper-slide">
+      <swiper-slide class="swiper-slide">
         <RankingList title="推荐榜" :show-award="true" :show-more="true" :ranking-data-list="recommendAlbums"/>
       </swiper-slide>
-      <swiper-slide clas="swiper-slide">
+      <swiper-slide class="swiper-slide">
         <RankingList title="儿童榜" :show-balloon="true" :show-more="true" :ranking-data-list="childrenAlbums"/>
       </swiper-slide>
-      <swiper-slide clas="swiper-slide">
+      <swiper-slide class="swiper-slide">
         <RankingList title="音乐榜" :show-music="true" :show-more="true" :ranking-data-list="musicAlbums"/>
       </swiper-slide>
-      <swiper-slide clas="swiper-slide">
+      <swiper-slide class="swiper-slide">
         <RankingList title="今日人气最高" :show-fire="true" :show-more="true" :ranking-data-list="popularAlbums"/>
       </swiper-slide>
-      <swiper-slide clas="swiper-slide">
+      <swiper-slide class="swiper-slide">
         <RankingList title="今日最新热品" :show-hot="true" :show-more="true" :ranking-data-list="latestHotAlbums"/>
       </swiper-slide>
-      <swiper-slide clas="swiper-slide">
+      <swiper-slide class="swiper-slide">
         <RankingList title="今日好评最多" :show-good="true" :show-more="true"
                      :ranking-data-list="mostPositiveReviewsAlbums"/>
       </swiper-slide>
-      <swiper-slide clas="swiper-slide">
+      <swiper-slide class="swiper-slide">
         <RankingList title="今日最热免费金品" :show-new="true" :show-more="true"
                      :ranking-data-list="hottestFreeReviewsAlbums"/>
       </swiper-slide>
@@ -50,6 +51,7 @@ import {Pagination} from 'swiper/modules';
 const modules = ref([Pagination]);
 
 import RankingList from "@/components/common/RankingList.vue";
+import Title from "@/components/common/Title.vue";
 import {Album} from "@/models/album.ts";
 import {useRecommendStore} from "@/stores/recommend_store.ts";
 

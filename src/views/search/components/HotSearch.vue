@@ -16,6 +16,8 @@
 import {onMounted, ref} from "vue";
 import {SearchHotDetail} from "@/models/search_hot_detail.ts";
 import {useSearchStore} from "@/stores/search_store.ts";
+import {useRouter} from "vue-router";
+import {Pages} from "@/router/pages.ts";
 
 const {searchHotDetail} = useSearchStore();
 const searchHot = ref<SearchHotDetail[]>([])
@@ -23,8 +25,9 @@ onMounted(async () => {
   searchHot.value = await searchHotDetail("", "");
 });
 
+const router = useRouter();
 const hotClick = (keywords: string) => {
-
+  if (keywords) router.push({name: Pages.hotSearch, query: {keyword: keywords}});
 }
 </script>
 <style lang="scss" scoped>

@@ -2,14 +2,14 @@
   <div class="home">
     <div class="home-header">
       <!--search pop-->
-      <div class="search">
-        <router-link to="/search">
-          <van-search
-              placeholder="搜索音乐、故事、专辑"
-              input-align="center"
-              right-icon="audio"
-          />
-        </router-link>
+      <div class="search" @click="goSearch">
+        <van-search
+            readonly
+            placeholder="搜索有声书、主播、专辑"
+            input-align="left"
+            right-icon="audio"
+            @search="goSearch"
+        />
       </div>
       <!--top bar-->
       <div class="top-bar">
@@ -20,7 +20,6 @@
           <van-tabs v-model:active="currentKey"
                     lazy-render
                     @click-tab="handleTabClick"
-                    sticky
                     class="center-tabs">
             <van-tab v-for="(item) in allCustomizedChannels"
                      :name="`${item.urlPath},${item.channelId}`"
@@ -86,6 +85,7 @@ import {storeToRefs} from "pinia";
 import {useRoute, useRouter} from "vue-router";
 import {useChannelStore} from "@/stores/channel_store.ts";
 import {CustomizedMediaChannelCreator} from "@/models/media_channel.ts";
+import {Pages} from "@/router/pages.ts";
 
 const {listAllChannel, listCustomizedChannels, createCustomizedChannels} = useChannelStore();
 const {
@@ -96,6 +96,8 @@ const {
 
 const router = useRouter();
 const route = useRoute();
+// 首页搜索框：点击打开搜索页
+const goSearch = () => router.push({name: Pages.search});
 // 是否显示分类对话框
 const showChannelSelectDialog = ref(false);
 // 用户定制化的频道列表
@@ -125,7 +127,7 @@ const currentKey = ref<string>("");
 watch(
     () => route.fullPath,
     () => {
-      const channelId = route.query.channelId as string;
+      const channelId = (route.query.channelId as string) || "-1";
       const urlPath = route.path;
 
       currentKey.value = `${urlPath},${channelId}`;
@@ -151,10 +153,10 @@ onMounted(async () => {
   allSelectingCustomizedChannels.value = customizedChannelsClone;
   allCustomizedChannels.value = customizedChannelsClone;
 
-  const channelId = route.query.channelId as string;
+  const channelId = (route.query.channelId as string) || "-1";
   const urlPath = route.path;
 
-  // 设置 currentKey 格式为 "urlPath,channelId"
+  // 设置 currentKey 格式为 "urlPath,channelId"；无 channelId 时默认选中“推荐”
   currentKey.value = `${urlPath},${channelId}`;
 })
 
@@ -201,37 +203,95 @@ const selectChannel = (chooseChannelId: string, chooseChannelName: string, choos
 .home {
 
   .home-header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background-color: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+
+    .search {
+      padding: 0.35rem 0.5rem 0.1rem;
+      background-color: #fff;
+
+      :deep(.van-search) {
+        padding: 0;
+        background: transparent;
+      }
+
+      :deep(.van-search__content) {
+        background-color: #f2f3f5;
+        border-radius: 1rem;
+        padding-left: 0.6rem;
+        min-height: 2rem;
+        align-items: center;
+      }
+
+      :deep(.van-field__control) {
+        font-size: 0.78rem;
+        color: #969799;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      :deep(.van-field__right-icon) {
+        padding: 0 0.5rem 0 0;
+        color: #969799;
+        font-size: 1rem;
+        line-height: 2rem;
+      }
+    }
+
     .top-bar {
       display: flex;
       align-items: center;
-      padding: 0 0.5rem;
+      padding: 0 0.25rem;
       background-color: #fff;
 
       .nav-icon {
+        flex-shrink: 0;
         cursor: pointer;
-        padding: 0.5rem;
+        padding: 0.4rem;
+        font-size: 1.05rem;
+        color: #323233;
       }
 
       .center-tabs-container {
         flex: 1;
+        min-width: 0;
         display: flex;
         justify-content: center;
-        overflow-x: hidden;
+        overflow: hidden;
 
 
         .center-tabs {
           width: 100%;
-          font-size: 1rem;
+          font-size: 0.88rem;
           font-weight: 500;
 
-          .van-tabs__wrap {
-            flex-grow: 1;
+          :deep(.van-tabs__wrap) {
+            height: 2.2rem;
           }
 
-          .van-tabs__nav {
-            display: flex;
-            justify-content: space-around;
-            flex-grow: 1;
+          :deep(.van-tabs__nav) {
+            padding: 0;
+            justify-content: center;
+          }
+
+          :deep(.van-tab) {
+            flex: 1 1 0;
+            padding: 0 0.15rem;
+            font-size: 0.82rem;
+            line-height: 2.2rem;
+            white-space: nowrap;
+          }
+
+          :deep(.van-tabs__line) {
+            width: 1.1rem;
+            height: 3px;
+            bottom: 3px;
+            border-radius: 2px;
+            background-color: #ee5b3f;
           }
         }
       }

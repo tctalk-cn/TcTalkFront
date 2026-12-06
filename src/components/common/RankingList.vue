@@ -13,14 +13,9 @@
          :key="item.id"
          :title="item.name">
       <router-link class="ranking-album-info"
-                   :to='{path: "/creative/albumDetail", query: {albumId: item.id,albumCreatorMemberId:item.creatorMemberId}}'>
-        <div class="ranking-sort">
-          <div v-if="index<3">
-            <van-image :src="'../../src/assets/images/rank'+(index+1)+'.png'"/>
-          </div>
-          <div v-else>
-            {{ index + 1 }}
-          </div>
+                   :to='{path: "/album/albumDetail", query: {albumId: item.id,albumCreatorMemberId:item.creatorMemberId}}'>
+        <div class="ranking-sort" :class="{ 'ranking-sort--top': index < 3 }">
+          {{ index + 1 }}
         </div>
         <div class="ranking-cover-image-container">
           <van-image :src="item.coverUrl" :alt="item.name"/>
@@ -30,13 +25,14 @@
             <p>{{ item.name }}</p>
           </div>
           <div>
-            <p class="ranking-category">{{ item.name }}</p>
+            <p class="ranking-category">{{ item.categoryLevel1Name || item.creatorNickname || '有声节目' }}</p>
           </div>
           <div class="ranking-actions">
-            <van-tag v-if="index<3" color="#ffe1e1" text-color="#ad0000" class="mr-1">神仙作品</van-tag>
-            <van-tag v-else color="#7232dd" round class="mr-1">好评如潮</van-tag>
+            <van-tag plain color="#f6f5f2" text-color="#7d766c" round class="mr-1">
+              {{ index < 3 ? '神仙作品' : '好评如潮' }}
+            </van-tag>
             <span class="icon-play"/>
-            <span class="play-count">{{ item.commentCount }}</span>
+            <span class="play-count">{{ item.viewsCount || 0 }}</span>
           </div>
         </div>
       </router-link>
@@ -84,10 +80,21 @@ defineProps<{
     .ranking-sort {
       flex-shrink: 0; /* 不允许压缩 */
       width: 1.6rem;
-      line-height: 1rem;
+      line-height: 1.6rem;
       text-align: center;
       color: #999999;
-      font-size: 1.2rem;
+      font-size: 1rem;
+
+      &--top {
+        width: 1.4rem;
+        height: 1.4rem;
+        margin: 0 auto;
+        border-radius: 50%;
+        background: #f2f1ee;
+        color: #6f6b64;
+        font-size: 0.9rem;
+        line-height: 1.4rem;
+      }
     }
 
     .ranking-cover-image-container {
@@ -102,6 +109,10 @@ defineProps<{
       background-position: center;
       background-repeat: no-repeat;
       margin-left: 0.4rem; /* 增加间距 */
+
+      img {
+        filter: saturate(1) contrast(1);
+      }
     }
 
     .ranking-album-info-wrapper {
