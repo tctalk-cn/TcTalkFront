@@ -40,6 +40,8 @@
       <PersonalRecommend :albums="feed?.personal"/>
       <!-- 排行榜 -->
       <Ranking/>
+      <!-- 人气主播 -->
+      <StreamerRecommend/>
       <!-- 突然爆火 -->
       <SuddenPopularRecommend :albums="feed?.suddenPopular"/>
       <!-- 探索位 -->
@@ -68,6 +70,7 @@ import HeroBanner from "@/views/recommend/HeroBanner.vue";
 import QuickEntries from "@/views/recommend/QuickEntries.vue";
 import RecentlyListen from "@/views/recommend/RecentlyListen.vue";
 import Ranking from "@/views/recommend/Ranking.vue";
+import StreamerRecommend from "@/views/recommend/StreamerRecommend.vue";
 import PersonalRecommend from "@/views/recommend/PersonalRecommend.vue";
 import SuddenPopularRecommend from "@/views/recommend/SuddenPopularRecommend.vue";
 import RecommendForU from "@/views/recommend/RecommendForU.vue";

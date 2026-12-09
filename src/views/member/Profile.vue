@@ -139,16 +139,16 @@ const createItems = ref([
     badge: ""
   },
   {
+    icon: "gold-coin-o",
+    text: "创作收益",
+    to: "/creation/income",
+    badge: ""
+  },
+  {
     icon: "points",
     text: "限时福利",
     to: "/",
     badge: "1"
-  },
-  {
-    icon: "cash-o",
-    text: "有奖活动",
-    to: "/",
-    badge: ""
   },
 ]);
 
@@ -156,7 +156,7 @@ const recommendServiceItems = ref([
   {
     icon: "user-circle-o",
     text: "我的课程",
-    to: "/live/hot",
+    to: "/member/myCourses",
     badge: ""
   },
   {
@@ -169,7 +169,7 @@ const recommendServiceItems = ref([
   {
     icon: "orders-o",
     text: "个性装扮",
-    to: "/live/vicinity",
+    to: "/dress",
     badge: ""
   },
   {
@@ -181,7 +181,7 @@ const recommendServiceItems = ref([
   {
     icon: "cash-back-record-o",
     text: "游戏中心",
-    to: "/",
+    to: "/game/center",
     badge: ""
   },
   {
@@ -192,8 +192,8 @@ const recommendServiceItems = ref([
   },
   {
     icon: "new-arrival-o",
-    text: "我的直播",
-    to: "/",
+    text: "我要直播",
+    to: "/home/live?publish=1",
     badge: ""
   },
   {
@@ -205,7 +205,7 @@ const recommendServiceItems = ref([
   {
     icon: "hot-o",
     text: "必火推广",
-    to: "/",
+    to: "/promotion",
     badge: ""
   },
   {
@@ -245,7 +245,8 @@ const handleRecommendServiceClick = (to) => {
   router.push({path: to});
 }
 const handleCreativeClick = (to) => {
-  router.push({path: to});
+  // 支持带 query 的路径（如「我要直播」/home/live?publish=1）
+  router.push(to);
 }
 
 const handleRecentlyUseClick = (to) => {

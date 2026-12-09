@@ -38,8 +38,8 @@
 <script setup lang="ts">
 import {computed, onMounted, ref} from "vue";
 
-const props = defineProps<{
-  picUrl: string;
+const props = withDefaults(defineProps<{
+  picUrl?: string;
   title: string;
   mediaListenTo?: number;
   mediaTotalDuration?: number;
@@ -48,7 +48,11 @@ const props = defineProps<{
   // 1.最近收听；2.专辑订阅；3.最近热点；4.历史故事
   typ: number;
   playing?: boolean;
-}>();
+}>(), {
+  // 后端可能不返回封面（该媒体无封面），给空串兜底避免 Invalid prop 告警；
+  // 模板中 .van-image 已配 tv.png 占位背景，空 src 时仍显示占位图。
+  picUrl: "",
+});
 const emit = defineEmits<{ (e: 'play', event: MouseEvent): void }>();
 // Vant Slider 值域是 0-100
 const ration = ref(0);

@@ -466,7 +466,8 @@ const prepareSource = async () => {
     el.load()
     return
   }
-  if (!hlsUrl || !hlsUrl.endsWith('.m3u8')) return
+  // 播放地址带短时效签名（?memberId=&expire=&sign=），不能直接用 endsWith('.m3u8') 判断
+  if (!hlsUrl || !/\.m3u8(\?|$)/i.test(hlsUrl)) return
 
   if (!Hls.isSupported()) {
     // Safari 等原生支持 HLS 的浏览器，直接交给 audio

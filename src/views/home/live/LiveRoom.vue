@@ -27,6 +27,7 @@
 
       <div class="room-top__tools">
         <span class="proto-chip">{{ protoLabel }}</span>
+        <button v-if="isHost && !ended" class="tool-chip tool-chip--host" @click="openMembers">管理</button>
         <button v-if="mine && !ended" class="tool-chip tool-chip--danger" @click="stopMine">结束直播</button>
         <button class="tool-chip" :class="{on: danmakuOn}" @click="danmakuOn = !danmakuOn">弹</button>
         <button class="tool-chip" :class="{on: captionOn}" @click="captionOn = !captionOn">字幕</button>
@@ -95,9 +96,22 @@
       </div>
     </transition-group>
 
+    <!-- 公告 -->
+    <div v-if="noticeText && !ended" class="room-notice" @click="isHost && openNoticeEditor()">
+      <span class="room-notice__tag">公告</span>
+      <span class="room-notice__text">{{ noticeText }}</span>
+      <span v-if="isHost" class="room-notice__edit">编辑</span>
+    </div>
+
     <!-- 公屏 -->
     <div ref="chatRef" class="chat" :class="{dim: ended}">
-      <div v-for="m in messages" :key="m.id" class="chat__row" :class="'is-' + m.type">
+      <div
+          v-for="m in messages"
+          :key="m.id"
+          class="chat__row"
+          :class="['is-' + m.type, {'is-tapable': m.type === 'chat'}]"
+          @click="onRowTap(m)"
+      >
         <template v-if="m.type === 'join'">
           <span class="chat__join">🚪 {{ m.name }} 进入直播间</span>
         </template>
@@ -110,8 +124,12 @@
           <span class="chat__system">{{ m.text }}</span>
         </template>
         <template v-else>
+          <div v-if="m.replyId" class="chat__quote">
+            <span class="chat__quote-name">@{{ m.replyName }}</span>
+            <span class="chat__quote-text">{{ m.replyContent }}</span>
+          </div>
           <span class="chat__lv">L{{ m.level }}</span>
-          <span v-if="m.type === 'host'" class="chat__host">主播</span>
+          <span v-if="m.memberId === hostIdentity" class="chat__host">主播</span>
           <span class="chat__name">{{ m.name }}</span>
           <span class="chat__text">：{{ m.text }}</span>
         </template>
@@ -120,9 +138,25 @@
 
     <!-- 底部输入 / 打赏 / 连麦 -->
     <div v-if="!ended" class="room-bottom">
-      <div class="room-bottom__input">
-        <input v-model="draft" maxlength="40" placeholder="和主播说点什么…" @keyup.enter="sendChat"/>
-        <button v-if="draft.trim()" class="room-bottom__send" @click="sendChat">发送</button>
+      <div v-if="replyTarget || muteRemain > 0" class="room-bottom__tips">
+        <div v-if="replyTarget" class="reply-bar">
+          <span class="reply-bar__label">回复 @{{ replyTarget.name }}</span>
+          <span class="reply-bar__text">{{ replyTarget.text }}</span>
+          <van-icon name="cross" class="reply-bar__close" @click="replyTarget = null"/>
+        </div>
+        <div v-if="muteRemain > 0" class="mute-bar">
+          你已被禁言，剩余 {{ muteRemainText }}，暂时不能发言
+        </div>
+      </div>
+      <div class="room-bottom__input" :class="{disabled: muteRemain > 0}">
+        <input
+            v-model="draft"
+            maxlength="40"
+            :disabled="muteRemain > 0"
+            :placeholder="muteRemain > 0 ? '你已被禁言' : '和主播说点什么…'"
+            @keyup.enter="sendChat"
+        />
+        <button v-if="draft.trim() && muteRemain <= 0" class="room-bottom__send" @click="sendChat">发送</button>
       </div>
       <button class="room-bottom__icon room-bottom__icon--gift" @click="showGift = true">🎁</button>
       <button class="room-bottom__icon" @click="showCohost = true">
@@ -223,6 +257,85 @@
         </div>
       </div>
     </van-popup>
+
+    <!-- 消息操作面板：回复 / 禁言 / 踢出 / 拉黑 -->
+    <van-popup v-if="showAdmin" v-model:show="showAdmin" position="bottom" round :style="{background: 'transparent'}">
+      <div class="admin-panel">
+        <div class="admin-panel__head">
+          <span class="admin-panel__ava">{{ (adminTarget?.name || "观").slice(0, 1) }}</span>
+          <div class="admin-panel__meta">
+            <div class="admin-panel__name">{{ adminTarget?.name || "观众" }}</div>
+            <div class="admin-panel__sub">{{ adminTargetSub }}</div>
+          </div>
+        </div>
+        <div class="admin-panel__quote" v-if="adminTarget?.text">
+          “{{ adminTarget?.text }}”
+        </div>
+        <div class="admin-panel__actions">
+          <button class="admin-act" @click="doReply">回复</button>
+          <template v-if="isHost">
+            <button class="admin-act" @click="doMute(1)">禁言 1 分钟</button>
+            <button class="admin-act" @click="doMute(10)">禁言 10 分钟</button>
+            <button class="admin-act" @click="doMute(60)">禁言 1 小时</button>
+            <button class="admin-act" @click="doMute(0)">本场禁言</button>
+            <button v-if="adminTargetMuted" class="admin-act admin-act--ok" @click="doUnmute">解除禁言</button>
+            <button class="admin-act admin-act--danger" @click="doKick(false)">踢出直播间</button>
+            <button class="admin-act admin-act--danger" @click="doKick(true)">拉黑并踢出</button>
+          </template>
+        </div>
+        <div class="admin-panel__cancel" @click="showAdmin = false">取消</div>
+      </div>
+    </van-popup>
+
+    <!-- 成员管理 -->
+    <van-popup v-if="showMembers" v-model:show="showMembers" position="bottom" round :style="{background: 'transparent'}">
+      <div class="member-panel">
+        <div class="member-panel__head">
+          <span>成员管理 · {{ members.length }} 人</span>
+          <div class="member-panel__ops">
+            <span class="member-panel__notice" @click="openNoticeEditor">公告</span>
+            <van-icon name="cross" @click="showMembers = false"/>
+          </div>
+        </div>
+        <div class="member-panel__list">
+          <div v-for="u in members" :key="u.memberId" class="member-row">
+            <span class="member-row__ava">{{ (u.name || "观").slice(0, 1) }}</span>
+            <div class="member-row__meta">
+              <div class="member-row__name">
+                {{ u.name || u.memberId }}
+                <em v-if="u.role === 1">主播</em>
+              </div>
+              <div class="member-row__sub">{{ memberStatusText(u) }}</div>
+            </div>
+            <template v-if="u.role !== 1 && u.memberId !== identity">
+              <button class="member-row__act" @click="quickMute(u)">
+                {{ u.mutedSeconds ? "解禁" : "禁言" }}
+              </button>
+              <button class="member-row__act member-row__act--danger" @click="quickKick(u)">踢出</button>
+            </template>
+          </div>
+          <div v-if="!members.length" class="member-panel__empty">还没有其他成员，先让观众进来吧</div>
+        </div>
+      </div>
+    </van-popup>
+
+    <!-- 公告编辑 -->
+    <van-popup v-if="showNoticeEdit" v-model:show="showNoticeEdit" position="bottom" round :style="{background: 'transparent'}">
+      <div class="notice-panel">
+        <div class="notice-panel__title">直播间公告</div>
+        <textarea
+            v-model="noticeDraft"
+            maxlength="200"
+            rows="3"
+            placeholder="写点想让全场看到的话，例如抽奖时间、连麦规则、下单口令…"
+        />
+        <div class="notice-panel__count">{{ noticeDraft.length }}/200</div>
+        <div class="notice-panel__ops">
+          <button class="notice-panel__clear" @click="saveNotice(true)">清空公告</button>
+          <button class="notice-panel__save" @click="saveNotice(false)">发布</button>
+        </div>
+      </div>
+    </van-popup>
   </div>
 </template>
 
@@ -231,23 +344,38 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref} from "vue";
 import {showToast} from "vant";
 import {
     applyLiveCohost,
+    enterLiveRoom,
     fetchGiftRank,
     fetchLiveAsset,
     fetchLiveGifts,
+    fetchLiveMemberState,
+    fetchLiveMembers,
     fetchLiveMessages,
+    fetchLiveNotice,
     fetchLiveSeats,
     fetchLiveStatus,
     fetchPlayUrl,
     hlsPlayUrl,
+    kickLiveMember,
+    muteLiveMember,
+    setLiveNotice,
     stopLive,
     joinLiveCohost,
     leaveLiveCohost,
     postLiveMessage,
     sendLiveGift,
+    unmuteLiveMember,
     updateCohostState,
 } from "@/utils/live_api";
 import {playWhep} from "@/utils/live_rtc";
-import type {LiveChatMessage, LiveGift, LiveGiftRank, LiveRoomSummary, LiveSeat} from "@/models/live";
+import type {
+    LiveChatMessage,
+    LiveGift,
+    LiveGiftRank,
+    LiveRoomMember,
+    LiveRoomSummary,
+    LiveSeat
+} from "@/models/live";
 import GiftPanel from "./GiftPanel.vue";
 import CoHostPanel from "./CoHostPanel.vue";
 import {
@@ -269,6 +397,7 @@ const emit = defineEmits<{
 
 const hostName = computed(() => props.room.hostName || props.room.hostIdentity || props.room.room);
 const hostInitial = computed(() => (hostName.value || "主").slice(0, 1));
+const hostIdentity = computed(() => props.room.hostIdentity || "");
 const hostColor = "linear-gradient(135deg,#ff9a6b,#f2427e)";
 
 const followed = ref(false);
@@ -415,6 +544,11 @@ interface ChatItem {
     level?: number;
     count?: number;
     giftEmoji?: string;
+    /** 发言人标识，主播管理时按它定位目标 */
+    memberId?: string | null;
+    replyId?: number | null;
+    replyName?: string | null;
+    replyContent?: string | null;
 }
 
 const messages = ref<ChatItem[]>([]);
@@ -447,6 +581,10 @@ function appendMessage(m: LiveChatMessage, quiet = false) {
         level: m.level,
         count: m.giftCount || undefined,
         giftEmoji: m.giftEmoji || undefined,
+        memberId: m.memberId || null,
+        replyId: m.replyId || null,
+        replyName: m.replyName || null,
+        replyContent: m.replyContent || null,
     });
     if (messages.value.length > 80) {
         const dropped = messages.value.splice(0, messages.value.length - 80);
@@ -629,11 +767,16 @@ function copyLink() {
 const draft = ref("");
 
 async function sendChat() {
+    if (muteRemain.value > 0) {
+        showToast("你已被禁言，暂时不能发言");
+        return;
+    }
     const text = draft.value.trim();
     if (!text) {
         return;
     }
     draft.value = "";
+    const replyId = replyTarget.value?.id;
     try {
         const message = await postLiveMessage({
             room: props.room.room,
@@ -642,11 +785,273 @@ async function sendChat() {
             type: "chat",
             content: text,
             level: 18,
+            replyId,
         });
+        replyTarget.value = null;
         appendMessage(message);
     } catch (e: any) {
         draft.value = text;
         showToast(e?.message || "发送失败");
+        // 被禁言/被踢是服务端判定的，立刻同步一次状态，别让用户一脸问号
+        void syncMemberState();
+    }
+}
+
+/* ------------------------------------------------------------ 直播间管理 */
+const isHost = ref(false);
+const noticeText = ref("");
+const muteRemain = ref(0);
+const muteRemainText = computed(() => {
+    const sec = muteRemain.value;
+    if (sec >= 3600) {
+        return `${Math.ceil(sec / 3600)} 小时`;
+    }
+    if (sec >= 60) {
+        return `${Math.ceil(sec / 60)} 分钟`;
+    }
+    return `${sec} 秒`;
+});
+
+const replyTarget = ref<{ id: number; memberId: string; name: string; text: string } | null>(null);
+const adminTarget = ref<ChatItem | null>(null);
+const showAdmin = ref(false);
+const showMembers = ref(false);
+const showNoticeEdit = ref(false);
+const noticeDraft = ref("");
+const members = ref<LiveRoomMember[]>([]);
+const kickedOut = ref(false);
+
+const adminTargetMuted = computed(() => {
+    const t = adminTarget.value;
+    if (!t?.memberId) {
+        return false;
+    }
+    return !!findMember(t.memberId)?.mutedSeconds;
+});
+
+const adminTargetSub = computed(() => {
+    const t = adminTarget.value;
+    if (!t?.memberId) {
+        return "观众";
+    }
+    const u = findMember(t.memberId);
+    if (u?.role === 1) {
+        return "主播";
+    }
+    if (u?.banned) {
+        return "已拉黑";
+    }
+    if (u?.kicked) {
+        return "已踢出";
+    }
+    if (u?.mutedSeconds) {
+        return `禁言中，剩余 ${u.mutedSeconds} 秒`;
+    }
+    return "观众";
+});
+
+/** 公屏行点击：所有人可回复，主播额外拿到管理动作 */
+function onRowTap(m: ChatItem) {
+    if (m.type !== "chat") {
+        return;
+    }
+    adminTarget.value = m;
+    showAdmin.value = true;
+}
+
+function doReply() {
+    const t = adminTarget.value;
+    if (!t) {
+        return;
+    }
+    replyTarget.value = {
+        id: t.id,
+        memberId: t.memberId || "",
+        name: t.name || "观众",
+        text: t.text,
+    };
+    showAdmin.value = false;
+    showToast(`回复 @${t.name}`);
+}
+
+function findMember(memberId: string): LiveRoomMember | undefined {
+    return members.value.find((u) => u.memberId === memberId);
+}
+
+function memberStatusText(u: LiveRoomMember) {
+    if (u.role === 1) {
+        return "主播";
+    }
+    if (u.banned) {
+        return "已拉黑";
+    }
+    if (u.kicked) {
+        return "已踢出";
+    }
+    if (u.mutedSeconds) {
+        return `禁言中 · 剩余 ${u.mutedSeconds} 秒`;
+    }
+    return "正常";
+}
+
+/** 自己的状态轮询：被踢关房、被禁言锁输入、公告同步 */
+async function syncMemberState() {
+    if (ended.value || kickedOut.value) {
+        return;
+    }
+    try {
+        const state = await fetchLiveMemberState(props.room.room, props.identity);
+        isHost.value = !!state.host;
+        noticeText.value = state.notice?.content || "";
+        if (state.kicked || state.banned) {
+            kickedOut.value = true;
+            showToast(state.banned ? "你已被主播拉黑" : "你已被主播请出直播间");
+            later(1200, close);
+            return;
+        }
+        const sec = state.member?.mutedSeconds || 0;
+        if (sec > 0) {
+            if (muteRemain.value <= 0) {
+                showToast("你被主播禁言了");
+            }
+            muteRemain.value = sec;
+        } else {
+            muteRemain.value = 0;
+        }
+    } catch {
+        // 轮询失败不打扰用户
+    }
+}
+
+async function loadMembers() {
+    if (!isHost.value) {
+        return;
+    }
+    try {
+        members.value = await fetchLiveMembers(props.room.room, props.identity);
+    } catch {
+        // 忽略
+    }
+}
+
+function openMembers() {
+    showMembers.value = true;
+    void loadMembers();
+}
+
+function openNoticeEditor() {
+    noticeDraft.value = noticeText.value;
+    showNoticeEdit.value = true;
+    showMembers.value = false;
+}
+
+async function saveNotice(clear: boolean) {
+    const content = clear ? "" : noticeDraft.value.trim();
+    if (!clear && !content) {
+        showToast("公告内容不能为空");
+        return;
+    }
+    try {
+        const notice = await setLiveNotice({room: props.room.room, operatorId: props.identity, content});
+        noticeText.value = notice?.content || "";
+        showNoticeEdit.value = false;
+        showToast(clear ? "公告已清空" : "公告已发布");
+    } catch (e: any) {
+        showToast(e?.message || "发布公告失败");
+    }
+}
+
+async function doMute(minutes: number) {
+    const t = adminTarget.value;
+    if (!t?.memberId) {
+        return;
+    }
+    try {
+        await muteLiveMember({
+            room: props.room.room,
+            operatorId: props.identity,
+            targetId: t.memberId,
+            targetName: t.name,
+            minutes,
+            reason: minutes === 0 ? "违反直播间规则" : undefined,
+        });
+        showAdmin.value = false;
+        showToast(minutes === 0 ? `${t.name} 已被本场禁言` : `${t.name} 已被禁言 ${minutes} 分钟`);
+        await loadMembers();
+    } catch (e: any) {
+        showToast(e?.message || "禁言失败");
+    }
+}
+
+async function doUnmute() {
+    const t = adminTarget.value;
+    if (!t?.memberId) {
+        return;
+    }
+    try {
+        await unmuteLiveMember({room: props.room.room, operatorId: props.identity, targetId: t.memberId});
+        showAdmin.value = false;
+        showToast(`已解除 ${t.name} 的禁言`);
+        await loadMembers();
+    } catch (e: any) {
+        showToast(e?.message || "解除禁言失败");
+    }
+}
+
+async function doKick(ban: boolean) {
+    const t = adminTarget.value;
+    if (!t?.memberId) {
+        return;
+    }
+    try {
+        await kickLiveMember({
+            room: props.room.room,
+            operatorId: props.identity,
+            targetId: t.memberId,
+            ban,
+        });
+        showAdmin.value = false;
+        showToast(ban ? `已拉黑 ${t.name}` : `已将 ${t.name} 移出直播间`);
+        await loadMembers();
+    } catch (e: any) {
+        showToast(e?.message || "操作失败");
+    }
+}
+
+/** 成员列表里的快捷操作：已禁言就解禁，否则禁言 10 分钟 */
+async function quickMute(u: LiveRoomMember) {
+    if (u.mutedSeconds) {
+        try {
+            await unmuteLiveMember({room: props.room.room, operatorId: props.identity, targetId: u.memberId});
+            showToast(`已解除 ${u.name} 的禁言`);
+            await loadMembers();
+        } catch (e: any) {
+            showToast(e?.message || "解除禁言失败");
+        }
+        return;
+    }
+    try {
+        await muteLiveMember({
+            room: props.room.room,
+            operatorId: props.identity,
+            targetId: u.memberId,
+            targetName: u.name || "",
+            minutes: 10,
+        });
+        showToast(`${u.name} 已被禁言 10 分钟`);
+        await loadMembers();
+    } catch (e: any) {
+        showToast(e?.message || "禁言失败");
+    }
+}
+
+async function quickKick(u: LiveRoomMember) {
+    try {
+        await kickLiveMember({room: props.room.room, operatorId: props.identity, targetId: u.memberId});
+        showToast(`已将 ${u.name} 移出直播间`);
+        await loadMembers();
+    } catch (e: any) {
+        showToast(e?.message || "踢出失败");
     }
 }
 
@@ -880,6 +1285,21 @@ function close() {
 
 /* ------------------------------------------------------------ 生命周期 */
 async function bootstrap() {
+    // 先建档：主播本人顺便认领房间，被拉黑的人会被服务端挡在门外
+    try {
+        const member = await enterLiveRoom({
+            room: props.room.room,
+            memberId: props.identity,
+            name: props.nickname,
+            host: mine.value,
+        });
+        isHost.value = member?.role === 1;
+    } catch (e: any) {
+        showToast(e?.message || "进入直播间失败");
+        later(1500, close);
+        return;
+    }
+
     try {
         const [giftList, asset] = await Promise.all([
             fetchLiveGifts(),
@@ -891,9 +1311,16 @@ async function bootstrap() {
         // 目录/余额失败时仍可看播，送礼会提示错误
     }
 
+    try {
+        noticeText.value = (await fetchLiveNotice(props.room.room))?.content || "";
+    } catch {
+        // 公告失败不影响看播
+    }
+
     await loadMessages();
     await loadSeats();
     void loadGiftRank();
+    void syncMemberState();
 
     // 进场消息落库，其他人可见
     postLiveMessage({
@@ -923,6 +1350,14 @@ onMounted(() => {
             return;
         }
         void loadSeats();
+    });
+
+    // 自己的状态：被禁言 / 被踢 / 公告，5 秒一次
+    every(5000, () => {
+        if (ended.value) {
+            return;
+        }
+        void syncMemberState();
     });
 
     // 实时字幕（暂无 ASR，先用演示文案）
@@ -1897,6 +2332,398 @@ onBeforeUnmount(cleanup);
     background: linear-gradient(135deg, #ffd75e, #f09a00);
     color: #4a2a00;
     font-size: 0.52rem;
+  }
+}
+
+/* ---------------------------------------------------------------- 直播间管理 */
+.tool-chip--host {
+  background: linear-gradient(135deg, #ffb648, #ff7a45);
+  color: #3a1a00;
+  font-weight: 600;
+}
+
+.room-notice {
+  position: absolute;
+  left: 0.6rem;
+  right: 3.1rem;
+  bottom: 11.1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.45rem;
+  border-radius: 0.6rem;
+  background: rgba(255, 214, 102, 0.16);
+  border: 1px solid rgba(255, 214, 102, 0.32);
+  backdrop-filter: blur(6px);
+  font-size: 0.58rem;
+  color: #ffe6a8;
+
+  &__tag {
+    flex: none;
+    padding: 0 0.24rem;
+    border-radius: 0.24rem;
+    background: linear-gradient(135deg, #ffd75e, #f0a500);
+    color: #4a2a00;
+    font-size: 0.48rem;
+    line-height: 1.1;
+    font-weight: 600;
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__edit {
+    flex: none;
+    color: rgba(255, 230, 168, 0.75);
+    font-size: 0.5rem;
+  }
+}
+
+.chat__row.is-tapable {
+  cursor: pointer;
+}
+
+.chat__quote {
+  margin-bottom: 0.12rem;
+  padding: 0.12rem 0.32rem;
+  border-left: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 0.16rem;
+  font-size: 0.56rem;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.72);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+
+  &-name {
+    margin-right: 0.2rem;
+    color: #9fd8ff;
+  }
+
+  &-text {
+    color: rgba(255, 255, 255, 0.66);
+  }
+}
+
+.room-bottom__tips {
+  position: absolute;
+  left: 0.6rem;
+  right: 0.6rem;
+  bottom: 100%;
+  margin-bottom: 0.24rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.reply-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.24rem 0.42rem;
+  border-radius: 0.5rem;
+  background: rgba(0, 0, 0, 0.55);
+  border-left: 2px solid #ff5c96;
+  font-size: 0.56rem;
+  color: rgba(255, 255, 255, 0.8);
+
+  &__label {
+    flex: none;
+    color: #ff9ec3;
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  &__close {
+    flex: none;
+    font-size: 0.7rem;
+    color: rgba(255, 255, 255, 0.6);
+  }
+}
+
+.mute-bar {
+  padding: 0.24rem 0.42rem;
+  border-radius: 0.5rem;
+  background: rgba(255, 77, 109, 0.2);
+  border: 1px solid rgba(255, 77, 109, 0.35);
+  font-size: 0.56rem;
+  color: #ffb3c1;
+}
+
+.room-bottom__input.disabled {
+  opacity: 0.75;
+  border-color: rgba(255, 77, 109, 0.32);
+
+  input {
+    color: #ffb3c1;
+  }
+}
+
+/* 消息操作面板 */
+.admin-panel {
+  padding: 0.5rem 0.6rem calc(0.6rem + env(safe-area-inset-bottom));
+  border-radius: 0.9rem 0.9rem 0 0;
+  background: #1b1622;
+  color: #fff;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.2rem 0.1rem 0.4rem;
+  }
+
+  &__ava {
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #8f7dff, #5a3fd6);
+    font-size: 0.74rem;
+    line-height: 1.9rem;
+    text-align: center;
+  }
+
+  &__name {
+    font-size: 0.74rem;
+    font-weight: 600;
+  }
+
+  &__sub {
+    margin-top: 0.08rem;
+    font-size: 0.56rem;
+    color: rgba(255, 255, 255, 0.5);
+  }
+
+  &__quote {
+    margin: 0.1rem 0.1rem 0.4rem;
+    padding: 0.26rem 0.42rem;
+    border-radius: 0.4rem;
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.62);
+    font-size: 0.58rem;
+    line-height: 1.4;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  &__actions {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.35rem;
+  }
+
+  &__cancel {
+    margin-top: 0.45rem;
+    padding: 0.5rem;
+    border-radius: 0.6rem;
+    background: rgba(255, 255, 255, 0.07);
+    text-align: center;
+    font-size: 0.68rem;
+    color: rgba(255, 255, 255, 0.72);
+  }
+}
+
+.admin-act {
+  height: 1.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0.6rem;
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+  font-size: 0.63rem;
+
+  &--danger {
+    border-color: rgba(255, 77, 109, 0.4);
+    background: rgba(255, 77, 109, 0.16);
+    color: #ffb3c1;
+  }
+
+  &--ok {
+    border-color: rgba(80, 214, 160, 0.4);
+    background: rgba(80, 214, 160, 0.14);
+    color: #9df0cd;
+  }
+}
+
+/* 成员管理 */
+.member-panel {
+  padding: 0.5rem 0.6rem calc(0.6rem + env(safe-area-inset-bottom));
+  border-radius: 0.9rem 0.9rem 0 0;
+  background: #1b1622;
+  color: #fff;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.24rem 0.1rem 0.5rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+  }
+
+  &__ops {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.62rem;
+  }
+
+  &__notice {
+    padding: 0.12rem 0.38rem;
+    border-radius: 0.4rem;
+    background: rgba(255, 214, 102, 0.16);
+    color: #ffe6a8;
+    font-weight: 400;
+  }
+
+  &__list {
+    max-height: 60vh;
+    overflow-y: auto;
+  }
+
+  &__empty {
+    padding: 0.9rem 0;
+    text-align: center;
+    font-size: 0.6rem;
+    color: rgba(255, 255, 255, 0.4);
+  }
+}
+
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.36rem 0.1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+
+  &__ava {
+    flex: none;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    font-size: 0.62rem;
+    line-height: 1.5rem;
+    text-align: center;
+  }
+
+  &__meta {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__name {
+    font-size: 0.66rem;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+
+    em {
+      margin-left: 0.24rem;
+      padding: 0 0.2rem;
+      border-radius: 0.2rem;
+      background: linear-gradient(135deg, #ff9a3c, #ff4d6d);
+      font-size: 0.46rem;
+      font-style: normal;
+    }
+  }
+
+  &__sub {
+    margin-top: 0.06rem;
+    font-size: 0.52rem;
+    color: rgba(255, 255, 255, 0.45);
+  }
+
+  &__act {
+    flex: none;
+    padding: 0.1rem 0.36rem;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 0.45rem;
+    background: rgba(255, 255, 255, 0.07);
+    color: #fff;
+    font-size: 0.55rem;
+    line-height: 1.5;
+
+    &--danger {
+      border-color: rgba(255, 77, 109, 0.4);
+      background: rgba(255, 77, 109, 0.16);
+      color: #ffb3c1;
+    }
+  }
+}
+
+/* 公告编辑 */
+.notice-panel {
+  padding: 0.6rem 0.7rem calc(0.7rem + env(safe-area-inset-bottom));
+  border-radius: 0.9rem 0.9rem 0 0;
+  background: #1b1622;
+  color: #fff;
+
+  &__title {
+    font-size: 0.72rem;
+    font-weight: 600;
+    margin-bottom: 0.45rem;
+  }
+
+  textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 0.5rem;
+    background: rgba(255, 255, 255, 0.06);
+    color: #fff;
+    font-size: 0.62rem;
+    line-height: 1.5;
+    resize: none;
+    outline: none;
+  }
+
+  &__count {
+    margin-top: 0.2rem;
+    text-align: right;
+    font-size: 0.52rem;
+    color: rgba(255, 255, 255, 0.4);
+  }
+
+  &__ops {
+    display: flex;
+    gap: 0.4rem;
+    margin-top: 0.5rem;
+  }
+
+  &__clear,
+  &__save {
+    flex: 1;
+    height: 1.8rem;
+    border: none;
+    border-radius: 0.6rem;
+    font-size: 0.66rem;
+  }
+
+  &__clear {
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.72);
+  }
+
+  &__save {
+    background: linear-gradient(135deg, #ff9a6b, #f2427e);
+    color: #fff;
+    font-weight: 600;
   }
 }
 </style>

@@ -70,10 +70,16 @@ export default defineConfig({
                 changeOrigin: true,
                 rewrite: (path) => path.replace(new RegExp('^/ads_api'), ''),
             },
-            // 直播：talk-live（8896）直连，去掉 /live_api 前缀。
+            // 游戏中心：talk-game（8900）直连，去掉 /game_api 前缀
+            '/game_api': {
+                target: 'http://127.0.0.1:8900',
+                changeOrigin: true,
+                rewrite: (path) => path.replace(new RegExp('^/game_api'), ''),
+            },
+            // 直播：talk-live（8897）直连，去掉 /live_api 前缀。
             // 媒体面（WHIP/WHEP）走 tc-server:7880，不经过这里。
             '/live_api': {
-                target: 'http://127.0.0.1:8896',
+                target: 'http://127.0.0.1:8897',
                 changeOrigin: true,
                 rewrite: (path) => path.replace(new RegExp('^/live_api'), ''),
             },

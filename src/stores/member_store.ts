@@ -5,6 +5,7 @@ import {
     useMemberStatisticsInfo, useResetBirthday,
     useResetGender, useResetNickname,
     useResetSignature, useResetUsername, useUploadAvatar,
+    useResetSchool, useResetCity, useResetJob,
     useMemberById, useMemberStatisticsInfoById,
     useAddMemberFollowed, useDeleteMemberFollowed, useIsMemberFollowed,
     useQueryTransactionStatistics
@@ -48,6 +49,8 @@ export const useProfileStore = defineStore(
                 hasResetUsername: 0,
                 memberLevelName: "",
                 qrCodeUrl: "",
+                authenticated: false,
+                createTime: "",
             },
             memberStatisticsInfo: {
                 memberId: 0,
@@ -59,6 +62,7 @@ export const useProfileStore = defineStore(
                 loginCount: 0,
                 attendCount: 0,
                 likesCount: 0,
+                praisedCount: 0,
                 worksCount: 0,
                 barrageCount: 0,
                 newsCount: 0,
@@ -101,6 +105,12 @@ export const useProfileStore = defineStore(
             },
             getSchool: (state) => {
                 return state.memberInfo?.school || '填写学校发现更多校友~';
+            },
+            getCity: (state) => {
+                return state.memberInfo?.city || '还没设置';
+            },
+            getJob: (state) => {
+                return state.memberInfo?.job || '还没设置';
             },
             getUid: (state) => {
                 return state.memberInfo?.uid || '';
@@ -229,7 +239,25 @@ export const useProfileStore = defineStore(
             // 重置签名
             async resetSignature(signature: string) {
                 await useResetSignature(signature);
-                this.memberInfo.signature = signature;
+                this.memberInfo.personalizedSignature = signature;
+            },
+
+            // 重置学校
+            async resetSchool(school: string) {
+                await useResetSchool(school);
+                this.memberInfo.school = school;
+            },
+
+            // 重置所在城市
+            async resetCity(city: string) {
+                await useResetCity(city);
+                this.memberInfo.city = city;
+            },
+
+            // 重置职业
+            async resetJob(job: string) {
+                await useResetJob(job);
+                this.memberInfo.job = job;
             },
 
             // 生成二维码

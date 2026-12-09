@@ -1,180 +1,172 @@
 <template>
-  <div class="profile">
+  <div class="member-info">
     <!-- 顶部标题 -->
     <HeaderTop head-title="会员信息" goBack="true"></HeaderTop>
-    <!-- 基本信息：头像、昵称、用户名 -->
-    <section class="profile__section">
-      <div class="profile__item">
-        <span class="profile__label">头像</span>
-        <div class="profile__value" @click="triggerAvatarUpload">
+
+    <!-- 资料卡：头像 / 昵称 / VIP / 签名 + 统计 -->
+    <section class="hero">
+      <div class="hero__top">
+        <div class="hero__avatar" @click="triggerAvatarUpload">
+          <van-image :src="getAvatarUrl" round width="60" height="60"/>
+          <span class="hero__avatar-cam"><van-icon name="photograph"/></span>
+        </div>
+        <div class="hero__meta">
+          <div class="hero__name-row">
+            <span class="hero__nick">{{ getNickname }}</span>
+            <span v-if="vip.vip" class="hero__vip-badge">{{ tierName }}</span>
+          </div>
+          <p class="hero__sig" @click="openEdit('signature')">
+            {{ getPersonalizedSignature }}
+            <van-icon name="edit" class="hero__sig-edit"/>
+          </p>
+        </div>
+      </div>
+      <ul class="hero__stats">
+        <li @click="goAccount('following')">
+          <b>{{ stats?.attendCount || 0 }}</b><span>关注</span>
+        </li>
+        <li @click="goAccount('fans')">
+          <b>{{ stats?.fansCount || 0 }}</b><span>粉丝</span>
+        </li>
+        <li @click="goAccount('likes')">
+          <b>{{ stats?.praisedCount || 0 }}</b><span>获赞</span>
+        </li>
+        <li @click="goAccount('works')">
+          <b>{{ stats?.worksCount || 0 }}</b><span>作品</span>
+        </li>
+      </ul>
+    </section>
+
+    <!-- 个人资料 -->
+    <section class="group-title">个人资料</section>
+    <section class="group">
+      <div class="row" @click="triggerAvatarUpload">
+        <span class="row__label"><van-icon name="contact" class="row__icon"/>头像</span>
+        <div class="row__value">
           <van-image :src="getAvatarUrl" round width="40" height="40"/>
-          <IconPark :icon="Right"
-                    theme="filled"
-                    fill="#d8d8d8"
-                    class="mr-1" :size="20"/>
+          <van-icon name="arrow" class="row__arrow"/>
         </div>
-        <input ref="avatarInput" type="file" class="profile__upload" @change="uploadAvatar"/>
       </div>
-      <router-link to="/member/setNickname" class="profile__item">
-        <span class="profile__label">昵称</span>
-        <div class="profile__value">
-          {{ getNickname }}
-          <IconPark :icon="Right"
-                    theme="filled"
-                    fill="#d8d8d8"
-                    class="mr-1" :size="20"/>
-        </div>
+      <router-link to="/member/setNickname" class="row">
+        <span class="row__label"><van-icon name="manager-o" class="row__icon"/>昵称</span>
+        <div class="row__value">{{ getNickname }}<van-icon name="arrow" class="row__arrow"/></div>
       </router-link>
-      <router-link
-          :to="hasResetUsername <= 0 ? '/member/setUsername' : ''"
-          class="profile__item"
-          @click.native.prevent="hasResetUsername > 0 && $event.preventDefault()"
-      >
-        <span class="profile__label">用户名</span>
-        <div class="profile__value">
-          {{ getUsername }}
-          <IconPark
-              v-if="hasResetUsername <= 0"
-              :icon="Right"
-              theme="filled"
-              fill="#d8d8d8"
-              class="mr-1"
-              :size="20"
-          />
-          <span
-              v-else
-              class="mr-1"
-              style="display: inline-block; width: 20px; height: 20px;"
-          ></span>
+      <div class="row" @click="showGenderPopup = true">
+        <span class="row__label"><van-icon name="like-o" class="row__icon"/>性别</span>
+        <div class="row__value">{{ getGender }}<van-icon name="arrow" class="row__arrow"/></div>
+      </div>
+      <div class="row" @click="showBirthdayPopup = true">
+        <span class="row__label"><van-icon name="birthday-cake-o" class="row__icon"/>出生日期</span>
+        <div class="row__value">{{ getBirthday }}<van-icon name="arrow" class="row__arrow"/></div>
+      </div>
+      <div class="row" @click="openEdit('signature')">
+        <span class="row__label"><van-icon name="notes-o" class="row__icon"/>个性签名</span>
+        <div class="row__value">
+          <span class="row__ellipsis">{{ getPersonalizedSignature }}</span>
+          <van-icon name="arrow" class="row__arrow"/>
         </div>
-      </router-link>
-
-
+      </div>
+      <div class="row" @click="openEdit('city')">
+        <span class="row__label"><van-icon name="location-o" class="row__icon"/>所在地</span>
+        <div class="row__value">{{ getCity }}<van-icon name="arrow" class="row__arrow"/></div>
+      </div>
+      <div class="row" @click="openEdit('school')">
+        <span class="row__label"><van-icon name="bookmark-o" class="row__icon"/>学校</span>
+        <div class="row__value">
+          <span class="row__ellipsis">{{ getSchool }}</span>
+          <van-icon name="arrow" class="row__arrow"/>
+        </div>
+      </div>
+      <div class="row" @click="openEdit('job')">
+        <span class="row__label"><van-icon name="briefcase-o" class="row__icon"/>职业</span>
+        <div class="row__value">{{ getJob }}<van-icon name="arrow" class="row__arrow"/></div>
+      </div>
     </section>
-    <!-- 性别、生日、二维码、UID -->
-    <section class="profile__section">
-      <div class="profile__item" @click="showGenderPopup = !showGenderPopup">
-        <span class="profile__label">性别</span>
-        <div class="profile__value">
-          {{ getGender }}
-          <IconPark :icon="Right"
-                    theme="filled"
-                    fill="#d8d8d8"
-                    class="mr-1" :size="20"/>
 
+    <!-- 账号与安全 -->
+    <section class="group-title">账号与安全</section>
+    <section class="group">
+      <router-link v-if="hasResetUsername <= 0" to="/member/setUsername" class="row">
+        <span class="row__label"><van-icon name="user-o" class="row__icon"/>用户名</span>
+        <div class="row__value">{{ getUsername }}<van-icon name="arrow" class="row__arrow"/></div>
+      </router-link>
+      <div v-else class="row row--static">
+        <span class="row__label"><van-icon name="user-o" class="row__icon"/>用户名</span>
+        <div class="row__value">{{ getUsername }}</div>
+      </div>
+      <router-link to="/member/setPhone" class="row">
+        <span class="row__label"><van-icon name="phone-o" class="row__icon"/>手机号</span>
+        <div class="row__value">{{ phoneText }}<van-icon name="arrow" class="row__arrow"/></div>
+      </router-link>
+      <router-link to="/member/setPassword" class="row">
+        <span class="row__label"><van-icon name="lock" class="row__icon"/>登录密码</span>
+        <div class="row__value"><span class="row__muted">修改</span><van-icon name="arrow" class="row__arrow"/></div>
+      </router-link>
+      <div class="row row--static">
+        <span class="row__label"><van-icon name="shield-o" class="row__icon"/>实名认证</span>
+        <div class="row__value">
+          <span :class="authed ? 'row__ok' : 'row__muted'">{{ authText }}</span>
         </div>
       </div>
-
-      <div class="profile__item" @click="openBirthday">
-        <span class="profile__label">出生日期</span>
-        <div class="profile__value">
-          {{ getBirthday }}
-          <IconPark :icon="Right"
-                    theme="filled"
-                    fill="#d8d8d8"
-                    class="mr-1" :size="20"/>
-        </div>
+      <div class="row row--static">
+        <span class="row__label"><van-icon name="clock-o" class="row__icon"/>注册时间</span>
+        <div class="row__value">{{ registerTimeText }}</div>
       </div>
-
-      <div class="profile__item" @click="viewQrCode">
-        <span class="profile__label">二维码名片</span>
-        <div class="profile__value">
-          <IconPark :icon="Right"
-                    theme="filled"
-                    fill="#d8d8d8"
-                    class="mr-1" :size="20"/>
-        </div>
-      </div>
-      <div class="profile__item">
-        <span class="profile__label">UID</span>
-        <div class="profile__value">
+      <div class="row row--static">
+        <span class="row__label"><van-icon name="info-o" class="row__icon"/>UID</span>
+        <div class="row__value row__uid">
           {{ getUid }}
-          <IconPark :icon="Right"
-                    theme="filled"
-                    fill="#d8d8d8"
-                    class="mr-1" :size="20"/>
+          <span v-if="getUid" class="row__copy" @click="copyUid">复制</span>
         </div>
       </div>
+      <div class="row" @click="viewQrCode">
+        <span class="row__label"><van-icon name="qr" class="row__icon"/>二维码名片</span>
+        <div class="row__value"><van-icon name="arrow" class="row__arrow"/></div>
+      </div>
     </section>
-    <!-- 学校信息 -->
-    <section class="profile__title">
-      学校设置
-    </section>
-    <section class="profile__section">
-      <div class="profile__item">
-        <span class="profile__label">学校</span>
-        <div class="profile__value">
-          {{ getSchool }}
-          <IconPark :icon="Right"
-                    theme="filled"
-                    fill="#d8d8d8"
-                    class="mr-1" :size="20"/>
 
-        </div>
-      </div>
-    </section>
-    <!-- 安全设置 -->
-    <section class="profile__title">
-      安全设置
-    </section>
-    <section class="profile__section">
-      <router-link to="/member/setPassword" class="profile__item">
-        <span class="profile__label">登录密码</span>
-        <div class="profile__value">
-          <span>修改</span>
-          <IconPark :icon="Right"
-                    theme="filled"
-                    fill="#d8d8d8"
-                    class="mr-1" :size="20"/>
-        </div>
-      </router-link>
-    </section>
-    <!-- 账号绑定 -->
-    <section class="profile__title">
-      账号绑定
-    </section>
-    <section class="profile__section">
-      <router-link to="/member/setPhone" class="profile__item">
-        <span class="profile__label">手机号</span>
-        <div class="profile__value">
-          {{ getPhone }}
-          <IconPark :icon="Right"
-                    theme="filled"
-                    fill="#d8d8d8"
-                    class="mr-1" :size="20"/>
-        </div>
-      </router-link>
-    </section>
-    <section class="profile__exit" @click="showExitDialog = true">退出登录</section>
-    <!-- 弹窗们（性别、生日、二维码、退出确认） -->
+    <button class="logout" @click="showExitDialog = true">退出登录</button>
+
+    <!-- 隐藏头像上传控件（store.uploadAvatar 依赖 .profile__upload 选择器） -->
+    <input ref="avatarInput" type="file" class="profile__upload" @change="uploadAvatar"/>
+
+    <!-- 弹窗们 -->
     <SexPopup v-model:visible="showGenderPopup" @confirm="changeGender"/>
-    <BirthdayPopup v-model:visible="showBirthdayPopup" v-model:birthday="getBirthday" @confirm="setBirthday"/>
-    <QrcodeDialog v-model:visible="showQrCode" v-model:getQrCodeUrl="getQrCodeUrl" @confirm="showQrCode=!showQrCode"/>
+    <BirthdayPopup v-model:visible="showBirthdayPopup" :birthday="birthdayValue" @confirm="setBirthday"/>
+    <TextEditPopup
+        v-model:visible="showEditPopup"
+        :title="editConfig.title"
+        :value="editConfig.value"
+        :placeholder="editConfig.placeholder"
+        :maxlength="editConfig.maxlength"
+        @confirm="onEditConfirm"
+    />
+    <QrcodeDialog v-model:visible="showQrCode" v-model:getQrCodeUrl="getQrCodeUrl" @confirm="showQrCode = !showQrCode"/>
     <ExitConfirmDialog v-model:visible="showExitDialog" @confirm="outLogin"/>
     <alert-tip v-if="showAlert" @closeTip="showAlert = false" :alertText="alertText"></alert-tip>
-    <router-view v-slot="{ Component }">
-      <transition name="router-slid" mode="out-in">
-        <component :is="Component"/>
-      </transition>
-    </router-view>
   </div>
 </template>
+
 <script setup lang="ts">
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {storeToRefs} from "pinia";
 import {useProfileStore} from "@/stores/member_store.ts";
-import {Right} from "@icon-park/vue-next";
-import IconPark from "@/components/common/IconPark.vue";
-import AlertTip from "@/components/common/AlertTip.vue";
+import {computed, onMounted, reactive, ref} from "vue";
 import {useRouter} from "vue-router";
 import {Pages} from "@/router/pages.ts";
-import {ref} from "vue";
+import {format} from "date-fns";
+import {showToast} from "vant";
+import AlertTip from "@/components/common/AlertTip.vue";
 import SexPopup from "@/views/member/children/components/SexPopup.vue";
 import BirthdayPopup from "@/views/member/children/components/BirthdayPopup.vue";
 import QrcodeDialog from "@/views/member/children/components/QrcodeDialog.vue";
 import ExitConfirmDialog from "@/views/member/children/components/ExitConfirmDialog.vue";
+import TextEditPopup from "@/views/member/children/components/TextEditPopup.vue";
+import {useMemberVipCurrent} from "@/api/member/member_api.ts";
+import type {MemberVipCurrent} from "@/models/member_vip.ts";
 
 const router = useRouter();
+const profileStore = useProfileStore();
 
 const {
   showAlert,
@@ -185,135 +177,408 @@ const {
   getUsername,
   getBirthday,
   getSchool,
+  getCity,
+  getJob,
   getUid,
   getQrCodeUrl,
   getPhone,
-  hasResetUsername
-} = storeToRefs(useProfileStore());
+  getPersonalizedSignature,
+  hasResetUsername,
+  memberInfo,
+  memberStatisticsInfo,
+} = storeToRefs(profileStore);
 
 const {
   signOut,
   uploadAvatar,
   resetGender,
   resetBirthday,
-  generateQrCode
-} = useProfileStore();
-// 性别选择
-const showGenderPopup = ref(false);
-// 日期选择器
-const showBirthdayPopup = ref(false);
-// 是否展示二维码
-const showQrCode = ref(false);
-// 是否展示退出框
-const showExitDialog = ref(false);
-const avatarInput = ref<HTMLInputElement | null>(null);
-const triggerAvatarUpload = () => {
-  avatarInput.value?.click();
+  generateQrCode,
+  getMemberStatistics,
+  resetSignature,
+  resetSchool,
+  resetCity,
+  resetJob,
+} = profileStore;
+
+const stats = memberStatisticsInfo;
+
+// 手机号脱敏展示
+const phoneText = computed(() => {
+  const p = getPhone.value;
+  if (!p || p.length < 7) return p || '未绑定';
+  return p.replace(/(\d{3})\d{4}(\d{4})/, '$1****$2');
+});
+
+// 传给生日选择器的规范值：YYYY-MM-DD，未设置时为空串（避免占位文案触发校验告警）
+const birthdayValue = computed(() => {
+  const b = memberInfo.value?.birthday;
+  if (!b) return '';
+  const d = new Date(b);
+  if (isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+});
+
+// 账号信息（只读展示）
+const authed = computed(() => !!memberInfo.value?.authenticated);
+const authText = computed(() => (authed.value ? '已实名认证' : '未实名认证'));
+const registerTimeText = computed(() => {
+  const t = memberInfo.value?.createTime;
+  if (!t) return '—';
+  const d = new Date(t);
+  return isNaN(d.getTime()) ? '—' : format(d, 'yyyy-MM-dd');
+});
+
+// 会员层级徽标（仅顶部展示，是否开通/续费在「我的」页处理）
+const vip = reactive<MemberVipCurrent>({vip: false, remainDays: 0, autoRenew: false});
+const tierName = computed(() => {
+  if (vip.planName) return vip.planName;
+  const code = (vip.categoryCode || '').toUpperCase();
+  if (code === 'SVIP') return '超级会员';
+  if (code === 'KIDS') return '儿童会员';
+  if (code) return '会员';
+  return '会员';
+});
+const fetchVip = async () => {
+  try {
+    const {data} = await useMemberVipCurrent();
+    if (data) Object.assign(vip, data);
+  } catch (e) {
+    console.warn('获取会员状态失败', e);
+  }
 };
 
+// 统计入口
+const goAccount = (type: 'following' | 'fans' | 'likes' | 'works') => {
+  const map = {
+    following: Pages.myFollowingList,
+    fans: Pages.myFansList,
+    likes: Pages.myLikesDetail,
+    works: Pages.myWorksList,
+  };
+  router.push({name: map[type]});
+};
+
+// 性别 / 生日
+const showGenderPopup = ref(false);
+const showBirthdayPopup = ref(false);
+const changeGender = (gender: number) => {
+  resetGender(gender);
+  showGenderPopup.value = false;
+};
+const setBirthday = ({selectedValues}: any) => {
+  resetBirthday(selectedValues.join('/'));
+  showBirthdayPopup.value = false;
+};
+
+// 文本编辑弹窗（个性签名 / 所在地 / 学校 / 职业）
+type EditKey = 'signature' | 'city' | 'school' | 'job';
+const showEditPopup = ref(false);
+const editKey = ref<EditKey>('signature');
+const editConfigMap: Record<EditKey, { title: string; placeholder: string; maxlength: number; raw: () => string }> = {
+  signature: {title: '个性签名', placeholder: '介绍一下自己吧', maxlength: 30, raw: () => memberInfo.value?.personalizedSignature || ''},
+  city: {title: '所在地', placeholder: '如：北京', maxlength: 20, raw: () => memberInfo.value?.city || ''},
+  school: {title: '学校', placeholder: '填写学校发现更多校友', maxlength: 30, raw: () => memberInfo.value?.school || ''},
+  job: {title: '职业', placeholder: '你的职业', maxlength: 20, raw: () => memberInfo.value?.job || ''},
+};
+const editConfig = computed(() => {
+  const cfg = editConfigMap[editKey.value];
+  return {title: cfg.title, placeholder: cfg.placeholder, maxlength: cfg.maxlength, value: cfg.raw()};
+});
+const openEdit = (key: EditKey) => {
+  editKey.value = key;
+  showEditPopup.value = true;
+};
+const onEditConfirm = async (value: string) => {
+  try {
+    if (editKey.value === 'signature') await resetSignature(value);
+    else if (editKey.value === 'city') await resetCity(value);
+    else if (editKey.value === 'school') await resetSchool(value);
+    else if (editKey.value === 'job') await resetJob(value);
+    showToast('已保存');
+  } catch (e) {
+    showToast('保存失败');
+  }
+};
+
+// 头像
+const avatarInput = ref<HTMLInputElement | null>(null);
+const triggerAvatarUpload = () => avatarInput.value?.click();
+
+// 二维码
+const showQrCode = ref(false);
+const viewQrCode = () => {
+  if (!getQrCodeUrl.value) generateQrCode();
+  showQrCode.value = true;
+};
+
+// UID 复制
+const copyUid = async () => {
+  try {
+    await navigator.clipboard.writeText(getUid.value);
+    showToast('已复制');
+  } catch (e) {
+    showToast('复制失败');
+  }
+};
+
+// 退出
+const showExitDialog = ref(false);
 const outLogin = () => {
   signOut();
   router.push({name: Pages.login});
-}
+};
 
-const changeGender = (gender: number) => {
-  resetGender(gender);
-  showGenderPopup.value = !showGenderPopup.value;
-}
-
-const setBirthday = ({selectedValues}) => {
-  resetBirthday(selectedValues.join('/'));
-  showBirthdayPopup.value = !showBirthdayPopup.value;
-}
-
-const viewQrCode = () => {
-  if (getQrCodeUrl === null || getQrCodeUrl.value === "") {
-    generateQrCode();
-  }
-  showQrCode.value = true;
-}
-// 打开生日选择
-const openBirthday = () => {
-  showBirthdayPopup.value = true
-}
+onMounted(() => {
+  getMemberStatistics();
+  fetchVip();
+});
 </script>
 
 <style lang="scss" scoped>
-
-.profile {
+.member-info {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: #f2f2f2;
+  z-index: 202;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 1.2rem;
+  background-color: #f2f3f5;
+}
 
-  &__title {
-    padding: .1rem .1rem;
-    @include sc(.5rem, #666);
+/* 资料卡 */
+.hero {
+  padding: 0.5rem 0.5rem 0.1rem;
+  background: linear-gradient(150deg, #5aa0f0 0%, #3190e8 55%, #2f6fd6 100%);
+  color: $fc;
+
+  &__top {
+    display: flex;
+    align-items: center;
   }
 
-  &__section {
-    margin-bottom: 0.5rem;
-    background-color: #fff;
+  &__avatar {
+    position: relative;
+    flex: none;
+
+    :deep(.van-image) {
+      border: 0.06rem solid rgba(255, 255, 255, 0.9);
+      border-radius: 50%;
+      box-shadow: 0 0.08rem 0.24rem rgba(0, 0, 0, 0.16);
+    }
+  }
+
+  &__avatar-cam {
+    position: absolute;
+    right: -0.04rem;
+    bottom: -0.04rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    @include wh(0.8rem, 0.8rem);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.45);
+    border: 0.04rem solid #fff;
+    :deep(.van-icon) {
+      color: #fff;
+      font-size: 0.45rem;
+    }
+  }
+
+  &__meta {
+    flex: 1;
+    min-width: 0;
+    margin-left: 0.4rem;
+  }
+
+  &__name-row {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+  }
+
+  &__nick {
+    @include sc(0.85rem, #fff);
+    font-weight: 700;
+    max-width: 60%;
     overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
-  &__item {
-    display: flex;
-    justify-content: space-between;
-    margin-top: .2rem;
-    align-items: center;
-    padding: .2rem .4rem;
-    border-bottom: 0.05rem solid #ddd;
-    background: #fff;
+  &__vip-badge {
+    flex: none;
+    padding: 0.06rem 0.24rem;
+    border-radius: 0.6rem;
+    @include sc(0.45rem, #5a3d00);
+    font-weight: 700;
+    background: linear-gradient(135deg, #ffe08a 0%, #ffca4d 100%);
   }
 
-  &__label {
-    @include sc(.6rem, #333);
-    font-weight: 500;
-    display: flex;
-    align-items: center;
-  }
-
-  &__value {
-    text-align: left;
+  &__sig {
+    margin-top: 0.2rem;
+    @include sc(0.55rem, rgba(255, 255, 255, 0.9));
     display: flex;
     align-items: center;
-    font-weight: 100;
-    @include sc(.7rem, #999);
-    margin-right: .2rem;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
-  &__arrow {
-    margin-left: 0.6rem;
-    font-size: 1rem;
-    color: #ccc;
+  &__sig-edit {
+    margin-left: 0.16rem;
+    font-size: 0.5rem;
+    opacity: 0.85;
   }
 
-  &__upload {
-    display: none;
-  }
+  &__stats {
+    display: flex;
+    margin-top: 0.5rem;
+    padding: 0.4rem 0 0.5rem;
 
-  &__icon {
-    font-size: 1.2rem;
-    color: #666;
-  }
+    li {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
 
-  &__exit {
-    width: 96%;
-    margin: 1.3rem auto 0;
-    line-height: 1.5rem;
-    @include borderRadius(0.2rem);
-    text-align: center;
-    background: #d8584a;
-    @include sc(.6rem, #fff);
-  }
+      b {
+        @include sc(0.9rem, #fff);
+        font-weight: 700;
+        line-height: 1.1;
+      }
 
-  &__exit:active {
-    opacity: .8;
-    background: #C1C1C1;
+      span {
+        margin-top: 0.12rem;
+        @include sc(0.52rem, rgba(255, 255, 255, 0.85));
+      }
+
+      &:active {
+        opacity: 0.7;
+      }
+    }
   }
 }
 
+/* 分组 */
+.group-title {
+  padding: 0.4rem 0.5rem 0.2rem;
+  @include sc(0.55rem, #999);
+}
+
+.group {
+  margin: 0 0.3rem;
+  background: #fff;
+  border-radius: 0.3rem;
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.36rem 0.4rem;
+  position: relative;
+
+  &:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    left: 0.7rem;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: #f0f0f0;
+  }
+
+  &:active {
+    background: #f7f8fa;
+  }
+
+  &__label {
+    @include sc(0.65rem, #333);
+    display: flex;
+    align-items: center;
+    flex: none;
+  }
+
+  &__icon {
+    margin-right: 0.2rem;
+    font-size: 0.72rem;
+    color: $blue;
+  }
+
+  &__value {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    max-width: 65%;
+    @include sc(0.62rem, #999);
+  }
+
+  &__ellipsis {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__muted {
+    color: #999;
+  }
+
+  &__ok {
+    color: #07c160;
+  }
+
+  &__arrow {
+    margin-left: 0.16rem;
+    color: #ccc;
+    font-size: 0.6rem;
+  }
+
+  &__uid {
+    font-family: Menlo, Consolas, monospace;
+    letter-spacing: 0.02rem;
+  }
+
+  &__copy {
+    margin-left: 0.24rem;
+    padding: 0.04rem 0.2rem;
+    border-radius: 0.5rem;
+    background: #f0f4ff;
+    color: $blue;
+    font-size: 0.5rem;
+  }
+
+  &--static:active {
+    background: #fff;
+  }
+}
+
+.logout {
+  display: block;
+  width: calc(100% - 0.6rem);
+  margin: 0.8rem 0.3rem 0;
+  line-height: 2rem;
+  text-align: center;
+  border: none;
+  border-radius: 0.3rem;
+  background: #fff;
+  @include sc(0.68rem, #e6493d);
+  font-weight: 500;
+
+  &:active {
+    background: #f7f8fa;
+  }
+}
+
+.profile__upload {
+  display: none;
+}
 </style>

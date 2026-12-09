@@ -1,8 +1,8 @@
 // 视频存储Store
 import {MediaData} from "@/models/media.ts";
 import {defineStore} from "pinia";
-import {useDeleteMediaById} from "@/api/creation/video_api.ts";
 import {useUploadVideo} from "@/api/creation/video_api.ts";
+import {useDeleteMediaById} from "@/api/creation/video_api.ts";
 import {useUploadCover} from "@/api/creation/video_api.ts";
 import {useAddComment, useListComment} from "@/api/creation/comment_api.ts";
 import {useQueryMediaById, useVideoCreator} from "@/api/creation/video_api.ts";
@@ -12,6 +12,7 @@ import {MediaCommentCreator} from "@/models/media_comment.ts";
 import {VideoDataCreator} from "@/models/video.ts";
 import {useAddReplay} from "@/api/creation/replay_api.ts";
 import {useProxyM3u8} from "../api/creation/video_api.ts";
+import {BgmMixResult, useUploadWithBgm} from "@/api/creation/bgm_api.ts";
 
 export const useVideoStore = defineStore(
     "video", {
@@ -37,6 +38,14 @@ export const useVideoStore = defineStore(
                 } catch (err) {
                     throw new Error(err);
                 }
+            },
+            // 上传视频并合成背景音乐（服务端混音后只入库成品）
+            async uploadVideoWithBgm(file: File, bgmId: string, bgmVolume: number, originVolume: number, mode: string): Promise<BgmMixResult> {
+                const {code, message, data} = await useUploadWithBgm(file, bgmId, bgmVolume, originVolume, mode);
+                if (Number(code) !== 200) {
+                    throw new Error(message || "背景音乐合成失败");
+                }
+                return data;
             },
             // 上传视频封面
             async uploadCover(file: File) {

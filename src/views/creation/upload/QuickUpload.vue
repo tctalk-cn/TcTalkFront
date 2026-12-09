@@ -9,6 +9,14 @@
     />
 
     <van-form @submit="onSubmit">
+      <!-- 一键成片入口：多个素材混剪比单文件上传更容易做出好看的作品 -->
+      <div class="qu-compose" @click="goCompose">
+        <div class="qu-compose__text">
+          <p class="qu-compose__title">试试一键成片</p>
+          <p class="qu-compose__desc">多个视频/图片自动拼接，配好转场和背景音乐</p>
+        </div>
+        <van-icon name="arrow" class="qu-compose__arrow"/>
+      </div>
       <!-- 媒体文件 -->
       <section class="qu-card">
         <div class="qu-card__title">媒体文件</div>
@@ -29,12 +37,66 @@
         </van-uploader>
         <div v-if="uploading" class="qu-status">
           <van-loading size="1rem"/>
-          <span>上传中…</span>
+          <span>{{ applyingBgm ? `正在合成「${selectedBgm?.name}」并上传…` : '上传中…' }}</span>
         </div>
         <div v-else-if="playUrl" class="qu-status qu-status--ok">
           <van-icon name="passed"/>
           <span>已上传，时长 {{ formatDuration(durationInMs) }}</span>
+          <van-tag v-if="mergedBgmName" round plain type="primary">BGM · {{ mergedBgmName }}</van-tag>
+          <span v-if="sourceFile" class="qu-status__relink" @click="remix">
+            {{ bgmEnabled && selectedBgm ? '重新合成' : '重新上传' }}
+          </span>
         </div>
+      </section>
+
+      <!-- 背景音乐 -->
+      <section class="qu-card">
+        <div class="qu-card__row">
+          <div class="qu-bgm__head">
+            <span class="qu-card__title qu-card__title--inline">背景音乐</span>
+            <span class="qu-bgm__hint">选一首，合成后再入库</span>
+          </div>
+          <van-switch v-model="bgmEnabled" size="18px" active-color="#ee5b3f" @change="onBgmSwitch"/>
+        </div>
+
+        <template v-if="bgmEnabled">
+          <div class="qu-card__row" @click="openBgmPicker">
+            <span class="qu-card__label">音乐</span>
+            <div class="qu-card__value">
+              <template v-if="selectedBgm">
+                <span class="qu-bgm__dot" :style="{background: selectedBgm.coverColor}"/>
+                <span class="qu-bgm__name">{{ selectedBgm.name }}</span>
+                <span class="qu-bgm__mood">{{ selectedBgm.mood }}</span>
+              </template>
+              <span v-else class="qu-card__placeholder">去音乐库挑一首</span>
+              <van-icon name="arrow" class="qu-card__arrow"/>
+            </div>
+          </div>
+
+          <div v-if="selectedBgm" class="qu-bgm__panel">
+            <div class="qu-bgm__row">
+              <span class="qu-bgm__row-label">音乐音量</span>
+              <van-slider
+                  v-model="bgmVolume"
+                  class="qu-bgm__slider"
+                  :min="0"
+                  :max="1"
+                  :step="0.05"
+                  bar-height="3px"
+                  active-color="#ee5b3f"
+              />
+              <span class="qu-bgm__value">{{ Math.round(bgmVolume * 100) }}%</span>
+            </div>
+            <div class="qu-card__row qu-card__row--tight">
+              <span class="qu-card__label">保留原声</span>
+              <van-switch v-model="keepOriginal" size="16px" active-color="#ee5b3f"/>
+            </div>
+            <p class="qu-bgm__tip">
+              {{ keepOriginal ? '原声与音乐混音输出' : '只保留背景音乐，原声会被替换' }}；音乐自动循环到作品结束。
+            </p>
+          </div>
+          <p v-else class="qu-bgm__tip">还没有选择音乐，选好后点「重新合成」即可生成带音乐的作品。</p>
+        </template>
       </section>
 
       <!-- 标题与描述 -->
@@ -79,28 +141,112 @@
         </div>
       </section>
 
-      <!-- 封面（可选） -->
+      <!-- 封面：视频可直接从画面里截一帧，也支持本地上传 -->
       <section class="qu-card">
         <div class="qu-card__row">
           <span class="qu-card__label">封面</span>
           <div class="qu-card__value">
-            <span class="qu-card__placeholder">默认使用专辑封面</span>
+            <template v-if="coverUrl">
+              <img class="qu-card__cover" :src="coverUrl" alt=""/>
+              <span class="qu-cover__meta">{{ coverSource === "video" ? `视频第 ${coverFromSec.toFixed(1)} 秒` : "本地上传" }}</span>
+            </template>
+            <span v-else class="qu-card__placeholder">自动截取视频画面，或用专辑封面</span>
           </div>
         </div>
-        <van-uploader v-model="coverList" accept="image/*" :max-count="1" :after-read="afterReadCover">
-          <div class="qu-cover-uploader">
-            <van-icon name="photograph" size="1.2rem"/>
-            <span>自定义封面</span>
+        <div class="qu-cover__actions">
+          <div
+              v-if="!isAudio"
+              class="qu-cover__btn"
+              :class="{disabled: !videoObjectUrl}"
+              @click="openFramePicker"
+          >
+            <van-icon name="video-o"/>
+            <span>{{ coverSource === "video" ? "换一帧" : "从视频截取" }}</span>
           </div>
-        </van-uploader>
+          <van-uploader v-model="coverList" accept="image/*" :max-count="1" :after-read="afterReadCover">
+            <div class="qu-cover__btn qu-cover__btn--plain">
+              <van-icon name="photograph"/>
+              <span>本地上传</span>
+            </div>
+          </van-uploader>
+        </div>
+        <p v-if="!isAudio" class="qu-cover__tip">视频上传后会先自动截取一帧，不满意可以拖动进度换一帧。</p>
       </section>
 
       <div class="qu-actions">
-        <van-button type="primary" round block :loading="submitting" native-type="submit">
-          发布{{ isAudio ? '音频' : '视频' }}
+        <van-button
+            type="primary"
+            round
+            block
+            :loading="submitting || uploading"
+            :disabled="submitting || uploading || !playUrl"
+            :loading-text="submitting ? '发布中…' : '上传中…'"
+            native-type="submit"
+        >
+          {{ isAudio ? '发布音频' : '发布视频' }}
         </van-button>
       </div>
     </van-form>
+
+    <!-- 背景音乐库（上传页与一键成片共用同一组件） -->
+    <BgmPicker v-model:show="showBgmPicker" v-model="selectedBgm" :preview-volume="bgmVolume"/>
+
+    <!-- 取帧用的隐藏 video：客户端 canvas 截帧，不额外占用服务端资源 -->
+    <video
+        ref="frameVideoRef"
+        class="qu-frame__source"
+        :src="videoObjectUrl"
+        preload="auto"
+        muted
+        playsinline
+    />
+
+    <!-- 从视频截取封面 -->
+    <van-popup v-model:show="showFramePicker" round position="bottom" :style="{height: '72%'}">
+      <div class="qu-frame">
+        <div class="qu-frame__header">
+          <span>从视频截取封面</span>
+          <van-icon name="cross" @click="showFramePicker = false"/>
+        </div>
+        <div class="qu-frame__body">
+          <div class="qu-frame__preview">
+            <img v-if="framePreview" :src="framePreview" alt=""/>
+            <div v-else class="qu-frame__loading">
+              <van-loading size="1.1rem"/>
+              <span>正在取帧…</span>
+            </div>
+          </div>
+          <div class="qu-frame__slider">
+            <van-slider
+                v-model="frameTime"
+                :min="0"
+                :max="frameMax"
+                :step="0.1"
+                bar-height="4px"
+                active-color="#ee5b3f"
+                @change="previewFrame"
+            />
+          </div>
+          <div class="qu-frame__meta">
+            <span>第 {{ frameTime.toFixed(1) }} 秒</span>
+            <span>共 {{ frameMax.toFixed(1) }} 秒</span>
+          </div>
+          <p class="qu-frame__tip">拖动滑块挑一帧，满意就设为封面。</p>
+        </div>
+        <div class="qu-frame__actions">
+          <van-button plain round type="primary" @click="showFramePicker = false">取消</van-button>
+          <van-button
+              type="primary"
+              round
+              color="linear-gradient(135deg, #ff8a5c, #ee5b3f)"
+              :loading="applyingCover"
+              @click="applyFrame"
+          >
+            使用这一帧
+          </van-button>
+        </div>
+      </div>
+    </van-popup>
 
     <!-- 专辑选择 -->
     <van-popup v-model:show="showAlbumPicker" round position="bottom" :style="{height: '60%'}">
@@ -135,12 +281,14 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onMounted, ref} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import {showToast} from "vant";
 import type {Album} from "@/models/album.ts";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useVideoStore} from "@/stores/video_store.ts";
+import {type BgmTrack} from "@/api/creation/bgm_api.ts";
+import BgmPicker from "@/views/creation/components/BgmPicker.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -169,6 +317,20 @@ const sizeInBytes = ref(0);
 const durationInMs = ref(0);
 const uploading = ref(false);
 const submitting = ref(false);
+
+/** 原始文件留在内存里，换音乐/调音量后可重新合成，不必再选一次文件 */
+const sourceFile = ref<File | null>(null);
+
+/* ------------------------------ 背景音乐 ------------------------------ */
+const bgmEnabled = ref(false);
+const selectedBgm = ref<BgmTrack | null>(null);
+const bgmVolume = ref(0.35);
+const keepOriginal = ref(true);
+const showBgmPicker = ref(false);
+const applyingBgm = ref(false);
+/** 当前 playUrl 已经合成进去的音乐，用来在状态行展示 */
+const mergedBgmId = ref("");
+const mergedBgmName = ref("");
 
 const formatDuration = (ms: number) => {
   const total = Math.round((ms || 0) / 1000);
@@ -202,33 +364,100 @@ const readDuration = (file: File): Promise<number> =>
 
 const onOversize = () => showToast(`文件不能超过 ${MAX_SIZE_MB}MB`);
 
+/** 曲库弹层由 BgmPicker 组件自己拉数据与试听，这里只负责打开 */
+const openBgmPicker = () => {
+  showBgmPicker.value = true;
+};
+
+const onBgmSwitch = (value: boolean | string | number) => {
+  if (!value) {
+    selectedBgm.value = null;
+  }
+};
+
+/* ------------------------------ 上传 ------------------------------ */
 const afterRead = async (item: any) => {
   const file: File = item?.file;
   if (!file) return;
+  sourceFile.value = file;
+  // 换文件就重来一遍封面：清掉旧封面，重新从新视频截帧
+  coverUrl.value = "";
+  coverSource.value = "";
+  coverFromSec.value = 0;
+  coverAutoTried.value = false;
+  coverList.value = [];
+  releaseVideoUrl();
+  if (!isAudio.value) {
+    videoObjectUrl.value = URL.createObjectURL(file);
+  }
+  await runUpload(file);
+};
+
+const runUpload = async (file: File) => {
+  const withBgm = bgmEnabled.value && !!selectedBgm.value;
   uploading.value = true;
+  applyingBgm.value = withBgm;
   playUrl.value = "";
+  mergedBgmId.value = "";
+  mergedBgmName.value = "";
   try {
     const localDuration = await readDuration(file);
-    const res = await videoStore.uploadVideo(file);
-    playUrl.value = res?.videoUrl || "";
-    sizeInBytes.value = res?.sizeInBytes || file.size || 0;
-    durationInMs.value = res?.durationInSec ? Math.round(res.durationInSec * 1000) : Math.round(localDuration);
+    if (withBgm && selectedBgm.value) {
+      const track = selectedBgm.value;
+      const res = await videoStore.uploadVideoWithBgm(
+          file,
+          track.id,
+          bgmVolume.value,
+          keepOriginal.value ? 1 : 0,
+          keepOriginal.value ? "mix" : "replace",
+      );
+      playUrl.value = res?.videoUrl || "";
+      sizeInBytes.value = res?.sizeInBytes || file.size || 0;
+      durationInMs.value = res?.durationInSec ? Math.round(res.durationInSec * 1000) : Math.round(localDuration);
+      mergedBgmId.value = res?.bgmId || track.id;
+      mergedBgmName.value = res?.bgmName || track.name;
+      showToast(`已合成「${track.name}」并上传`);
+    } else {
+      const res = await videoStore.uploadVideo(file);
+      playUrl.value = res?.videoUrl || "";
+      sizeInBytes.value = res?.sizeInBytes || file.size || 0;
+      durationInMs.value = res?.durationInSec ? Math.round(res.durationInSec * 1000) : Math.round(localDuration);
+      showToast("上传成功");
+    }
     if (!title.value) {
       title.value = file.name.replace(/\.[^.]+$/, "").slice(0, 40);
     }
-    showToast("上传成功");
+    // 上传完顺手截一帧当封面，用户不满意再去「换一帧」
+    await autoPickCover();
   } catch (e: any) {
     showToast(e?.message || "上传失败，请重试");
     fileList.value = [];
+    sourceFile.value = null;
   } finally {
     uploading.value = false;
+    applyingBgm.value = false;
   }
+};
+
+/** 换音乐 / 改音量后按同一份源文件重新合成 */
+const remix = async () => {
+  if (!sourceFile.value) return;
+  await runUpload(sourceFile.value);
 };
 
 const onRemoveFile = () => {
   playUrl.value = "";
   sizeInBytes.value = 0;
   durationInMs.value = 0;
+  mergedBgmId.value = "";
+  mergedBgmName.value = "";
+  sourceFile.value = null;
+  releaseVideoUrl();
+  coverUrl.value = "";
+  coverSource.value = "";
+  coverFromSec.value = 0;
+  coverAutoTried.value = false;
+  coverList.value = [];
   return true;
 };
 
@@ -237,8 +466,149 @@ const afterReadCover = async (item: any) => {
   if (!file) return;
   try {
     coverUrl.value = await videoStore.uploadCover(file);
+    coverSource.value = "file";
   } catch (e) {
     showToast("封面上传失败");
+  }
+};
+
+/* ------------------------------ 从视频截取封面 ------------------------------ */
+const frameVideoRef = ref<HTMLVideoElement | null>(null);
+const videoObjectUrl = ref("");
+const showFramePicker = ref(false);
+const frameTime = ref(0);
+const frameMax = ref(0);
+const framePreview = ref("");
+const frameBlob = ref<Blob | null>(null);
+const applyingCover = ref(false);
+/** 封面来源：video-视频截帧，file-本地上传 */
+const coverSource = ref<"" | "video" | "file">("");
+const coverFromSec = ref(0);
+const coverAutoTried = ref(false);
+
+const releaseVideoUrl = () => {
+  if (videoObjectUrl.value) {
+    URL.revokeObjectURL(videoObjectUrl.value);
+    videoObjectUrl.value = "";
+  }
+};
+
+const ensureVideoMeta = () => new Promise<void>((resolve) => {
+  const el = frameVideoRef.value;
+  if (!el || el.readyState >= 1) {
+    resolve();
+    return;
+  }
+  const done = () => resolve();
+  el.addEventListener("loadedmetadata", done, {once: true});
+  el.addEventListener("error", done, {once: true});
+  window.setTimeout(done, 3000);
+});
+
+/** 用 canvas 从当前视频里截一帧，返回 jpeg Blob */
+const sampleFrame = (timeSec: number) => new Promise<Blob | null>((resolve) => {
+  const el = frameVideoRef.value;
+  if (!el || !el.videoWidth) {
+    resolve(null);
+    return;
+  }
+  const draw = () => {
+    const width = Math.min(1080, el.videoWidth);
+    const height = Math.max(1, Math.round(width * (el.videoHeight || 9) / (el.videoWidth || 16)));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      resolve(null);
+      return;
+    }
+    try {
+      ctx.drawImage(el, 0, 0, width, height);
+    } catch (e) {
+      resolve(null);
+      return;
+    }
+    canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.92);
+  };
+  if (Math.abs(el.currentTime - timeSec) < 0.06) {
+    requestAnimationFrame(draw);
+    return;
+  }
+  const onSeeked = () => {
+    el.removeEventListener("seeked", onSeeked);
+    requestAnimationFrame(draw);
+  };
+  el.addEventListener("seeked", onSeeked);
+  try {
+    el.currentTime = timeSec;
+  } catch (e) {
+    el.removeEventListener("seeked", onSeeked);
+    resolve(null);
+  }
+});
+
+const openFramePicker = async () => {
+  if (!videoObjectUrl.value) {
+    showToast("请先选择视频文件");
+    return;
+  }
+  await ensureVideoMeta();
+  frameMax.value = Number.isFinite(frameVideoRef.value?.duration) ? (frameVideoRef.value?.duration || 0) : 0;
+  frameTime.value = Math.min(coverSource.value === "video" ? coverFromSec.value : 0.5, Math.max(frameMax.value - 0.1, 0));
+  showFramePicker.value = true;
+  await previewFrame();
+};
+
+const previewFrame = async () => {
+  framePreview.value = "";
+  const blob = await sampleFrame(frameTime.value);
+  if (!blob) return;
+  frameBlob.value = blob;
+  framePreview.value = URL.createObjectURL(blob);
+};
+
+/** 把当前帧传到封面桶，作为作品封面 */
+const applyFrame = async () => {
+  applyingCover.value = true;
+  try {
+    const blob = frameBlob.value || await sampleFrame(frameTime.value);
+    if (!blob) {
+      showToast("取帧失败，请换个时间点再试");
+      return;
+    }
+    const file = new File([blob], `cover-${Date.now()}.jpg`, {type: "image/jpeg"});
+    coverUrl.value = await videoStore.uploadCover(file);
+    coverSource.value = "video";
+    coverFromSec.value = frameTime.value;
+    coverList.value = [];
+    showFramePicker.value = false;
+    showToast(`已用第 ${frameTime.value.toFixed(1)} 秒的画面作为封面`);
+  } catch (e: any) {
+    showToast(e?.message || "封面生成失败，请重试");
+  } finally {
+    applyingCover.value = false;
+  }
+};
+
+/** 上传成功后自动截一帧当封面，省得用户再手动选 */
+const autoPickCover = async () => {
+  if (isAudio.value || coverAutoTried.value || coverUrl.value || !videoObjectUrl.value) return;
+  coverAutoTried.value = true;
+  await ensureVideoMeta();
+  const duration = Number.isFinite(frameVideoRef.value?.duration) ? (frameVideoRef.value?.duration || 0) : 0;
+  const time = duration > 0 ? Math.min(Math.max(duration * 0.1, 0.3), duration - 0.1) : 0.5;
+  const blob = await sampleFrame(time);
+  if (!blob) return;
+  try {
+    const file = new File([blob], `cover-${Date.now()}.jpg`, {type: "image/jpeg"});
+    coverUrl.value = await videoStore.uploadCover(file);
+    coverSource.value = "video";
+    coverFromSec.value = time;
+    frameTime.value = time;
+    frameMax.value = duration;
+  } catch (e) {
+    // 自动截帧失败不影响主流程，用户仍可手动截取或上传
   }
 };
 
@@ -273,7 +643,7 @@ const initDefaultAlbum = async () => {
 };
 
 const openAlbumPicker = () => {
-  if (!albums.length) {
+  if (!albums.value.length) {
     showToast("还没有专辑，请先创建专辑");
     return;
   }
@@ -290,6 +660,8 @@ const goCreateAlbum = () => {
   router.push({name: "albumCreate"});
 };
 
+const goCompose = () => router.push({name: "quickCompose"});
+
 const goBack = () => {
   if (window.history.length > 1) {
     router.back();
@@ -299,6 +671,12 @@ const goBack = () => {
 };
 
 const onSubmit = async () => {
+  // 发布请求在飞的时候不接第二次点击，避免重复建稿和后端报错
+  if (submitting.value) return;
+  if (uploading.value) {
+    showToast("文件还在上传，稍等一下");
+    return;
+  }
   if (!playUrl.value) {
     showToast("请先上传文件");
     return;
@@ -308,9 +686,9 @@ const onSubmit = async () => {
     openAlbumPicker();
     return;
   }
+  const album = selectedAlbum.value;
   submitting.value = true;
   try {
-    const album = selectedAlbum.value;
     await videoStore.videoCreator({
       title: title.value.trim(),
       description: description.value,
@@ -328,10 +706,10 @@ const onSubmit = async () => {
     } as any);
     localStorage.setItem(LAST_ALBUM_KEY, String(album.id));
     showToast(isAudio.value ? "音频已发布" : "视频已发布");
-    setTimeout(() => router.replace({name: "home"}), 600);
+    // 发布完直接回作品列表，而不是推荐页；submitting 保持 true 直到跳转完成
+    await router.replace({name: isAudio.value ? "myAudio" : "myVideo"});
   } catch (e: any) {
     showToast(e?.message || "发布失败，请重试");
-  } finally {
     submitting.value = false;
   }
 };
@@ -339,6 +717,11 @@ const onSubmit = async () => {
 onMounted(async () => {
   await loadAlbums();
   await initDefaultAlbum();
+});
+
+onBeforeUnmount(() => {
+  releaseVideoUrl();
+  if (framePreview.value) URL.revokeObjectURL(framePreview.value);
 });
 </script>
 
@@ -348,6 +731,36 @@ onMounted(async () => {
   background: #f5f5f5;
   padding-bottom: 5rem;
   box-sizing: border-box;
+}
+
+.qu-compose {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0.6rem 0.6rem 0;
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.7rem;
+  color: #fff;
+  background: linear-gradient(135deg, #ff8a5c 0%, #ee5b3f 55%, #d94a8c 100%);
+  box-shadow: 0 0.25rem 0.7rem rgba(238, 91, 63, 0.22);
+
+  &__title {
+    margin: 0;
+    font-size: 0.86rem;
+    font-weight: 700;
+  }
+
+  &__desc {
+    margin: 0.15rem 0 0;
+    font-size: 0.66rem;
+    opacity: 0.9;
+  }
+
+  &__arrow {
+    flex-shrink: 0;
+    opacity: 0.85;
+  }
 }
 
 .qu-card {
@@ -361,6 +774,10 @@ onMounted(async () => {
     font-weight: 600;
     color: #222;
     margin-bottom: 0.6rem;
+
+    &--inline {
+      margin-bottom: 0;
+    }
   }
 
   &__row {
@@ -368,6 +785,10 @@ onMounted(async () => {
     align-items: center;
     justify-content: space-between;
     padding: 0.35rem 0;
+
+    &--tight {
+      padding: 0.15rem 0;
+    }
   }
 
   &__label {
@@ -422,15 +843,144 @@ onMounted(async () => {
   }
 }
 
-.qu-cover-uploader {
+.qu-cover {
+  &__meta {
+    font-size: 0.7rem;
+    color: #999;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+
+    .van-uploader__wrapper {
+      width: 100%;
+    }
+  }
+
+  &__btn {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.4rem 0.7rem;
+    border-radius: 0.5rem;
+    border: 1px dashed #e6b39f;
+    color: #ee5b3f;
+    background: #fff7f2;
+    font-size: 0.75rem;
+    white-space: nowrap;
+
+    &--plain {
+      border-color: #d9d9d9;
+      color: #888;
+      background: #fafafa;
+    }
+
+    &.disabled {
+      opacity: 0.45;
+      border-color: #e2e2e2;
+      color: #aaa;
+      background: #f7f7f7;
+    }
+  }
+
+  &__tip {
+    margin: 0.4rem 0 0;
+    font-size: 0.66rem;
+    color: #b0b0b0;
+    line-height: 1.4;
+  }
+}
+
+/* 取帧弹层 */
+.qu-frame {
+  height: 100%;
   display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.4rem 0.7rem;
-  border: 1px dashed #d9d9d9;
-  border-radius: 0.5rem;
-  color: #888;
-  font-size: 0.75rem;
+  flex-direction: column;
+
+  &__source {
+    position: fixed;
+    left: -9999px;
+    top: 0;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.8rem 1rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    border-bottom: 1px solid #f2f2f2;
+  }
+
+  &__body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0.8rem 1rem 0.4rem;
+  }
+
+  &__preview {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #111;
+    border-radius: 0.6rem;
+    overflow: hidden;
+
+    img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+  }
+
+  &__loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    color: #ddd;
+    font-size: 0.75rem;
+  }
+
+  &__slider {
+    margin: 0.9rem 0.3rem 0.3rem;
+  }
+
+  &__meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.7rem;
+    color: #888;
+    padding: 0 0.3rem;
+  }
+
+  &__tip {
+    margin: 0.35rem 0 0;
+    font-size: 0.68rem;
+    color: #b0b0b0;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 0.6rem;
+    padding: 0.6rem 1rem calc(0.8rem + env(safe-area-inset-bottom));
+
+    .van-button {
+      flex: 1;
+    }
+  }
 }
 
 .qu-status {
@@ -443,6 +993,12 @@ onMounted(async () => {
 
   &--ok {
     color: #07c160;
+  }
+
+  &__relink {
+    margin-left: auto;
+    color: #ee5b3f;
+    font-weight: 500;
   }
 }
 
@@ -467,6 +1023,81 @@ onMounted(async () => {
   padding: 0.6rem 0.8rem calc(0.6rem + env(safe-area-inset-bottom));
   background: #fff;
   box-shadow: 0 -0.1rem 0.4rem rgba(0, 0, 0, 0.06);
+}
+
+/* ------------------------------ 背景音乐 ------------------------------ */
+.qu-bgm {
+  &__head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    min-width: 0;
+  }
+
+  &__hint {
+    font-size: 0.68rem;
+    color: #bbb;
+  }
+
+  &__dot {
+    width: 1.1rem;
+    height: 1.1rem;
+    border-radius: 50%;
+    flex-shrink: 0;
+    box-shadow: 0 0 6px rgba(0, 0, 0, 0.08) inset;
+  }
+
+  &__name {
+    font-weight: 500;
+    color: #222;
+  }
+
+  &__mood {
+    font-size: 0.66rem;
+    color: #999;
+    background: #f5f5f5;
+    padding: 0.05rem 0.3rem;
+    border-radius: 0.6rem;
+  }
+
+  &__panel {
+    margin-top: 0.3rem;
+    padding: 0.5rem 0.55rem;
+    background: #fbfbfd;
+    border-radius: 0.55rem;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.15rem 0 0.35rem;
+  }
+
+  &__row-label {
+    font-size: 0.75rem;
+    color: #444;
+    flex-shrink: 0;
+  }
+
+  &__slider {
+    flex: 1;
+    margin: 0 0.15rem;
+  }
+
+  &__value {
+    font-size: 0.7rem;
+    color: #888;
+    width: 2rem;
+    text-align: right;
+  }
+
+  &__tip {
+    margin: 0.15rem 0 0;
+    font-size: 0.68rem;
+    color: #a2a2a2;
+    line-height: 1.4;
+  }
 }
 
 .qu-picker {

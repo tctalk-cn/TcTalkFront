@@ -36,6 +36,10 @@ export interface MemberStatisticsInfo {
      */
     likesCount: number;
     /**
+     * 获赞数（后端 praised_count）
+     */
+    praisedCount: number;
+    /**
      * 作品数
      */
     worksCount: number;

@@ -104,7 +104,52 @@ export interface LiveChatMessage {
     giftCode?: string | null;
     giftEmoji?: string | null;
     giftCount?: number | null;
+    /** 被回复的消息 ID */
+    replyId?: number | null;
+    /** 被回复人昵称 */
+    replyName?: string | null;
+    /** 被回复内容摘要（≤120 字） */
+    replyContent?: string | null;
     createTime?: string;
+}
+
+/** 直播间成员状态 */
+export interface LiveRoomMember {
+    id: number;
+    room: string;
+    memberId: string;
+    name?: string | null;
+    /** 0 观众 / 1 主播 */
+    role: number;
+    /** 禁言到期时间，null 表示未禁言 */
+    mutedUntil?: string | null;
+    kicked: number;
+    banned: number;
+    muteReason?: string | null;
+    joinTime?: string;
+    activeTime?: string;
+    /** 剩余禁言秒数 */
+    mutedSeconds?: number;
+}
+
+/** 直播间公告 */
+export interface LiveRoomNotice {
+    room: string;
+    content: string;
+    operatorId?: string;
+    updateTime?: string;
+}
+
+/** 自己在直播间里的状态（前端轮询用） */
+export interface LiveMemberState {
+    room: string;
+    memberId: string;
+    member?: LiveRoomMember | null;
+    muted: boolean;
+    kicked: boolean;
+    banned: boolean;
+    host: boolean;
+    notice?: LiveRoomNotice | null;
 }
 
 /** 钻石余额 */

@@ -67,6 +67,10 @@ export class AlbumComment {
      */
     negativeFeedbackCount?: number;
     /**
+     * 推荐态度：1-推荐 2-一般 3-不行
+     */
+    recommendType?: number;
+    /**
      * 分享数
      */
     shareCount: number;
@@ -74,6 +78,10 @@ export class AlbumComment {
      * 点赞数量
      */
     praisedCount: number;
+    /**
+     * 前端标记：当前用户是否已点赞
+     */
+    __liked?: boolean;
     /**
      * 创建时间
      */

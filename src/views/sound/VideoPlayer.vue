@@ -251,7 +251,10 @@ const initPlayer = () => {
   const videoDOM = videoRef.value;
   if (!videoDOM) return;
 
-  if (props.video.hlsUrl && props.video.hlsUrl.endsWith(".m3u8")) {
+  // 播放地址带短时效签名（?memberId=&expire=&sign=），不能直接用 endsWith('.m3u8') 判断
+  const isM3u8 = (url?: string) => !!url && /\.m3u8(\?|$)/i.test(url)
+
+  if (isM3u8(props.video.hlsUrl)) {
     if (Hls.isSupported()) {
       if (hls) {
         hls.destroy();
@@ -333,9 +336,12 @@ onMounted(async () => {
   const currentTimeDOM = currentTimeRef.value;
   const progressDOM = progressRef.value;
   initPlayer();
-  // 进入即播放
-  tryAutoplay();
   videoDOM.addEventListener("play", play);
+
+  // 兜底：manifest 就绪时 play() 若被打断，等首帧可播再补一次
+  videoDOM.addEventListener("canplay", () => {
+    if (videoDOM.paused) safePlay(videoDOM);
+  }, { once: true });
 
   // 暂停或者在缓冲后准备重新开始播放时触发
   videoDOM.addEventListener("playing", play);
@@ -449,35 +455,30 @@ const sendBarrage = async () => {
   showDanMuDialog.value = false;
 }
 
+/**
+ * 自动播放：
+ * 必须等 m3u8 解析完（MANIFEST_PARSED）之后再调用，否则媒体源还没挂上，
+ * play() 会被后续 attachMedia/loadSource 打断并抛 AbortError，播放就卡住了。
+ * 浏览器的自动播放策略拦截有声播放时，统一在这里降级为静音播放，首次点击恢复声音。
+ */
 const safePlay = async (video: HTMLVideoElement) => {
   try {
     await video.play();
   } catch (err: any) {
-    // AbortError 是上一次 play() 被新的 loadSource 打断，属于正常时序，不打印
-    if (err?.name !== 'AbortError') {
-      console.warn("Play failed:", err);
-    }
-  }
-};
-
-/* 默认自动播放：浏览器策略拦截有声播放时降级为静音自动播放，首次点击恢复声音 */
-const tryAutoplay = async () => {
-  const videoDOM = videoRef.value;
-  if (!videoDOM) return;
-  try {
-    await videoDOM.play();
-  } catch (err: any) {
+    // AbortError：这一次 play() 被新的 loadSource 打断，交给下一次触发
     if (err?.name === 'AbortError') return;
-    videoDOM.muted = true;
     try {
-      await videoDOM.play();
+      video.muted = true;
+      await video.play();
       const unmute = () => {
-        videoDOM.muted = false;
+        video.muted = false;
         window.removeEventListener('pointerdown', unmute);
       };
       window.addEventListener('pointerdown', unmute);
-    } catch (e) {
-      console.warn('Autoplay blocked:', e);
+    } catch (e: any) {
+      if (e?.name !== 'AbortError') {
+        console.warn('Autoplay blocked:', e);
+      }
     }
   }
 };

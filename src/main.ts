@@ -45,7 +45,7 @@ import {
     FloatingPanel,
     DropdownMenu,
     DropdownItem,
-    Slider, Switch, Progress, Picker,
+    Slider, Switch, Progress, Picker, Circle,
     Empty,
     Rate
 } from 'vant';
@@ -168,6 +168,8 @@ app.use(Slider);
 app.use(Switch);
 // Progress 进度条
 app.use(Progress);
+// 环形进度（一键成片渲染进度）
+app.use(Circle);
 // 选择框
 app.use(Picker);
 // 评分组件

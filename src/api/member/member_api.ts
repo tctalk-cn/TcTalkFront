@@ -77,7 +77,31 @@ export async function useResetSignature(newSignature: string) {
         code: string,
         message: string,
         data: boolean,
-    }>("/member_api/member/resetPersonalizedSignature", {signature: newSignature});
+    }>("/member_api/member/resetPersonalizedSignature", {personalizedSignature: newSignature});
+}
+
+export async function useResetSchool(school: string) {
+    return await http.post<{
+        code: string,
+        message: string,
+        data: boolean,
+    }>("/member_api/member/resetSchool", {school: school});
+}
+
+export async function useResetCity(city: string) {
+    return await http.post<{
+        code: string,
+        message: string,
+        data: boolean,
+    }>("/member_api/member/resetCity", {city: city});
+}
+
+export async function useResetJob(job: string) {
+    return await http.post<{
+        code: string,
+        message: string,
+        data: boolean,
+    }>("/member_api/member/resetJob", {job: job});
 }
 
 export async function useMemberTags() {

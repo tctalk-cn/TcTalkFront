@@ -83,6 +83,20 @@ const router = createRouter({
                         component: () => import("@/views/creation/upload/QuickUpload.vue"),
                         meta: {showTabBar: false},
                     },
+                    // 一键成片（多素材混剪 + 转场 + 背景音乐）
+                    {
+                        path: '/creative/quickCompose',
+                        name: Pages.quickCompose,
+                        component: () => import("@/views/creation/compose/QuickCompose.vue"),
+                        meta: {showTabBar: false},
+                    },
+                    // 声音创作（我要录音 / 读短文 / 声音小记）
+                    {
+                        path: '/creative/voiceCreate',
+                        name: Pages.voiceCreate,
+                        component: () => import("@/views/creation/voice/VoiceCreate.vue"),
+                        meta: {showTabBar: false},
+                    },
                     // 搜索页（热搜 / 热点 / 儿童 / 有声书 / 历史）
                     {
                         path: '/search',
@@ -134,6 +148,12 @@ const router = createRouter({
                                 path: 'info',
                                 name: Pages.memberInfo,
                                 component: () => import("@/views/member/children/Info.vue"),
+                            },
+                            {
+                                // 我的课程
+                                path: 'myCourses',
+                                name: Pages.myCourses,
+                                component: () => import("@/views/member/children/MyCourses.vue"),
                             },
                             {
                                 // 设置用户名称
@@ -202,7 +222,29 @@ const router = createRouter({
                                 name: Pages.myNotes,
                                 component: () => import("@/views/creation/notes/Index.vue"),
                             },
+                            {
+                                path: 'myTemplate',
+                                name: Pages.myTemplate,
+                                component: () => import("@/views/creation/template/Square.vue"),
+                            },
                         ]
+                    },
+                    // 创作中心-一键成片（填槽与成片记录是全屏页，不挂在中心 tab 下）
+                    {
+                        path: '/creative/templateApply',
+                        name: Pages.templateApply,
+                        component: () => import("@/views/creation/template/Apply.vue"),
+                        meta: {
+                            showTabBar: false
+                        },
+                    },
+                    {
+                        path: '/creative/templateWorks',
+                        name: Pages.templateWorks,
+                        component: () => import("@/views/creation/template/Works.vue"),
+                        meta: {
+                            showTabBar: false
+                        },
                     },
                     // 创作中心-专辑明细
                     {
@@ -331,6 +373,24 @@ const router = createRouter({
                             },
                         ],
                     },
+                    // 游戏中心
+                    {
+                        path: '/game/center',
+                        name: Pages.gameCenter,
+                        component: () => import("@/views/game/GameCenter.vue"),
+                        meta: {
+                            showTabBar: false
+                        },
+                    },
+                    // 主播主页（介绍 / 专辑 / 主播的伙伴）
+                    {
+                        path: '/streamer/streamerDetail',
+                        name: Pages.streamerDetail,
+                        component: () => import("@/views/streamer/StreamerDetail.vue"),
+                        meta: {
+                            showTabBar: false
+                        },
+                    },
                     // 我的-积分商城
                     {
                         path: '/shop',
@@ -367,6 +427,20 @@ const router = createRouter({
                         name: Pages.download,
                         component: () => import("@/views/download/AppDownload.vue"),
                     },
+                    // 我的-个性装扮
+                    {
+                        path: '/dress',
+                        name: Pages.dressUp,
+                        component: () => import("@/views/dress/DressUp.vue"),
+                        meta: {showTabBar: false},
+                    },
+                    // 我的-必火推广
+                    {
+                        path: '/promotion',
+                        name: Pages.promotion,
+                        component: () => import("@/views/promotion/Promotion.vue"),
+                        meta: {showTabBar: false},
+                    },
                     // 首页分类页（有声小说/儿童故事等，路由只带英文 code）
                     {
                         path: '/category/:code',
@@ -400,6 +474,13 @@ const router = createRouter({
                         path: '/balance',
                         name: Pages.balance,
                         component: () => import("@/views/balance/MyBalance.vue"),
+                        meta: {showTabBar: false},
+                    },
+                    // 我的-创作收益
+                    {
+                        path: '/creation/income',
+                        name: Pages.creatorIncome,
+                        component: () => import("@/views/member/income/CreatorIncome.vue"),
                         meta: {showTabBar: false},
                     },
                     // 创作中心-我的作品（统计数字「作品」入口）

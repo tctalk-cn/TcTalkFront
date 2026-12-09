@@ -5,7 +5,7 @@
       <span class="album-publish__badge"><van-icon name="plus"/></span>
       <span class="album-publish__text">
         <b>发布作品</b>
-        <i>音频、视频都能发到专辑</i>
+        <i>上传、录音、朗读、小记，都能发到专辑</i>
       </span>
       <span class="album-publish__cta">立即发布<van-icon name="arrow"/></span>
     </button>
@@ -72,20 +72,17 @@
           <van-icon name="cross" class="publish-pop__close" @click="showUploadType = false"/>
         </header>
 
-        <div class="publish-pop__types">
-          <button type="button" class="publish-type publish-type--audio" @click="chooseType('audio')">
-            <span class="publish-type__icon"><van-icon name="music-o"/></span>
-            <span class="publish-type__title">上传音频</span>
-            <span class="publish-type__desc">mp3 / m4a / wav · 200MB 内</span>
-            <span class="publish-type__go">去上传<van-icon name="arrow"/></span>
-          </button>
-          <button type="button" class="publish-type publish-type--video" @click="chooseType('video')">
-            <span class="publish-type__icon"><van-icon name="video-o"/></span>
-            <span class="publish-type__title">上传视频</span>
-            <span class="publish-type__desc">mp4 / mov · 200MB 内</span>
-            <span class="publish-type__go">去上传<van-icon name="arrow"/></span>
-          </button>
-        </div>
+        <PublishModes variant="panel" @select="onSelectMode"/>
+
+        <!-- 一键成片：套模板把已有声音/视频重新加工成片 -->
+        <button type="button" class="publish-pop__template" @click="goTemplate">
+          <span class="publish-pop__template-icon"><van-icon name="play-circle-o"/></span>
+          <span class="publish-pop__template-text">
+            <b>一键成片</b>
+            <i>套模板自动出片，选一段声音或视频就能生成</i>
+          </span>
+          <span class="publish-pop__template-cta">去创作<van-icon name="arrow"/></span>
+        </button>
 
         <p class="publish-pop__tip">发布前请确认内容版权，通过审核后自动上架</p>
       </div>
@@ -100,6 +97,7 @@ import {Album} from "@/models/album.ts";
 import {useRouter} from "vue-router";
 import {Pages} from "@/router/pages";
 import AlbumItem from "@/views/creation/album/components/AlbumItem.vue";
+import PublishModes, {type PublishModeKey} from "@/views/creation/components/PublishModes.vue";
 
 const router = useRouter();
 const {loadAlbums, deleteAlbum} = useAlbumStore();
@@ -188,9 +186,23 @@ const goUpload = (type: 'audio' | 'video', album?: Album | null) => {
   router.push({name: Pages.quickUpload, query});
 };
 
-const chooseType = (type: 'audio' | 'video') => {
+// 一键成片：跳到创作中心的模板广场，套模板生成后可再发布到专辑
+const goTemplate = () => {
   showUploadType.value = false;
-  goUpload(type, activeAlbum.value);
+  router.push('/creative/center/myTemplate');
+};
+
+const onSelectMode = (mode: PublishModeKey) => {
+  showUploadType.value = false;
+  if (mode === 'audio' || mode === 'video') {
+    goUpload(mode, activeAlbum.value);
+    return;
+  }
+  const query: Record<string, string> = {mode};
+  if (activeAlbum.value?.id) {
+    query.albumId = String(activeAlbum.value.id);
+  }
+  router.push({name: Pages.voiceCreate, query});
 };
 
 // 专辑详情链接（与卡片点击跳转保持一致）
@@ -411,88 +423,80 @@ const onMoreSelect = async (action: { key: string }) => {
     color: #98a2b3;
   }
 
-  &__types {
-    display: flex;
-    gap: 0.6rem;
-  }
-
   &__tip {
     margin: 0.7rem 0 0;
     text-align: center;
     font-size: 0.66rem;
     color: #939dac;
   }
-}
 
-.publish-type {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.18rem;
-  padding: 0.75rem 0.7rem 0.65rem;
-  border: 1px solid transparent;
-  border-radius: 0.9rem;
-  text-align: left;
-  cursor: pointer;
+  /* 一键成片入口：主推，用渐变实底和上面的白底模式卡区分 */
+  &__template {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    margin-top: 0.55rem;
+    padding: 0.55rem 0.6rem;
+    border: 0;
+    border-radius: 0.8rem;
+    background: linear-gradient(135deg, #4aa3f5, #1f6fd0);
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    box-shadow: 0 0.2rem 0.55rem rgba(31, 111, 208, 0.28);
 
-  &__icon {
+    &:active {
+      opacity: 0.9;
+    }
+  }
+
+  &__template-icon {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 1.85rem;
-    height: 1.85rem;
-    border-radius: 0.58rem;
-    font-size: 1rem;
+    width: 1.7rem;
+    height: 1.7rem;
+    flex: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.22);
     color: #fff;
-    margin-bottom: 0.1rem;
+    font-size: 0.95rem;
   }
 
-  &__title {
-    font-size: 0.83rem;
-    font-weight: 600;
-    color: #1f2b3d;
+  &__template-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    flex: 1;
+    min-width: 0;
+
+    b {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    i {
+      font-style: normal;
+      font-size: 0.62rem;
+      color: rgba(255, 255, 255, 0.86);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
   }
 
-  &__desc {
-    font-size: 0.64rem;
-    line-height: 1.35;
-    color: #6b7789;
-  }
-
-  &__go {
+  &__template-cta {
     display: inline-flex;
     align-items: center;
-    gap: 0.1rem;
-    margin-top: 0.28rem;
-    font-size: 0.66rem;
-    font-weight: 600;
-  }
-
-  &--audio {
-    background: linear-gradient(150deg, #eef6ff 0%, #dcebff 100%);
-    border-color: #d3e4ff;
-
-    .publish-type__icon {
-      background: linear-gradient(140deg, #6ea8ff 0%, #3178c6 100%);
-    }
-
-    .publish-type__go {
-      color: #3178c6;
-    }
-  }
-
-  &--video {
-    background: linear-gradient(150deg, #fff3f0 0%, #ffe3dd 100%);
-    border-color: #ffd9d1;
-
-    .publish-type__icon {
-      background: linear-gradient(140deg, #ff9a86 0%, #e2523f 100%);
-    }
-
-    .publish-type__go {
-      color: #d4513f;
-    }
+    gap: 0.08rem;
+    flex: none;
+    padding: 0.14rem 0.45rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.2);
+    color: #fff;
+    font-size: 0.62rem;
   }
 }
 </style>

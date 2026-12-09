@@ -11,24 +11,11 @@
     <div class="publish-sheet">
       <header class="publish-sheet__head">
         <h2 class="publish-sheet__title">发布作品</h2>
-        <p class="publish-sheet__subtitle">音频、视频都能发，选一种开始创作</p>
+        <p class="publish-sheet__subtitle">上传、录音、朗读、小记，选一种开始创作</p>
       </header>
 
       <!-- 发布类型 -->
-      <section class="publish-sheet__types">
-        <button type="button" class="type-card type-card--audio" @click="goUpload('audio')">
-          <span class="type-card__icon"><van-icon name="music-o"/></span>
-          <span class="type-card__title">上传音频</span>
-          <span class="type-card__desc">mp3 / m4a / wav · 200MB 内</span>
-          <span class="type-card__go">去发布<van-icon name="arrow"/></span>
-        </button>
-        <button type="button" class="type-card type-card--video" @click="goUpload('video')">
-          <span class="type-card__icon"><van-icon name="video-o"/></span>
-          <span class="type-card__title">上传视频</span>
-          <span class="type-card__desc">mp4 / mov · 200MB 内</span>
-          <span class="type-card__go">去发布<van-icon name="arrow"/></span>
-        </button>
-      </section>
+      <PublishModes @select="onSelectMode"/>
 
       <!-- 走进AI -->
       <section class="publish-sheet__ai">
@@ -60,6 +47,10 @@
           <span class="section-head__title">更多创作</span>
         </div>
         <div class="tool-grid">
+          <button type="button" class="tool tool--primary" @click="goPage('/creative/quickCompose')">
+            <span class="tool__icon"><van-icon name="play-circle-o"/></span>
+            <span class="tool__text">一键成片</span>
+          </button>
           <button type="button" class="tool" @click="goPage('/creative/albumCreate')">
             <span class="tool__icon"><van-icon name="diamond-o"/></span>
             <span class="tool__text">创作专辑</span>
@@ -86,6 +77,7 @@
 import {useRouter} from "vue-router";
 import {showToast} from "vant";
 import {Pages} from "@/router/pages.ts";
+import PublishModes, {type PublishModeKey} from "@/views/creation/components/PublishModes.vue";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -98,6 +90,15 @@ const router = useRouter();
 const goUpload = (type: 'audio' | 'video') => {
   emit('update:modelValue', false);
   router.push({name: Pages.quickUpload, query: {type}});
+};
+
+const onSelectMode = (mode: PublishModeKey) => {
+  emit('update:modelValue', false);
+  if (mode === 'audio' || mode === 'video') {
+    router.push({name: Pages.quickUpload, query: {type: mode}});
+    return;
+  }
+  router.push({name: Pages.voiceCreate, query: {mode}});
 };
 
 const goPage = (path: string) => {
@@ -166,85 +167,6 @@ const onAdClick = (ad: AiAd) => showToast(`${ad.tag}即将上线，敬请期待`
     margin: 0.25rem 0 0;
     font-size: 0.75rem;
     color: #75808f;
-  }
-}
-
-.publish-sheet__types {
-  display: flex;
-  gap: 0.6rem;
-  margin-bottom: 0.9rem;
-}
-
-.type-card {
-  position: relative;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.2rem;
-  padding: 0.8rem 0.75rem 0.7rem;
-  border-radius: 0.9rem;
-  border: 1px solid transparent;
-  text-align: left;
-  cursor: pointer;
-
-  &__icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.9rem;
-    height: 1.9rem;
-    border-radius: 0.6rem;
-    font-size: 1.05rem;
-    color: #fff;
-    margin-bottom: 0.15rem;
-  }
-
-  &__title {
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: #1f2b3d;
-  }
-
-  &__desc {
-    font-size: 0.65rem;
-    color: #6b7789;
-    line-height: 1.4;
-  }
-
-  &__go {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.1rem;
-    margin-top: 0.3rem;
-    font-size: 0.68rem;
-    font-weight: 600;
-  }
-
-  &--audio {
-    background: linear-gradient(150deg, #eef6ff 0%, #dcebff 100%);
-    border-color: #d3e4ff;
-
-    .type-card__icon {
-      background: linear-gradient(140deg, #6ea8ff 0%, #3178c6 100%);
-    }
-
-    .type-card__go {
-      color: #3178c6;
-    }
-  }
-
-  &--video {
-    background: linear-gradient(150deg, #fff3f0 0%, #ffe3dd 100%);
-    border-color: #ffd9d1;
-
-    .type-card__icon {
-      background: linear-gradient(140deg, #ff9a86 0%, #e2523f 100%);
-    }
-
-    .type-card__go {
-      color: #d4513f;
-    }
   }
 }
 
@@ -351,8 +273,8 @@ const onAdClick = (ad: AiAd) => showToast(`${ad.tag}即将上线，敬请期待`
 
 .tool-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.5rem;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.4rem;
 }
 
 .tool {
@@ -360,7 +282,7 @@ const onAdClick = (ad: AiAd) => showToast(`${ad.tag}即将上线，敬请期待`
   flex-direction: column;
   align-items: center;
   gap: 0.3rem;
-  padding: 0.6rem 0.2rem;
+  padding: 0.6rem 0.1rem;
   border: 1px solid #e8ecf3;
   border-radius: 0.8rem;
   background: #fff;
@@ -381,6 +303,24 @@ const onAdClick = (ad: AiAd) => showToast(`${ad.tag}即将上线，敬请期待`
   &__text {
     font-size: 0.68rem;
     color: #3d4a5d;
+    white-space: nowrap;
+  }
+
+  /* 一键成片是主推入口，用实心渐变和其余工具区分开 */
+  &--primary {
+    border-color: transparent;
+    background: linear-gradient(140deg, #eef4ff 0%, #dbe9ff 100%);
+
+    .tool__icon {
+      background: linear-gradient(135deg, #4aa3f5, #1f6fd0);
+      color: #fff;
+      box-shadow: 0 0.15rem 0.4rem rgba(31, 111, 208, 0.32);
+    }
+
+    .tool__text {
+      color: #1f6fd0;
+      font-weight: 600;
+    }
   }
 }
 </style>

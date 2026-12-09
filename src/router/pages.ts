@@ -15,6 +15,8 @@ export const Pages = {
     discover: 'discover',
     subscriber: 'subscriber',
     quickUpload: 'quickUpload',
+    quickCompose: 'quickCompose',
+    voiceCreate: 'voiceCreate',
     audioDetail: 'audioDetail',
     login: 'login',
 
@@ -22,6 +24,7 @@ export const Pages = {
     member: 'member',
     homeMember: 'homeMember',
     memberInfo: 'memberInfo',
+    myCourses: 'myCourses',
     profileInfo: 'profileInfo',
     profileSetUsername: 'profileSetUsername',
     profileSetNickname: 'profileSetNickname',
@@ -44,6 +47,10 @@ export const Pages = {
     myDynamic: 'myDynamic',
     myFavorites: 'myFavorites',
     myNotes: 'myNotes',
+    // 创作中心-一键成片
+    myTemplate: 'myTemplate',
+    templateApply: 'templateApply',
+    templateWorks: 'templateWorks',
     albumCreativeDetail: 'albumCreativeDetail',
     albumCreativeVideoList: 'albumCreativeVideoList',
     albumCreativeCommentList: 'albumCreativeCommentList',
@@ -52,6 +59,10 @@ export const Pages = {
     albumVideoList: 'albumVideoList',
     albumCommentList: 'albumCommentList',
     albumShowList: "albumShowList",
+    // 主播主页
+    streamerDetail: 'streamerDetail',
+    // 游戏中心
+    gameCenter: 'gameCenter',
     albumSimilarRecommendList: 'albumSimilarRecommendList',
 
     albumVideoListForRecall: 'albumVideoListForRecall',
@@ -93,6 +104,9 @@ export const Pages = {
     favorites:'favorites',
     vipCard:'vipCard',
     download:'download',
+    // 我的-个性装扮 / 必火推广
+    dressUp:'dressUp',
+    promotion:'promotion',
     // 首页分类页
     categoryHome:'categoryHome',
     // 我的-历史记录 / 积分 / 权益 / 余额
@@ -100,6 +114,8 @@ export const Pages = {
     points:'points',
     benefit:'benefit',
     balance:'balance',
+    // 我的-创作收益
+    creatorIncome:'creatorIncome',
     // 创作中心-账号数据明细（作品/获赞/关注/粉丝）
     myWorksList:'myWorksList',
     myLikesDetail:'myLikesDetail',

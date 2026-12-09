@@ -101,7 +101,8 @@ const profileTabs: CenterTab[] = [
   {id: 4, label: '动态', name: 'dt', routeName: Pages.myDynamic},
   {id: 5, label: '收藏', name: 'favorites', routeName: Pages.myFavorites},
   {id: 6, label: '笔记', name: 'notes', routeName: Pages.myNotes},
-  {id: 7, label: '更多', name: 'more', icon: 'more-o'},
+  {id: 7, label: '成片', name: 'template', routeName: Pages.myTemplate},
+  {id: 8, label: '更多', name: 'more', icon: 'more-o'},
 ];
 const showUpload = ref(false);
 

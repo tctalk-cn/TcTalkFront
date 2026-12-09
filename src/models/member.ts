@@ -82,4 +82,14 @@ export interface UmsMember {
      * 二维码
      */
     qrCodeUrl: string;
+
+    /**
+     * 实名认证状态
+     */
+    authenticated: boolean;
+
+    /**
+     * 注册时间
+     */
+    createTime: string;
 }
