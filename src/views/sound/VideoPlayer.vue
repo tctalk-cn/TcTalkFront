@@ -12,6 +12,12 @@
       <!-- 字幕文件 -->
       <track src="" kind="subtitles" srclang="zh" label="中文">
     </video>
+    <!-- 转码还没完成时不要直接抛 HLS 网络错误，给个明确提示并自动重试 -->
+    <div v-if="transcoding" class="transcoding-mask">
+      <van-loading size="1.2rem" color="#fff"/>
+      <p class="transcoding-mask__title">视频正在转码</p>
+      <p class="transcoding-mask__tip">转完会自动开始播放，通常 1 分钟内</p>
+    </div>
     <div class="barrage">
       <SoundBarrage :opacity="isLive ? 1:0.75" ref="barrageRef"/>
     </div>
@@ -178,7 +184,7 @@ import {useVideoPlayerStore} from "@/stores/video_player.ts";
 import SoundBarrage from "@/views/sound/SoundBarrage.vue";
 import {formatDuration} from "@/utils/string.ts";
 import loading from "@/assets/images/loading.svg";
-import {onBeforeUnmount, onMounted, watch} from "vue";
+import {onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {Plus} from "@icon-park/vue-next";
 import IconPark from "@/components/common/IconPark.vue";
 import {MemberListenHistoryCreator} from "@/models/member_listen_history.ts";
@@ -247,6 +253,29 @@ const props = defineProps<{
 const emits = defineEmits(["handleComment", "handleAddAttend", "handlePraised", "handleCollection", "handleShare"]);
 
 
+/** 转码未完成时的占位提示，转好了自动开播 */
+const transcoding = ref(false);
+let transcodeTimer: number | null = null;
+let transcodeTries = 0;
+
+const clearTranscodeTimer = () => {
+  if (transcodeTimer) {
+    window.clearTimeout(transcodeTimer);
+    transcodeTimer = null;
+  }
+};
+
+/** 4 秒后重试一次，最多 20 次（约 80 秒），期间展示「正在转码」 */
+const scheduleTranscodeCheck = () => {
+  clearTranscodeTimer();
+  if (transcodeTries >= 20) return;
+  transcodeTries += 1;
+  transcodeTimer = window.setTimeout(() => {
+    transcodeTimer = null;
+    initPlayer();
+  }, 4000);
+};
+
 const initPlayer = () => {
   const videoDOM = videoRef.value;
   if (!videoDOM) return;
@@ -254,6 +283,13 @@ const initPlayer = () => {
   // 播放地址带短时效签名（?memberId=&expire=&sign=），不能直接用 endsWith('.m3u8') 判断
   const isM3u8 = (url?: string) => !!url && /\.m3u8(\?|$)/i.test(url)
 
+  // 刚发布的作品还在转码，后台还没生成 m3u8，这时不做任何 HLS 初始化
+  if (!isM3u8(props.video.hlsUrl)) {
+    transcoding.value = true;
+    scheduleTranscodeCheck();
+    return;
+  }
+  transcoding.value = false;
   if (isM3u8(props.video.hlsUrl)) {
     if (Hls.isSupported()) {
       if (hls) {
@@ -266,6 +302,7 @@ const initPlayer = () => {
         liveSyncDuration: 10,      // 直播才用，点播可以去掉
         fragLoadingTimeOut: 20000, // 分片加载超时
         manifestLoadingTimeOut: 20000,
+        maxBufferHole: 0.5,        // 容忍 0.5s 以内的小空洞，减少 bufferStalled
         enableWorker: true,        // 开启 web worker
         xhrSetup: (xhr, url) => {
           // 如果你需要带 cookie 或 token
@@ -291,24 +328,48 @@ const initPlayer = () => {
       });
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         console.log("Manifest loaded, start play");
+        transcoding.value = false;
+        transcodeTries = 0;
+        clearTranscodeTimer();
         safePlay(videoDOM);
       });
       hls.on(Hls.Events.ERROR, (event, data) => {
-        console.error("Hls error:", data);
-        if (data.fatal) {
-          switch (data.type) {
-            case Hls.ErrorTypes.NETWORK_ERROR:
-              console.error("fatal network error encountered, try to recover");
-              hls.startLoad();
-              break;
-            case Hls.ErrorTypes.MEDIA_ERROR:
-              console.error("fatal media error encountered, try to recover");
-              hls.recoverMediaError();
-              break;
-            default:
-              hls.destroy();
-              break;
+        if (!data.fatal) {
+          // bufferStalledError：数据其实已经缓冲好，只是 play() 被自动播放策略或上一次 loadSource 打断，
+          // 属于非致命告警。补一次播放即可，不要打成 error 刷屏。
+          if (data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
+            if (videoDOM.paused) safePlay(videoDOM);
+          } else {
+            console.debug("Hls non-fatal:", data.details);
           }
+          return;
+        }
+        console.error("Hls error:", data);
+        switch (data.type) {
+          case Hls.ErrorTypes.NETWORK_ERROR:
+            // manifest 404 基本就是后端转码还没出片，别当作错误一直 startLoad，改成等待重试
+            if (data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR
+                || data.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT) {
+              console.warn("manifest 尚未就绪，等待转码完成后自动重试");
+              transcoding.value = true;
+              try {
+                hls.stopLoad();
+              } catch (e) {
+                // ignore
+              }
+              scheduleTranscodeCheck();
+              break;
+            }
+            console.error("fatal network error encountered, try to recover");
+            hls.startLoad();
+            break;
+          case Hls.ErrorTypes.MEDIA_ERROR:
+            console.error("fatal media error encountered, try to recover");
+            hls.recoverMediaError();
+            break;
+          default:
+            hls.destroy();
+            break;
         }
       });
     } else if (videoDOM.canPlayType("application/vnd.apple.mpegurl")) {
@@ -484,6 +545,7 @@ const safePlay = async (video: HTMLVideoElement) => {
 };
 
 onBeforeUnmount(() => {
+  clearTranscodeTimer();
   try {
     if (videoRef.value) {
       // 解绑
@@ -521,6 +583,33 @@ const play = () => {
 
 </script>
 <style lang="scss" scoped>
+
+/* 转码未完成时的占位遮罩 */
+.transcoding-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  background: rgba(10, 12, 18, 0.66);
+  color: #fff;
+  backdrop-filter: blur(3px);
+
+  &__title {
+    margin: 0.2rem 0 0;
+    font-size: 0.86rem;
+    font-weight: 600;
+  }
+
+  &__tip {
+    margin: 0;
+    font-size: 0.7rem;
+    opacity: 0.75;
+  }
+}
 
 .video-player {
   position: relative;

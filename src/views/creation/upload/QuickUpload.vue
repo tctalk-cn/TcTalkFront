@@ -49,6 +49,100 @@
         </div>
       </section>
 
+      <!-- 音频试听：上传后直接能听，不用先发布 -->
+      <section v-if="isAudio && audioSrc" class="qu-card">
+        <div class="qu-card__row">
+          <div class="qu-bgm__head">
+            <span class="qu-card__title qu-card__title--inline">试听</span>
+            <span class="qu-bgm__hint">{{ uploading ? '本地预览' : '点击播放' }}</span>
+          </div>
+          <span class="qu-player__duration" v-if="audioTotal > 0">{{ formatDuration(audioTotal * 1000) }}</span>
+        </div>
+        <div class="qu-player">
+          <div class="qu-player__control">
+            <div class="qu-player__play" @click="toggleAudio">
+              <van-icon :name="audioPlaying ? 'pause' : 'play'"/>
+            </div>
+            <van-slider
+                v-model="audioProgress"
+                class="qu-player__slider"
+                :min="0"
+                :max="100"
+                :step="0.1"
+                bar-height="3px"
+                active-color="#ee5b3f"
+                @change="seekAudio"
+            />
+          </div>
+          <div class="qu-player__meta">
+            <span>{{ formatDuration(audioCurrent * 1000) }}</span>
+            <span>{{ formatDuration(audioTotal * 1000) }}</span>
+          </div>
+        </div>
+        <audio
+            ref="audioRef"
+            class="qu-player__source"
+            :src="audioSrc"
+            preload="metadata"
+            @loadedmetadata="onAudioLoaded"
+            @timeupdate="onAudioTimeUpdate"
+            @play="onAudioPlay"
+            @pause="onAudioPause"
+            @ended="onAudioPause"
+        />
+      </section>
+
+      <!-- 字幕：上传后自动调用后端识别，用户可以逐句修改 -->
+      <section v-if="isAudio" class="qu-card">
+        <div class="qu-card__row">
+          <div class="qu-bgm__head">
+            <span class="qu-card__title qu-card__title--inline">字幕</span>
+            <span class="qu-bgm__hint">{{ subtitleHint }}</span>
+          </div>
+          <van-switch v-model="subtitleEnabled" size="18px" active-color="#ee5b3f" @change="onSubtitleSwitch"/>
+        </div>
+
+        <template v-if="subtitleEnabled">
+          <div v-if="subtitleGenerating" class="qu-sub__state">
+            <van-loading size="1rem"/>
+            <span>正在识别音频，生成字幕…</span>
+          </div>
+          <div v-else-if="subtitleFailed" class="qu-sub__state qu-sub__state--error">
+            <van-icon name="warning-o"/>
+            <span class="qu-sub__error-text">{{ subtitleError || '字幕生成失败' }}</span>
+            <span class="qu-sub__link" @click="startManualSubtitles">手动添加</span>
+            <span class="qu-sub__link" @click="generateSubtitles">重试</span>
+          </div>
+          <template v-else>
+            <p v-if="!subtitleLines.length" class="qu-sub__tip">
+              {{ playUrl ? '还没有字幕，可以点「重新识别」或手动添加' : '音频上传完成后会自动识别并生成字幕' }}
+            </p>
+            <div v-if="subtitleLines.length" class="qu-sub__list">
+              <div v-for="(line, index) in subtitleLines" :key="index" class="qu-sub__item">
+                <span class="qu-sub__time" @click="seekTo(line.start)">{{ formatDuration(line.start) }}</span>
+                <van-field
+                    v-model="line.text"
+                    type="textarea"
+                    autosize
+                    maxlength="200"
+                    placeholder="这一句的台词"
+                    class="qu-sub__input"
+                />
+                <van-icon name="cross" class="qu-sub__del" @click="removeSubtitleLine(index)"/>
+              </div>
+            </div>
+            <div class="qu-sub__actions">
+              <span class="qu-sub__count">共 {{ subtitleLines.length }} 句</span>
+              <span class="qu-sub__link" @click="generateSubtitles">
+                {{ subtitleLines.length ? '重新识别' : '生成字幕' }}
+              </span>
+              <span class="qu-sub__link" @click="addSubtitleLine">添加一句</span>
+            </div>
+            <p class="qu-sub__tip">发布后字幕会跟随音频展示，听众可点句子跳转播放。</p>
+          </template>
+        </template>
+      </section>
+
       <!-- 背景音乐 -->
       <section class="qu-card">
         <div class="qu-card__row">
@@ -288,6 +382,7 @@ import type {Album} from "@/models/album.ts";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useVideoStore} from "@/stores/video_store.ts";
 import {type BgmTrack} from "@/api/creation/bgm_api.ts";
+import {type TranscriptPreview, usePreviewTranscript} from "@/api/creation/transcript_api.ts";
 import BgmPicker from "@/views/creation/components/BgmPicker.vue";
 
 const route = useRoute();
@@ -331,6 +426,197 @@ const applyingBgm = ref(false);
 /** 当前 playUrl 已经合成进去的音乐，用来在状态行展示 */
 const mergedBgmId = ref("");
 const mergedBgmName = ref("");
+
+/* ------------------------------ 音频试听 ------------------------------ */
+const audioRef = ref<HTMLAudioElement | null>(null);
+/** 本地文件对象地址：上传还没完成时也能先试听 */
+const audioPreviewUrl = ref("");
+const audioPlaying = ref(false);
+const audioProgress = ref(0);
+const audioCurrent = ref(0);
+const audioTotal = ref(0);
+/** 上传中先听本地文件；上传完成后优先听线上成品（可能已混入背景音乐） */
+const audioSrc = computed(() => (playUrl.value && !uploading.value ? playUrl.value : audioPreviewUrl.value));
+
+const releaseAudioUrl = () => {
+  if (audioPreviewUrl.value) {
+    URL.revokeObjectURL(audioPreviewUrl.value);
+    audioPreviewUrl.value = "";
+  }
+};
+
+const resetAudioPlayer = () => {
+  audioPlaying.value = false;
+  audioProgress.value = 0;
+  audioCurrent.value = 0;
+  audioTotal.value = 0;
+};
+
+const toggleAudio = () => {
+  const el = audioRef.value;
+  if (!el) return;
+  if (el.paused) {
+    el.play().catch(() => showToast("音频播放失败，请重新上传"));
+  } else {
+    el.pause();
+  }
+};
+
+const onAudioPlay = () => {
+  audioPlaying.value = true;
+};
+
+const onAudioPause = () => {
+  audioPlaying.value = false;
+};
+
+const onAudioLoaded = () => {
+  const el = audioRef.value;
+  if (!el) return;
+  audioTotal.value = Number.isFinite(el.duration)
+      ? el.duration
+      : (durationInMs.value || 0) / 1000;
+};
+
+const onAudioTimeUpdate = () => {
+  const el = audioRef.value;
+  if (!el) return;
+  audioCurrent.value = el.currentTime || 0;
+  if (!audioTotal.value && Number.isFinite(el.duration)) {
+    audioTotal.value = el.duration;
+  }
+  audioProgress.value = audioTotal.value
+      ? Math.min(100, (audioCurrent.value / audioTotal.value) * 100)
+      : 0;
+};
+
+/** 拖动进度条：按百分比换算成秒 */
+const seekAudio = (value: number | number[]) => {
+  const el = audioRef.value;
+  const percent = Array.isArray(value) ? Number(value[0]) : Number(value);
+  if (!el || !audioTotal.value) return;
+  el.currentTime = (audioTotal.value * percent) / 100;
+  audioCurrent.value = el.currentTime;
+};
+
+/** 点字幕句子跳转到对应时间并播放 */
+const seekTo = (ms: number) => {
+  const el = audioRef.value;
+  if (!el) return;
+  el.currentTime = Math.max(0, (ms || 0) / 1000);
+  el.play().catch(() => undefined);
+};
+
+/* ------------------------------ 字幕 ------------------------------ */
+interface SubtitleLine {
+  start: number;
+  end: number;
+  text: string;
+}
+
+const subtitleEnabled = ref(true);
+const subtitleGenerating = ref(false);
+const subtitleFailed = ref(false);
+const subtitleError = ref("");
+const subtitleLines = ref<SubtitleLine[]>([]);
+/** 当前音频是否已经自动识别过一次，避免重新合成 BGM 时覆盖用户改过的字幕 */
+const subtitleAutoTried = ref(false);
+
+const subtitleHint = computed(() => {
+  if (!subtitleEnabled.value) return "已关闭";
+  if (subtitleGenerating.value) return "识别中…";
+  if (subtitleFailed.value) return "生成失败";
+  if (subtitleLines.value.length) return `${subtitleLines.value.length} 句`;
+  return "自动识别";
+});
+
+const resetSubtitles = () => {
+  subtitleGenerating.value = false;
+  subtitleFailed.value = false;
+  subtitleError.value = "";
+  subtitleLines.value = [];
+  subtitleAutoTried.value = false;
+};
+
+const generateSubtitles = async () => {
+  if (!isAudio.value || !playUrl.value || subtitleGenerating.value) return;
+  subtitleGenerating.value = true;
+  subtitleFailed.value = false;
+  subtitleError.value = "";
+  try {
+    const res = await usePreviewTranscript(playUrl.value, durationInMs.value);
+    const data = (res as any)?.data as TranscriptPreview | undefined;
+    if (!data) {
+      throw new Error((res as any)?.message || "字幕生成失败");
+    }
+    const lines = (data.segments || [])
+        .filter((item) => item && String(item.text || "").trim())
+        .map((item) => ({
+          start: Math.max(0, Math.round(Number(item.start) || 0)),
+          end: Math.max(0, Math.round(Number(item.end) || 0)),
+          text: String(item.text).trim(),
+        }));
+    subtitleLines.value = lines;
+    if (data.status === 2 && lines.length) {
+      showToast(`已生成 ${lines.length} 句字幕`);
+    } else {
+      subtitleFailed.value = true;
+      subtitleError.value = data.errorMsg || (data.status === 4 ? "这段音频没有识别到语音" : "字幕生成失败");
+    }
+  } catch (e: any) {
+    subtitleFailed.value = true;
+    subtitleError.value = e?.message || "字幕生成失败，请重试";
+  } finally {
+    subtitleGenerating.value = false;
+    subtitleAutoTried.value = true;
+  }
+};
+
+/** 上传成功后自动跑一次，用户不用手动点 */
+const autoGenerateSubtitles = () => {
+  if (!isAudio.value || !subtitleEnabled.value || subtitleAutoTried.value || !playUrl.value) return;
+  generateSubtitles();
+};
+
+const onSubtitleSwitch = (value: boolean | string | number) => {
+  if (!value) return;
+  if (!subtitleLines.value.length && playUrl.value && !subtitleAutoTried.value) {
+    generateSubtitles();
+  }
+};
+
+const removeSubtitleLine = (index: number) => {
+  subtitleLines.value.splice(index, 1);
+};
+
+/** 识别失败时也能手动补字幕 */
+const startManualSubtitles = () => {
+  subtitleFailed.value = false;
+  subtitleError.value = "";
+  if (!subtitleLines.value.length) {
+    addSubtitleLine();
+  }
+};
+
+const addSubtitleLine = () => {
+  if (!isAudio.value) return;
+  const last = subtitleLines.value[subtitleLines.value.length - 1];
+  const start = last ? Math.max(last.end, last.start + 1500) : Math.max(0, Math.round(audioCurrent.value * 1000));
+  subtitleLines.value.push({start, end: start + 3000, text: ""});
+};
+
+/** 发布时把用户改过的字幕一起带给后端 */
+const subtitlePayload = computed(() => {
+  if (!isAudio.value || !subtitleEnabled.value) return {};
+  const lines = subtitleLines.value
+      .map((line) => ({...line, text: String(line.text || "").trim()}))
+      .filter((line) => line.text);
+  if (!lines.length) return {};
+  return {
+    transcriptSegments: JSON.stringify(lines),
+    transcriptText: lines.map((line) => line.text).join("\n"),
+  };
+});
 
 const formatDuration = (ms: number) => {
   const total = Math.round((ms || 0) / 1000);
@@ -387,8 +673,14 @@ const afterRead = async (item: any) => {
   coverAutoTried.value = false;
   coverList.value = [];
   releaseVideoUrl();
+  releaseAudioUrl();
+  resetAudioPlayer();
+  resetSubtitles();
   if (!isAudio.value) {
     videoObjectUrl.value = URL.createObjectURL(file);
+  } else {
+    // 音频先用本地文件试听，上传完成后自动切到线上地址
+    audioPreviewUrl.value = URL.createObjectURL(file);
   }
   await runUpload(file);
 };
@@ -429,6 +721,8 @@ const runUpload = async (file: File) => {
     }
     // 上传完顺手截一帧当封面，用户不满意再去「换一帧」
     await autoPickCover();
+    // 音频再顺手跑一次字幕识别，用户可逐句修改
+    autoGenerateSubtitles();
   } catch (e: any) {
     showToast(e?.message || "上传失败，请重试");
     fileList.value = [];
@@ -453,6 +747,9 @@ const onRemoveFile = () => {
   mergedBgmName.value = "";
   sourceFile.value = null;
   releaseVideoUrl();
+  releaseAudioUrl();
+  resetAudioPlayer();
+  resetSubtitles();
   coverUrl.value = "";
   coverSource.value = "";
   coverFromSec.value = 0;
@@ -703,6 +1000,8 @@ const onSubmit = async () => {
       albumName: album.name,
       mediaType: isAudio.value ? 1 : 0,
       tags: "",
+      // 上传页确认过的字幕，随作品一起入库，避免发布后再被异步转写覆盖
+      ...subtitlePayload.value,
     } as any);
     localStorage.setItem(LAST_ALBUM_KEY, String(album.id));
     showToast(isAudio.value ? "音频已发布" : "视频已发布");
@@ -721,6 +1020,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   releaseVideoUrl();
+  releaseAudioUrl();
   if (framePreview.value) URL.revokeObjectURL(framePreview.value);
 });
 </script>
@@ -1096,6 +1396,165 @@ onBeforeUnmount(() => {
     margin: 0.15rem 0 0;
     font-size: 0.68rem;
     color: #a2a2a2;
+    line-height: 1.4;
+  }
+}
+
+/* ------------------------------ 音频试听 ------------------------------ */
+.qu-player {
+  display: block;
+  margin-top: 0.45rem;
+  padding: 0.55rem 0.6rem;
+  background: #fbfbfd;
+  border-radius: 0.6rem;
+
+  &__control {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    height: 2rem;
+  }
+
+  &__play {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    background: linear-gradient(135deg, #ff8a5c, #ee5b3f);
+    box-shadow: 0 0.15rem 0.4rem rgba(238, 91, 63, 0.3);
+    font-size: 0.9rem;
+    flex-shrink: 0;
+  }
+
+  &__slider {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+
+  &__meta {
+    display: flex;
+    justify-content: space-between;
+    padding-left: 2.6rem;
+    font-size: 0.65rem;
+    color: #999;
+    margin-top: 0.15rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__duration {
+    font-size: 0.7rem;
+    color: #999;
+  }
+
+  &__source {
+    display: none;
+  }
+}
+
+/* ------------------------------ 字幕 ------------------------------ */
+.qu-sub {
+  &__state {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.5rem;
+    padding: 0.5rem 0.6rem;
+    background: #fbfbfd;
+    border-radius: 0.5rem;
+    font-size: 0.75rem;
+    color: #888;
+
+    &--error {
+      color: #c9553c;
+      background: #fff6f2;
+    }
+  }
+
+  &__error-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__link {
+    color: #ee5b3f;
+    font-size: 0.75rem;
+    font-weight: 500;
+    margin-left: auto;
+  }
+
+  &__list {
+    margin-top: 0.45rem;
+    max-height: 16rem;
+    overflow-y: auto;
+  }
+
+  &__item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    padding: 0.35rem 0;
+    border-bottom: 1px solid #f5f5f5;
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  &__time {
+    flex-shrink: 0;
+    font-size: 0.65rem;
+    color: #ee5b3f;
+    background: #fff3ee;
+    border-radius: 0.35rem;
+    padding: 0.1rem 0.3rem;
+    margin-top: 0.35rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    background: transparent;
+
+    :deep(.van-field__control) {
+      font-size: 0.78rem;
+      line-height: 1.4;
+      color: #333;
+    }
+  }
+
+  &__del {
+    flex-shrink: 0;
+    color: #c8c8c8;
+    margin-top: 0.3rem;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    margin-top: 0.5rem;
+
+    .qu-sub__link {
+      margin-left: 0;
+    }
+  }
+
+  &__count {
+    font-size: 0.7rem;
+    color: #999;
+    margin-right: auto;
+  }
+
+  &__tip {
+    margin: 0.4rem 0 0;
+    font-size: 0.66rem;
+    color: #b0b0b0;
     line-height: 1.4;
   }
 }

@@ -16,6 +16,37 @@ const router = createRouter({
                 name: Pages.audioDetail,
                 component: () => import("@/views/sound/AudioDetail.vue"),
             },
+            // 儿童学习
+            {
+                path: '/learn',
+                name: Pages.learnHome,
+                component: () => import("@/views/learn/LearnHome.vue"),
+            },
+            {
+                path: '/learn/curriculum/:id',
+                name: Pages.learnCurriculum,
+                component: () => import("@/views/learn/CurriculumDetail.vue"),
+            },
+            {
+                path: '/learn/report',
+                name: Pages.learnReport,
+                component: () => import("@/views/learn/WeeklyReport.vue"),
+            },
+            {
+                path: '/learn/records',
+                name: Pages.learnRecords,
+                component: () => import("@/views/learn/LearningRecords.vue"),
+            },
+            {
+                path: '/learn/entitlements',
+                name: Pages.learnEntitlements,
+                component: () => import("@/views/learn/Entitlements.vue"),
+            },
+            {
+                path: '/learn/child/:id',
+                name: Pages.learnChildForm,
+                component: () => import("@/views/learn/ChildForm.vue"),
+            },
             // 作品明细
             {
                 path: '/sound/soundDetail',
@@ -370,6 +401,12 @@ const router = createRouter({
                                 name: Pages.albumShowList,
                                 component: () => import("@/views/album/detail/ShowList.vue"),
                                 meta: {menu: Pages.albumShowList},
+                            },
+                            {
+                                path: 'albumTranscriptList',
+                                name: Pages.albumTranscriptList,
+                                component: () => import("@/views/album/detail/TranscriptList.vue"),
+                                meta: {menu: Pages.albumTranscriptList},
                             },
                         ],
                     },

@@ -59,6 +59,14 @@ export const Pages = {
     albumVideoList: 'albumVideoList',
     albumCommentList: 'albumCommentList',
     albumShowList: "albumShowList",
+    albumTranscriptList: "albumTranscriptList",
+    // 儿童学习
+    learnHome: 'learnHome',
+    learnCurriculum: 'learnCurriculum',
+    learnReport: 'learnReport',
+    learnRecords: 'learnRecords',
+    learnEntitlements: 'learnEntitlements',
+    learnChildForm: 'learnChildForm',
     // 主播主页
     streamerDetail: 'streamerDetail',
     // 游戏中心

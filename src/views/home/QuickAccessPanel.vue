@@ -133,6 +133,7 @@ const shortcuts: Shortcut[] = [
 ];
 
 const functions = [
+  {text: '儿童学习', icon: 'friends-o', to: '/learn'},
   {text: '我的订单', icon: 'orders-o', to: '/orderCenter/orders'},
   {text: '我的收藏', icon: 'star-o', to: '/favorites'},
   {text: '收听历史', icon: 'clock-o', to: '/readHistory'},

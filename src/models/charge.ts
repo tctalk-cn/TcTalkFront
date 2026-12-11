@@ -55,3 +55,19 @@ export interface AlbumPlayAuth {
     trialEpisodeCount: number;
     episodeIndex: number;
 }
+
+/**
+ * 我的课程（已购专辑）列表项
+ */
+export interface MyCourse {
+    entitlementId: number;
+    albumId: number;
+    creatorMemberId: number;
+    albumName: string;
+    coverUrl: string;
+    /** PURCHASE / VIP / PARTNER 等 */
+    source: string;
+    buyTime: string;
+    /** 为空表示永久有效 */
+    expireTime?: string | null;
+}

@@ -35,7 +35,7 @@
 </template>
 
 <script setup lang="ts">
-import {ref, watch} from 'vue'
+import {onActivated, ref, watch} from 'vue'
 import {showConfirmDialog, showToast} from 'vant'
 import {useRouter} from 'vue-router'
 import MediaItem from '@/views/creation/components/MediaItem.vue'
@@ -58,6 +58,7 @@ const loading = ref(false)
 const finished = ref(false)
 const refreshing = ref(false)
 const cursor = ref<string | number>(0)
+const loaded = ref(false)
 
 const loadData = async (type: 'load' | 'refresh' = 'load') => {
   if (type === 'refresh') {
@@ -83,8 +84,16 @@ const loadData = async (type: 'load' | 'refresh' = 'load') => {
   } finally {
     loading.value = false
     refreshing.value = false
+    loaded.value = true
   }
 }
+
+// 创作中心是 keepAlive 的，发布完回到列表时要重新拉一次，否则看不到刚发的作品
+onActivated(() => {
+  if (loaded.value && !loading.value) {
+    loadData('refresh')
+  }
+})
 
 const onRefresh = () => {
   refreshing.value = true

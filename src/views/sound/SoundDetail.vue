@@ -168,7 +168,7 @@ import AdSlot from "@/components/ad/AdSlot.vue";
 import {useVideoStore} from "@/stores/video_store.ts";
 import {useProfileStore} from "@/stores/member_store.ts";
 import {storeToRefs} from "pinia";
-import {computed, onMounted, ref, watch} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRoute} from "vue-router";
 import {showToast} from "vant";
 import {UmsMember} from "@/models/member.ts";
@@ -305,6 +305,43 @@ const loadDetail = async () => {
   isCollectByCurrentUser.value = favoriteResult.status === 'fulfilled' ? !!favoriteResult.value?.data : false;
 
   loading.value = false;
+  pollVideoPlayable();
+};
+
+/**
+ * 刚发布的视频要等后端转码出 HLS，这里每 5 秒取一次作品信息，
+ * 拿到 fullHlsUrl 就停，最多等约 2 分钟。
+ */
+let hlsPollTimer: number | null = null;
+let hlsPollTries = 0;
+
+const stopHlsPoll = () => {
+  if (hlsPollTimer) {
+    window.clearTimeout(hlsPollTimer);
+    hlsPollTimer = null;
+  }
+};
+
+const pollVideoPlayable = () => {
+  stopHlsPoll();
+  const media: any = mediaData.value;
+  if (!media || Number(media.mediaType) !== 0) return;
+  if (media.fullHlsUrl) return;
+  if (hlsPollTries >= 24) return;
+  hlsPollTries += 1;
+  hlsPollTimer = window.setTimeout(async () => {
+    hlsPollTimer = null;
+    try {
+      const fresh: any = await queryMediaById(creatorMemberId.value, mediaId.value);
+      if (fresh) {
+        mediaData.value = fresh;
+        if (fresh.fullHlsUrl) return;
+      }
+    } catch (e) {
+      // 单次失败继续等下一轮
+    }
+    pollVideoPlayable();
+  }, 5000);
 };
 
 onMounted(loadDetail);
@@ -312,9 +349,13 @@ onMounted(loadDetail);
 // 同一页面切换到其它作品（播放列表切集）时重新加载
 watch(() => route.query.mediaId, (newId, oldId) => {
   if (newId && newId !== oldId) {
+    hlsPollTries = 0;
+    stopHlsPoll();
     loadDetail();
   }
 });
+
+onBeforeUnmount(stopHlsPoll);
 
 /**
  * 关注 / 取消关注

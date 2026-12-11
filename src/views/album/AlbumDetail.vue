@@ -205,6 +205,11 @@ const mediaMenus: MenuItem[] = [
     name: 'albumShowList',
   },
   {
+    id: 5,
+    label: '逐字稿',
+    name: 'albumTranscriptList',
+  },
+  {
     id: 2,
     label: '视频',
     name: 'albumVideoList',

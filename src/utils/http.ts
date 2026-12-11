@@ -80,7 +80,7 @@ const normalizeError = (err: any) => {
 interface Http {
     get<T>(url: string, params?: unknown): Promise<T>;
 
-    post<T>(url: string, params?: unknown): Promise<T>;
+    post<T>(url: string, params?: unknown, options?: AxiosRequestConfig): Promise<T>;
 
     upload<T>(url: string, params: unknown): Promise<T>;
 
@@ -105,13 +105,16 @@ const http: Http = {
         });
     },
 
-    post(url, params) {
+    post(url, params, options) {
         return new Promise((resolve, reject) => {
             axios
                 .post(url, JSON.stringify(params), {
                         withCredentials: true,
+                        timeout: 20 * 1000,
+                        ...options,
                         headers: {
                             'Content-Type': 'application/json',
+                            ...(options?.headers || {}),
                         }
                     },
                 )

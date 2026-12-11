@@ -56,3 +56,24 @@ export function parseTranscriptSegments(transcript?: MediaTranscript | null): Me
         return []
     }
 }
+
+/**
+ * 专辑（课程）级逐字稿列表项。
+ * status：-1未转写 0待处理 1处理中 2成功 3失败 4跳过
+ */
+export interface AlbumTranscriptItem {
+    mediaId: number | string
+    creatorMemberId: number | string
+    mediaTitle?: string
+    mediaType?: number
+    durationInMs?: number
+    status: number
+    language?: string
+    charCount?: number
+    audioDurationMs?: number
+    costMs?: number
+    retryCount?: number
+    errorMsg?: string
+    fullText?: string
+    segments?: string | MediaTranscriptSegment[]
+}

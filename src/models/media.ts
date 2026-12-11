@@ -25,6 +25,8 @@ export interface MediaData {
     creatorMemberId: string;
     creatorNickname: string;
     mediaType: number;
+    /** 转码状态：3 表示失败，播放页据此提示 */
+    transcodeStatus?: number;
     position: number;
     albumId: string;
     albumName: string;

@@ -330,7 +330,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {showToast} from 'vant'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
@@ -350,16 +350,80 @@ import Hls from 'hls.js'
 import type {MediaData} from '@/models/media.ts'
 import type {Album} from '@/models/album.ts'
 import nofaceImage from '@/assets/images/noface.gif'
+import {reportProgress} from '@/api/learn/learn_api.ts'
+import {useLearnStore} from '@/stores/learn_store.ts'
 
 const route = useRoute()
 const router = useRouter()
 const videoStore = useVideoStore()
 const albumStore = useAlbumStore()
+const learnStore = useLearnStore()
 const numberFormat = useNumberFormat
 
 const mediaId = computed(() => String(route.query.mediaId || ''))
 const creatorMemberId = computed(() => String(route.query.creatorMemberId || ''))
 const albumId = computed(() => String(route.query.albumId || ''))
+
+// ------------------------------ 儿童学习进度上报 ------------------------------
+// 从课程页跳进来时会带上 curriculumId/itemId/startAt，据此做断点续播与学习时长上报
+const learnItemId = computed(() => Number(route.query.itemId) || 0)
+const learnCurriculumId = computed(() => Number(route.query.curriculumId) || 0)
+const learnStartAtMs = computed(() => Number(route.query.startAt) || 0)
+const inLearnMode = computed(() => learnItemId.value > 0)
+
+let listenedSeconds = 0
+let lastSampleTime = 0
+let lastReportAt = 0
+let learnResumed = false
+let learnReplayCount = 0
+
+async function reportLearnProgress(finished = 0) {
+  if (!inLearnMode.value) return
+  const childId = learnStore.currentChild?.id
+  if (!childId) return
+  const listenSec = Math.round(listenedSeconds)
+  if (!finished && listenSec < 5) return
+  resetLearnCounters()
+  try {
+    await reportProgress({
+      childId,
+      curriculumId: learnCurriculumId.value || undefined,
+      itemId: learnItemId.value,
+      albumId: Number(albumId.value) || undefined,
+      mediaId: Number(mediaId.value) || undefined,
+      positionMs: Math.round((audioRef.value?.currentTime || 0) * 1000),
+      listenSec,
+      finished,
+      replay: learnReplayCount,
+    })
+  } catch (e) {
+    // 学习进度上报失败不影响播放
+  }
+}
+
+function resetLearnCounters() {
+  listenedSeconds = 0
+  learnReplayCount = 0
+  lastReportAt = Date.now()
+}
+
+function sampleLearnTime(el: HTMLAudioElement) {
+  if (!inLearnMode.value || el.paused) {
+    lastSampleTime = el.currentTime
+    return
+  }
+  const delta = el.currentTime - lastSampleTime
+  // 拖动进度条会产生大跳变，只累计正常播放增量
+  if (delta > 0 && delta < 5) listenedSeconds += delta
+  lastSampleTime = el.currentTime
+  if (listenStoreReady() && Date.now() - lastReportAt > 30000) {
+    reportLearnProgress(0)
+  }
+}
+
+function listenStoreReady() {
+  return Boolean(learnStore.currentChild?.id)
+}
 
 const media = ref<Partial<MediaData>>({})
 const loading = ref(true)
@@ -444,6 +508,61 @@ const destroyHls = () => {
   pendingPlay = false
 }
 
+// 刚发布的作品 HLS 还在后台生成，直接起播必然 404。
+// 这里不报错，改为短轮询详情，转码完成后再自动建立播放源（必要时自动续播）。
+let sourceRetryTimer: number | undefined
+let sourceRetryCount = 0
+const SOURCE_RETRY_LIMIT = 100
+const SOURCE_RETRY_INTERVAL = 3000
+
+const clearSourceRetry = () => {
+  if (sourceRetryTimer) {
+    window.clearTimeout(sourceRetryTimer)
+    sourceRetryTimer = undefined
+  }
+}
+
+const scheduleSourceRetry = (tip?: string) => {
+  if (sourceRetryTimer) return
+  if (sourceRetryCount >= SOURCE_RETRY_LIMIT) {
+    showToast('音源还在处理中，请稍后刷新页面')
+    return
+  }
+  if (sourceRetryCount === 0 && tip) showToast(tip)
+  sourceRetryTimer = window.setTimeout(() => {
+    sourceRetryTimer = undefined
+    refreshMediaAndSource()
+  }, SOURCE_RETRY_INTERVAL)
+}
+
+const refreshMediaAndSource = async () => {
+  sourceRetryCount += 1
+  try {
+    const latest = await videoStore.queryMediaById(creatorMemberId.value, mediaId.value)
+    if (latest) {
+      media.value = latest
+      duration.value = (latest.durationInMs || 0) / 1000
+    }
+  } catch (e) {
+    // 网络抖动不打断轮询
+  }
+  if (media.value?.playUrl || media.value?.fullHlsUrl) {
+    const shouldPlay = pendingPlay
+    sourceRetryCount = 0
+    await prepareSource()
+    if (shouldPlay) {
+      pendingPlay = true
+      audioRef.value?.play().then(() => (playing.value = true)).catch(() => undefined)
+    }
+    return
+  }
+  if (Number(media.value?.transcodeStatus) === 3) {
+    showToast('音源处理失败，请稍后重试')
+    return
+  }
+  scheduleSourceRetry()
+}
+
 /**
  * 建立播放源：
  * 1. 有原始音源（mp3/mp4）直接给 audio.src，最省事也最稳；
@@ -453,21 +572,32 @@ const destroyHls = () => {
 const prepareSource = async () => {
   const el = audioRef.value
   if (!el) return
+  const wantPlay = pendingPlay
   destroyHls()
+  pendingPlay = wantPlay
   el.removeAttribute('src')
   el.load()
 
   const playUrl = media.value?.playUrl || ''
   const hlsUrl = media.value?.fullHlsUrl || ''
+  const transcodeStatus = Number(media.value?.transcodeStatus)
 
   if (playUrl) {
     // 极少数历史数据把播放地址写成了网关地址，统一换成本地代理，避免触发 Basic 认证弹窗
     el.src = playUrl.replace(/^https?:\/\/(localhost|127\.0\.0\.1):8000/, '')
     el.load()
+    sourceRetryCount = 0
     return
   }
   // 播放地址带短时效签名（?memberId=&expire=&sign=），不能直接用 endsWith('.m3u8') 判断
-  if (!hlsUrl || !/\.m3u8(\?|$)/i.test(hlsUrl)) return
+  if (!hlsUrl || !/\.m3u8(\?|$)/i.test(hlsUrl)) {
+    if (transcodeStatus === 3) {
+      showToast('音源处理失败，请稍后重试')
+    } else if (transcodeStatus === 0 || transcodeStatus === 1) {
+      scheduleSourceRetry('音源正在转码，完成后自动播放')
+    }
+    return
+  }
 
   if (!Hls.isSupported()) {
     // Safari 等原生支持 HLS 的浏览器，直接交给 audio
@@ -479,9 +609,15 @@ const prepareSource = async () => {
     const sameOriginUrl = hlsUrl.replace(/^https?:\/\/[^/]+/, '')
     const headers = getAuthHeaders()
     const resp = await fetch(sameOriginUrl, {headers})
+    if (resp.status === 404) {
+      // 后台刚写完地址但清单还没传完，等下一轮
+      scheduleSourceRetry('音源正在生成，稍后自动播放')
+      return
+    }
     if (!resp.ok) throw new Error(`m3u8 ${resp.status}`)
     const manifest = (await resp.text()).replace(/https?:\/\/(localhost|127\.0\.0\.1):8000/g, window.location.origin)
     if (!manifest.includes('#EXTM3U')) throw new Error('invalid m3u8')
+    sourceRetryCount = 0
 
     hlsBlobUrl = URL.createObjectURL(new Blob([manifest], {type: 'application/vnd.apple.mpegurl'}))
     hls = new Hls({
@@ -498,14 +634,22 @@ const prepareSource = async () => {
     hls.on(Hls.Events.ERROR, (_event, data) => {
       if (data?.fatal) {
         playing.value = false
-        showToast('音源加载失败')
+        if (data.response?.code === 404) {
+          scheduleSourceRetry('音源正在生成，稍后自动播放')
+        } else {
+          showToast('音源加载失败')
+        }
       }
     })
     hls.loadSource(hlsBlobUrl)
     hls.attachMedia(el)
   } catch (e) {
     console.error('加载 HLS 失败', e)
-    showToast('音源加载失败')
+    if (String((e as Error)?.message || '').includes('404')) {
+      scheduleSourceRetry('音源正在生成，稍后自动播放')
+    } else {
+      showToast('音源加载失败')
+    }
   }
 }
 
@@ -615,7 +759,20 @@ const episodeIndexLabel = computed(() => {
 })
 
 const onLoadedMetadata = () => {
-  duration.value = audioRef.value?.duration || (media.value?.durationInMs || 0) / 1000
+  const el = audioRef.value
+  duration.value = el?.duration || (media.value?.durationInMs || 0) / 1000
+  // 课程断点续播：只在首次进入时恢复一次
+  if (el && inLearnMode.value && !learnResumed && learnStartAtMs.value > 8000) {
+    learnResumed = true
+    const target = Math.min(learnStartAtMs.value / 1000, (el.duration || Infinity) - 1)
+    if (target > 0) {
+      el.currentTime = target
+      currentTime.value = target
+      showToast('已从上次听到的位置继续')
+    }
+  }
+  lastSampleTime = el?.currentTime || 0
+  lastReportAt = Date.now()
 }
 
 const onTimeUpdate = () => {
@@ -623,6 +780,7 @@ const onTimeUpdate = () => {
   if (!el || seeking.value) return
   currentTime.value = el.currentTime
   seekValue.value = el.duration ? Math.round((el.currentTime / el.duration) * 1000) : 0
+  sampleLearnTime(el)
 }
 
 const onSeek = (event: Event) => {
@@ -657,7 +815,17 @@ const skip = (seconds: number) => {
 
 const togglePlay = async () => {
   const el = audioRef.value
-  if (!el || !audioSrc.value) return
+  if (!el) return
+  if (!audioSrc.value) {
+    // 音源还没准备好（刚发布仍在转码），先记下播放意图，就绪后自动播
+    if (Number(media.value?.transcodeStatus) === 3) {
+      showToast('音源处理失败，请稍后重试')
+      return
+    }
+    pendingPlay = true
+    scheduleSourceRetry('音源正在转码，完成后自动播放')
+    return
+  }
   try {
     if (el.paused) {
       await el.play()
@@ -691,6 +859,8 @@ const toggleTranscript = () => {
 
 const onEnded = () => {
   playing.value = false
+  // 课程课时播完：上报完成，供周报统计
+  reportLearnProgress(1)
   // 播放列表顺序播放下一集
   const index = playlist.value.findIndex(item => String(item.id) === mediaId.value)
   if (index >= 0 && index < playlist.value.length - 1) {
@@ -823,6 +993,8 @@ const loadDetail = async () => {
     return
   }
   loading.value = true
+  clearSourceRetry()
+  sourceRetryCount = 0
   albumInfo.value = null
   playlist.value = []
   otherAlbums.value = []
@@ -866,6 +1038,7 @@ const loadDetail = async () => {
 }
 
 onMounted(async () => {
+  if (inLearnMode.value) learnStore.loadChildren().catch(() => undefined)
   await loadDetail()
   const el = audioRef.value
   if (!el) return
@@ -897,16 +1070,31 @@ watch(() => route.query.mediaId, async (newId, oldId) => {
   }
 })
 
-// 文字稿自动跟随当前句
+// 文字稿自动跟随当前句：只滚动文字稿内部容器，并把当前句放在中间
+const scrollToActiveLine = (behavior: ScrollBehavior = 'smooth') => {
+  const container = transcriptRef.value?.querySelector<HTMLElement>('.transcript__body')
+  const line = container?.querySelector<HTMLElement>('.transcript__line.is-active')
+  if (!container || !line) return
+  const target = line.offsetTop - (container.clientHeight - line.offsetHeight) / 2
+  container.scrollTo({top: Math.max(0, target), behavior})
+}
+
 watch(activeLine, () => {
   if (!showTranscript.value) return
-  const container = transcriptRef.value
-  const line = container?.querySelector<HTMLElement>('.transcript__line.is-active')
-  line?.scrollIntoView({behavior: 'smooth', block: 'nearest'})
+  // 等 DOM 上的 is-active 换到新的一行后再滚动，否则会滚到上一句
+  nextTick(() => scrollToActiveLine())
+})
+
+watch(showTranscript, (open) => {
+  if (open) {
+    nextTick(() => scrollToActiveLine('auto'))
+  }
 })
 
 onBeforeUnmount(() => {
+  reportLearnProgress(0)
   audioRef.value?.pause()
+  clearSourceRetry()
   destroyHls()
   clearTimer()
   clearTranscriptTimer()
@@ -1036,24 +1224,29 @@ onBeforeUnmount(() => {
   }
 
   &__body {
-    max-height: 6.4rem;
+    position: relative;
+    max-height: 8.8rem;
     margin-top: 0.35rem;
+    padding: 0.15rem 0.2rem 0.25rem;
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   &__line {
     display: flex;
     gap: 0.35rem;
-    margin: 0;
-    padding: 0.16rem 0;
+    margin: 0 -0.15rem;
+    padding: 0.2rem 0.3rem;
+    border-radius: 0.45rem;
     font-size: 0.75rem;
     line-height: 1.5;
     color: rgba(255, 255, 255, 0.5);
-    transition: color 0.2s ease;
+    transition: color 0.2s ease, background-color 0.2s ease;
 
     &.is-active {
       color: #fff;
       font-weight: 600;
+      background: rgba(255, 143, 192, 0.18);
     }
   }
 
@@ -1521,6 +1714,14 @@ onBeforeUnmount(() => {
 /* 评论 */
 .comment-card {
   padding-bottom: 0.3rem;
+
+  /* 评论组件默认按「整页评论区」做的绝对定位，嵌在详情页卡片里会脱离卡片浮到其他内容上，
+     这里改回文档流 + sticky，只在评论卡片范围内贴底显示 */
+  :deep(.comment-list-container) {
+    position: relative;
+    height: auto;
+    margin-bottom: 0;
+  }
 }
 
 /* 弹层 */
