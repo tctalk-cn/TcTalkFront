@@ -46,7 +46,7 @@
     </header>
     <div class="album-detail-content">
       <h2 class="album-detail-title">{{ albumInfo.name }}</h2>
-      <h3 class="album-detail-text">{{ albumInfo.description }}</h3>
+      <h3 class="album-detail-text" :style="{fontFamily: descriptionFontFamily}">{{ albumInfo.description }}</h3>
     </div>
     <div class="album-creator-team">
       <span>创作团队</span>
@@ -142,6 +142,10 @@ import {useRoute, useRouter} from "vue-router";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useProfileStore} from "@/stores/member_store.ts";
 import {MemberListenHistory} from "@/models/member_listen_history.ts";
+import {getDescriptionFontFamily} from "@/constants/description_fonts.ts";
+
+// 读者端简介字体：按作者选择的字体 key 还原
+const descriptionFontFamily = computed(() => getDescriptionFontFamily(albumInfo.value?.descriptionFont));
 
 const headerTitle = ref("专辑详情");
 // 是否展示专辑的分享面板

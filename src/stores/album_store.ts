@@ -89,6 +89,7 @@ function createEmptyAlbum(): Album {
         finished: false,
         original: true,
         description: "",
+        descriptionFont: 'system',
         createTime: "",
         updateTime: "",
         recommendCount: 0.0,
@@ -129,6 +130,16 @@ export const useAlbumStore = defineStore(
             }),
             getters: {},
             actions: {
+
+                /**
+                 * 清空新建专辑草稿。
+                 * draftAlbumInfo 会被 pinia-plugin-persistedstate 写入 localStorage，
+                 * 不主动重置的话，再次进入创建页会看到上一次的旧值。
+                 */
+                resetDraftAlbum() {
+                    this.draftAlbumInfo = createEmptyAlbum();
+                    this.attrWithVals = [];
+                },
 
                 // 加载专辑数据
                 async loadAlbums(beginAlbumId: string, pageSize: number) {

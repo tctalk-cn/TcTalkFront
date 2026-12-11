@@ -155,20 +155,15 @@
             <template #extra><span class="price-unit">元</span></template>
           </van-field>
         </header>
-        <header class="form-row">
-          <span class="form-row__label">前 N 集免费</span>
-          <span class="form-row__value ellipsis">试听引流，最多 {{ maxTrialEpisodes }} 集</span>
-          <van-stepper
-              v-model="draftAlbumInfo.trialEpisodeCount"
-              :min="0"
-              :max="maxTrialEpisodes"
-              :disabled="chargeLocked"
-              integer
-              class="fee-stepper"
-          />
+        <header class="form-row form-row--clickable" @click="openTrialStrategyPicker">
+          <span class="form-row__label">试听引流</span>
+          <span class="form-row__value ellipsis" :class="{placeholder: trialStrategy.type === 'NONE'}">
+            {{ trialStrategySummary }}
+          </span>
+          <van-icon name="arrow" class="form-row__arrow"/>
         </header>
         <p class="fee-tip" v-if="chargeLocked">收费资格已失效，价格与试听配置不可修改，可继续编辑其他信息</p>
-        <p class="fee-tip" v-else>前 {{ draftAlbumInfo.trialEpisodeCount || 0 }} 集可完整收听，其余作品需购买后解锁</p>
+        <p class="fee-tip" v-else>可设置前 N 集免费、指定区间免费或按周期配置，最多覆盖 {{ maxTrialEpisodes }} 集</p>
       </template>
     </section>
 
@@ -256,6 +251,89 @@
       </div>
     </van-popup>
 
+    <!--试听引流策略-->
+    <van-popup v-model:show="showTrialStrategyPicker" position="bottom" round class="trial-popup"
+               :style="{height: '78%'}">
+      <div class="popup-header">
+        <span>试听引流</span>
+        <van-icon name="cross" class="popup-header__close" @click="cancelTrialStrategyPicker"/>
+      </div>
+      <div class="trial-body">
+        <div class="trial-options">
+          <div v-for="option in trialStrategyOptions" :key="option.value"
+               class="trial-option" :class="{active: trialStrategy.type === option.value}"
+               @click="pickTrialStrategy(option.value)">
+            <span class="trial-option__main">
+              <span class="trial-option__name">{{ option.text }}</span>
+              <span class="trial-option__desc">{{ option.desc }}</span>
+            </span>
+            <van-icon v-if="trialStrategy.type === option.value" name="success" class="trial-option__check"/>
+          </div>
+        </div>
+
+        <div class="trial-config" v-if="!chargeLocked">
+          <!--前 N 集免费-->
+          <div v-if="trialStrategy.type === 'FIRST_N'" class="trial-config__block">
+            <p class="trial-config__hint">选择或自定义前多少集免费，最多 {{ maxTrialEpisodes }} 集</p>
+            <div class="trial-quick">
+              <button v-for="n in trialQuickNumbers" :key="n" type="button"
+                      class="trial-quick__item" :class="{active: trialStrategy.firstN === n}"
+                      @click="trialStrategy.firstN = n">前 {{ n }} 集
+              </button>
+            </div>
+            <div class="trial-config__row">
+              <span>免费集数</span>
+              <van-stepper v-model="trialStrategy.firstN" :min="1" :max="maxTrialEpisodes" integer/>
+            </div>
+          </div>
+
+          <!--指定区间免费-->
+          <div v-if="trialStrategy.type === 'RANGE'" class="trial-config__block">
+            <p class="trial-config__hint">设置从第几集到第几集免费，最多覆盖 {{ maxTrialEpisodes }} 集</p>
+            <div class="trial-config__row">
+              <span>开始集数</span>
+              <van-stepper v-model="trialStrategy.range.start" :min="1" :max="maxTrialEpisodes" integer/>
+            </div>
+            <div class="trial-config__row">
+              <span>结束集数</span>
+              <van-stepper v-model="trialStrategy.range.end" :min="1" :max="maxTrialEpisodes" integer/>
+            </div>
+          </div>
+
+          <!--按周期免费-->
+          <div v-if="trialStrategy.type === 'WEEKLY'" class="trial-config__block">
+            <p class="trial-config__hint">按星期设置不同的免费区间，同一天可命中多条规则</p>
+            <div v-for="(rule, index) in trialStrategy.weekly" :key="index" class="weekly-rule">
+              <div class="weekly-rule__head">
+                <span>规则 {{ index + 1 }}</span>
+                <van-icon v-if="trialStrategy.weekly.length > 1" name="delete-o"
+                          @click="removeWeeklyRule(index)"/>
+              </div>
+              <div class="weekly-days">
+                <button v-for="day in weekDays" :key="day.value" type="button"
+                        class="weekly-days__item" :class="{active: rule.days.includes(day.value)}"
+                        @click="toggleWeekDay(rule, day.value)">{{ day.label }}
+                </button>
+              </div>
+              <div class="trial-config__row">
+                <span>免费区间</span>
+                <div class="weekly-range">
+                  <van-stepper v-model="rule.start" :min="1" :max="maxTrialEpisodes" integer/>
+                  <span>至</span>
+                  <van-stepper v-model="rule.end" :min="1" :max="maxTrialEpisodes" integer/>
+                </div>
+              </div>
+            </div>
+            <button type="button" class="weekly-add" @click="addWeeklyRule">+ 添加一组周期规则</button>
+          </div>
+        </div>
+        <p class="trial-config__locked" v-if="chargeLocked">收费资格已失效，试听策略不可修改</p>
+      </div>
+      <div class="popup-footer">
+        <van-button type="primary" round block @click="confirmTrialStrategy">完成</van-button>
+      </div>
+    </van-popup>
+
     <!--付费资格说明-->
     <van-popup v-model:show="showQualification" position="bottom" round class="qualification-popup">
       <div class="popup-header">
@@ -324,7 +402,7 @@
 
 <script setup lang="ts">
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
-import {computed, onMounted, ref} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
 import AlertTip from "@/components/common/AlertTip.vue";
 import Loading from "@/components/common/Loading.vue";
 import {storeToRefs} from "pinia";
@@ -344,7 +422,8 @@ const {
   updateAlbum,
   queryAlbum,
   queryChargeQualification,
-  queryChargeConfig
+  queryChargeConfig,
+  resetDraftAlbum
 } = useAlbumStore();
 const {
   draftAlbumInfo,
@@ -422,7 +501,165 @@ const isCharge = computed(() => currentFeeType.value !== 'FREE');
 // 编辑已付费专辑且资格已失效时，价格与试听配置只读
 const chargeLocked = computed(() => Boolean(isEdit.value && isCharge.value && !qualification.value?.eligible));
 const qualificationRules = computed(() => qualification.value?.rules || []);
-const maxTrialEpisodes = computed(() => qualification.value?.maxTrialEpisodes || 3);
+const maxTrialEpisodes = computed(() => qualification.value?.maxTrialEpisodes || 10);
+
+// ---------------- 试听引流策略 ----------------
+type TrialStrategyType = 'NONE' | 'FIRST_N' | 'RANGE' | 'WEEKLY';
+interface TrialRange {
+  start: number;
+  end: number;
+}
+interface WeeklyTrialRule {
+  days: number[];
+  start: number;
+  end: number;
+}
+interface TrialStrategy {
+  type: TrialStrategyType;
+  firstN: number;
+  range: TrialRange;
+  weekly: WeeklyTrialRule[];
+}
+const createDefaultTrialStrategy = (): TrialStrategy => ({
+  type: 'NONE',
+  firstN: 0,
+  range: {start: 1, end: 3},
+  weekly: [{days: [1, 2], start: 1, end: 3}],
+});
+const trialStrategy = ref<TrialStrategy>(createDefaultTrialStrategy());
+const showTrialStrategyPicker = ref(false);
+const trialStrategyOptions: {value: TrialStrategyType; text: string; desc: string}[] = [
+  {value: 'NONE', text: '不开启', desc: '购买后收听全部内容'},
+  {value: 'FIRST_N', text: '前 N 集免费', desc: '从头开始连续免费 N 集'},
+  {value: 'RANGE', text: '指定区间免费', desc: '自定义从第几集到第几集免费'},
+  {value: 'WEEKLY', text: '按周期免费', desc: '按星期分别设置免费区间'},
+];
+const weekDays = [
+  {value: 1, label: '周一'},
+  {value: 2, label: '周二'},
+  {value: 3, label: '周三'},
+  {value: 4, label: '周四'},
+  {value: 5, label: '周五'},
+  {value: 6, label: '周六'},
+  {value: 7, label: '周日'},
+];
+const trialQuickNumbers = computed(() => {
+  const limit = maxTrialEpisodes.value;
+  const numbers = [1, 3, 5, 10].filter(n => n <= limit);
+  if (limit > 0 && !numbers.includes(limit)) numbers.push(limit);
+  return numbers.sort((a, b) => a - b);
+});
+const parseTrialStrategy = (raw?: string): TrialStrategy => {
+  const fallback = createDefaultTrialStrategy();
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || !['NONE', 'FIRST_N', 'RANGE', 'WEEKLY'].includes(parsed.type)) return fallback;
+    const weekly = Array.isArray(parsed.weekly) && parsed.weekly.length
+        ? parsed.weekly.map((rule: any) => ({
+          days: Array.isArray(rule.days)
+              ? rule.days.map(Number).filter((day: number) => day >= 1 && day <= 7) : [],
+          start: Number(rule.start) || 1,
+          end: Number(rule.end) || Number(rule.start) || 3,
+        }))
+        : fallback.weekly;
+    return {
+      type: parsed.type,
+      firstN: Number(parsed.firstN) || 0,
+      range: {
+        start: Number(parsed.range?.start) || 1,
+        end: Number(parsed.range?.end) || Number(parsed.range?.start) || 3,
+      },
+      weekly,
+    };
+  } catch (e) {
+    return fallback;
+  }
+};
+const dayLabel = (day: number) => weekDays.find(item => item.value === day)?.label || `周${day}`;
+const trialStrategySummary = computed(() => {
+  const strategy = trialStrategy.value;
+  if (strategy.type === 'NONE') return '未开启';
+  if (strategy.type === 'FIRST_N') return `前 ${strategy.firstN} 集免费`;
+  if (strategy.type === 'RANGE') return `第 ${strategy.range.start}-${strategy.range.end} 集免费`;
+  return strategy.weekly
+      .map(rule => `${rule.days.map(dayLabel).join('、')} ${rule.start}-${rule.end} 集`)
+      .join('；') || '未配置周期';
+});
+// 策略覆盖的最大集数，与 trialEpisodeCount 保持兼容（后端旧逻辑按前 N 集兜底）
+const maxCoveredTrialEpisodes = () => {
+  const strategy = trialStrategy.value;
+  if (strategy.type === 'FIRST_N') return strategy.firstN;
+  if (strategy.type === 'RANGE') return strategy.range.end;
+  if (strategy.type === 'WEEKLY') {
+    return strategy.weekly.reduce((max, rule) => Math.max(max, rule.end), 0);
+  }
+  return 0;
+};
+const syncTrialStrategyToDraft = () => {
+  draftAlbumInfo.value.trialRule = JSON.stringify(trialStrategy.value);
+};
+watch(trialStrategy, syncTrialStrategyToDraft, {deep: true});
+let trialStrategySnapshot: TrialStrategy | null = null;
+const openTrialStrategyPicker = () => {
+  trialStrategy.value = parseTrialStrategy(draftAlbumInfo.value.trialRule);
+  trialStrategySnapshot = JSON.parse(JSON.stringify(trialStrategy.value));
+  showTrialStrategyPicker.value = true;
+};
+const cancelTrialStrategyPicker = () => {
+  if (trialStrategySnapshot) {
+    trialStrategy.value = trialStrategySnapshot;
+  }
+  showTrialStrategyPicker.value = false;
+};
+const pickTrialStrategy = (type: TrialStrategyType) => {
+  trialStrategy.value.type = type;
+};
+const toggleWeekDay = (rule: WeeklyTrialRule, day: number) => {
+  rule.days = rule.days.includes(day) ? rule.days.filter(item => item !== day) : [...rule.days, day];
+  rule.days.sort((a, b) => a - b);
+};
+const addWeeklyRule = () => {
+  trialStrategy.value.weekly.push({days: [1], start: 1, end: Math.min(3, maxTrialEpisodes.value)});
+};
+const removeWeeklyRule = (index: number) => {
+  trialStrategy.value.weekly.splice(index, 1);
+};
+const confirmTrialStrategy = () => {
+  const strategy = trialStrategy.value;
+  const limit = maxTrialEpisodes.value;
+  if (chargeLocked.value) {
+    showTrialStrategyPicker.value = false;
+    return;
+  }
+  if (strategy.type === 'FIRST_N' && (strategy.firstN < 1 || strategy.firstN > limit)) {
+    showToast(`前 N 集免费需设置在 1 - ${limit} 集之间`);
+    return;
+  }
+  if (strategy.type === 'RANGE'
+      && (strategy.range.start < 1 || strategy.range.start > strategy.range.end || strategy.range.end > limit)) {
+    showToast(`免费区间需在 1 - ${limit} 集之间，且开始集数不大于结束集数`);
+    return;
+  }
+  if (strategy.type === 'WEEKLY') {
+    if (!strategy.weekly.length) {
+      showToast('请至少配置一组周期规则');
+      return;
+    }
+    for (const rule of strategy.weekly) {
+      if (!rule.days.length || rule.start < 1 || rule.start > rule.end || rule.end > limit) {
+        showToast(`每组规则需选择星期，且集数在 1 - ${limit} 之间`);
+        return;
+      }
+    }
+  }
+  syncTrialStrategyToDraft();
+  draftAlbumInfo.value.trialEpisodeCount = maxCoveredTrialEpisodes();
+  draftAlbumInfo.value.trialType = strategy.type === 'NONE' ? 'NONE' : 'EPISODE';
+  trialStrategySnapshot = null;
+  showTrialStrategyPicker.value = false;
+};
+
 const feeTypeOptions = computed(() => {
   const eligible = Boolean(qualification.value?.eligible);
   return [
@@ -480,11 +717,18 @@ const selectFeeType = (option: { value: string; disabled?: boolean }) => {
   draftAlbumInfo.value.feeType = option.value;
   draftAlbumInfo.value.paid = option.value !== 'FREE';
   if (option.value === 'FREE') {
+    trialStrategy.value.type = 'NONE';
+    trialStrategy.value.firstN = 0;
     draftAlbumInfo.value.trialEpisodeCount = 0;
     draftAlbumInfo.value.trialType = 'NONE';
-  } else if ((draftAlbumInfo.value.trialEpisodeCount || 0) > 0) {
+  } else if (trialStrategy.value.type === 'NONE') {
+    // 默认给付费专辑一个小额试听，用户可在「试听引流」里改成区间或周期策略
+    trialStrategy.value.type = 'FIRST_N';
+    trialStrategy.value.firstN = Math.min(3, maxTrialEpisodes.value);
+    draftAlbumInfo.value.trialEpisodeCount = trialStrategy.value.firstN;
     draftAlbumInfo.value.trialType = 'EPISODE';
   }
+  syncTrialStrategyToDraft();
   showFeePicker.value = false;
 };
 // 专辑描述的HTML文本
@@ -581,12 +825,10 @@ const create = async () => {
     showToast("请填写大于 0 的专辑价格");
     return;
   }
-  const trialEpisodeCount = Math.min(
-      draftAlbumInfo.value.trialEpisodeCount || 0,
-      maxTrialEpisodes.value
-  );
+  const trialEpisodeCount = Math.min(maxCoveredTrialEpisodes(), maxTrialEpisodes.value);
   draftAlbumInfo.value.trialEpisodeCount = trialEpisodeCount;
   draftAlbumInfo.value.trialType = trialEpisodeCount > 0 ? 'EPISODE' : 'NONE';
+  syncTrialStrategyToDraft();
 
   albumCreate.name = draftAlbumInfo.value.name;
   albumCreate.channelId = draftAlbumInfo.value.channelId;
@@ -600,6 +842,7 @@ const create = async () => {
   albumCreate.categoryLevel4Id = draftAlbumInfo.value.categoryLevel4Id;
   albumCreate.categoryLevel4Name = draftAlbumInfo.value.categoryLevel4Name;
   albumCreate.description = draftAlbumInfo.value.description;
+  albumCreate.descriptionFont = draftAlbumInfo.value.descriptionFont || 'system';
   albumCreate.sellPoint = draftAlbumInfo.value.sellPoint;
   albumCreate.voiceType=draftAlbumInfo.value.voiceType;
   albumCreate.durationType=draftAlbumInfo.value.durationType;
@@ -614,6 +857,7 @@ const create = async () => {
   albumCreate.priceUnit = 'ALBUM';
   albumCreate.trialType = draftAlbumInfo.value.trialType || 'NONE';
   albumCreate.trialEpisodeCount = trialEpisodeCount;
+  albumCreate.trialRule = draftAlbumInfo.value.trialRule;
   albumCreate.onSale = albumCreate.paid;
   albumCreate.original = draftAlbumInfo.value.original;
   albumCreate.intellectualPromise = draftAlbumInfo.value.intellectualPromise;
@@ -636,6 +880,7 @@ const create = async () => {
       categoryLevel4Id: draft.categoryLevel4Id,
       categoryLevel4Name: draft.categoryLevel4Name,
       description: draft.description,
+      descriptionFont: draft.descriptionFont || 'system',
       sellPoint: draft.sellPoint,
       voiceType: draft.voiceType,
       durationType: draft.durationType,
@@ -651,6 +896,7 @@ const create = async () => {
       trialType: draft.trialType || 'NONE',
       trialEpisodeCount: draft.trialEpisodeCount || 0,
       trialSeconds: 0,
+      trialRule: draft.trialRule,
       attributeValues: attrWithVals.value,
     } as Album;
     await updateAlbum(updatePayload);
@@ -685,6 +931,13 @@ const loadAlbumForEdit = async () => {
         draftAlbumInfo.value.trialType = chargeConfig.trialType || 'NONE';
         draftAlbumInfo.value.trialEpisodeCount = chargeConfig.trialEpisodeCount || 0;
         draftAlbumInfo.value.trialSeconds = chargeConfig.trialSeconds || 0;
+        draftAlbumInfo.value.trialRule = chargeConfig.trialRule || '';
+        // 老配置没有策略 JSON 时，按原来的前 N 集免费回填，保证编辑页显示一致
+        const rawRule = chargeConfig.trialRule || (chargeConfig.trialEpisodeCount > 0
+            ? JSON.stringify({...createDefaultTrialStrategy(), type: 'FIRST_N',
+              firstN: chargeConfig.trialEpisodeCount})
+            : '');
+        trialStrategy.value = parseTrialStrategy(rawRule);
       }
     } catch (e) {
       // 配置不存在时使用专辑上的默认值
@@ -706,7 +959,30 @@ const loadAlbumForEdit = async () => {
   }
 }
 
+// 非编辑模式下清掉上次留在 localStorage / store 里的草稿和本地选择状态
+const resetLocalForm = () => {
+  fileList.value = [];
+  selectedChannelId.value = null;
+  selectedChannelName.value = null;
+  selectedUpdatePreference.value = [updatePreferenceOptions[0].value];
+  selectedVoiceType.value = [voiceTypeOptions[0].value];
+  selectedDurationType.value = [durationTypeOptions[0].value];
+  trialStrategy.value = createDefaultTrialStrategy();
+  showCategoryDialog.value = false;
+  showPermissions.value = false;
+  showFeePicker.value = false;
+  showQualification.value = false;
+  showTrialStrategyPicker.value = false;
+  showUpdatePicker.value = false;
+  showUpdateVoicePicker.value = false;
+  showUpdateDurationPicker.value = false;
+};
+
 onMounted(async () => {
+  if (!isEdit.value) {
+    resetDraftAlbum();
+    resetLocalForm();
+  }
   if (!draftAlbumInfo.value.feeType) {
     draftAlbumInfo.value.feeType = 'FREE';
   }
@@ -831,6 +1107,7 @@ const onChange = (val: boolean) => {
       font-size: $font-size;
       font-weight: 500;
       color: var(--ac-text);
+      white-space: nowrap;
     }
 
     &__value {
@@ -1219,5 +1496,202 @@ const onChange = (val: boolean) => {
 
 .fee-stepper {
   margin-left: auto;
+}
+
+.form-row--clickable {
+  cursor: pointer;
+}
+
+/* 试听引流策略弹层 */
+.trial-popup {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0 0.9rem calc(0.9rem + env(safe-area-inset-bottom));
+  background: #fff;
+
+  .popup-header {
+    flex: none;
+  }
+
+  :deep(.van-button--primary) {
+    background-color: #f75b52;
+    border-color: #f75b52;
+  }
+}
+
+.trial-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.8rem 0;
+}
+
+.trial-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.trial-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid rgba(20, 32, 56, 0.08);
+  border-radius: 0.7rem;
+  background: #fafbfd;
+
+  &.active {
+    border-color: #f75b52;
+    background: rgba(247, 91, 82, 0.05);
+  }
+
+  &__main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  &__name {
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: #25272c;
+  }
+
+  &__desc {
+    font-size: 0.72rem;
+    color: #8b93a1;
+  }
+
+  &__check {
+    color: #f75b52;
+    font-size: 1rem;
+  }
+}
+
+.trial-config {
+  margin-top: 0.9rem;
+  padding: 0.8rem;
+  border-radius: 0.7rem;
+  background: #f7f9fc;
+
+  &__block + &__block {
+    margin-top: 0.8rem;
+  }
+
+  &__hint {
+    margin: 0 0 0.7rem;
+    font-size: 0.72rem;
+    line-height: 1.5;
+    color: #8b93a1;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 2.2rem;
+    font-size: 0.85rem;
+    color: #25272c;
+
+    & + & {
+      border-top: 1px solid rgba(20, 32, 56, 0.06);
+    }
+  }
+
+  &__locked {
+    margin: 0.8rem 0 0;
+    font-size: 0.75rem;
+    color: #f0a020;
+  }
+}
+
+.trial-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.7rem;
+
+  &__item {
+    padding: 0.3rem 0.7rem;
+    border: 1px solid rgba(20, 32, 56, 0.1);
+    border-radius: 999px;
+    background: #fff;
+    font-size: 0.75rem;
+    color: #4c5866;
+
+    &.active {
+      border-color: #f75b52;
+      color: #f75b52;
+      background: rgba(247, 91, 82, 0.06);
+    }
+  }
+}
+
+.weekly-rule {
+  padding: 0.7rem;
+  border-radius: 0.6rem;
+  background: #fff;
+
+  & + & {
+    margin-top: 0.6rem;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: #25272c;
+
+    .van-icon {
+      color: #a6afbd;
+      font-size: 0.9rem;
+    }
+  }
+}
+
+.weekly-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.5rem;
+
+  &__item {
+    padding: 0.25rem 0.5rem;
+    border: 1px solid rgba(20, 32, 56, 0.1);
+    border-radius: 0.4rem;
+    background: #f7f9fc;
+    font-size: 0.72rem;
+    color: #6d7684;
+
+    &.active {
+      border-color: #f75b52;
+      color: #f75b52;
+      background: rgba(247, 91, 82, 0.06);
+    }
+  }
+}
+
+.weekly-range {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  color: #8b93a1;
+}
+
+.weekly-add {
+  width: 100%;
+  margin-top: 0.6rem;
+  padding: 0.5rem;
+  border: 1px dashed #d6deeb;
+  border-radius: 0.6rem;
+  background: transparent;
+  font-size: 0.78rem;
+  color: #6d7684;
 }
 </style>

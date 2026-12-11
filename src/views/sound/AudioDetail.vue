@@ -88,7 +88,7 @@
             <van-icon name="font-o"/>
             <span>弹字幕</span>
           </button>
-          <button type="button" class="toolbar__item" @click="scrollToComments">
+          <button type="button" class="toolbar__item" @click="showComment = true">
             <van-icon name="comment-o"/>
             <span>评论</span>
           </button>
@@ -114,8 +114,8 @@
             <van-icon name="bars"/>
             <span>列表</span>
           </button>
-          <button type="button" class="controls__step" @click="skip(-15)">
-            <van-icon name="revive"/>
+          <button type="button" class="controls__step controls__step--back" @click="skip(-15)">
+            <van-icon name="play"/>
             <em>15</em>
           </button>
           <button type="button" class="controls__main" :disabled="!audioSrc" @click="togglePlay">
@@ -143,7 +143,116 @@
         <p v-if="!audioSrc" class="stage__tip">该作品暂未生成可播放的音源</p>
       </section>
 
-      <!-- ② 单集信息 -->
+      <!-- ② 作者与收益：专辑入口 + 收藏 / 投票 / 打赏 -->
+      <section v-if="albumInfo" class="card author-card">
+        <div class="card__head">
+          <h2>本期作者</h2>
+          <span class="card__sub" @click="goStreamer()">{{ authorName }}<van-icon name="arrow"/></span>
+        </div>
+
+        <div class="author-album" @click="goAlbum">
+          <img class="author-album__cover" :src="albumInfo.coverUrl || nofaceImage" alt="专辑封面"/>
+          <div class="author-album__info">
+            <h3>{{ albumInfo.name }}</h3>
+            <p class="author-album__meta">
+              <span>{{ numberFormat(albumInfo.viewsCount) }} 播放</span>
+              <span>{{ numberFormat(albumInfo.subscriptionCount) }} 订阅</span>
+              <span>{{ feeLabel }}</span>
+            </p>
+          </div>
+          <van-icon class="author-album__arrow" name="arrow"/>
+        </div>
+
+        <div class="earn-row">
+          <button
+              type="button"
+              class="earn"
+              :class="{'is-on': subscribed}"
+              :disabled="subscribeLoading"
+              @click="toggleSubscribe"
+          >
+            <van-icon :name="subscribed ? 'star' : 'star-o'"/>
+            <span>{{ subscribed ? '已收藏' : '收藏专辑' }}</span>
+          </button>
+          <button type="button" class="earn" @click="showVote = true">
+            <van-icon name="good-job-o"/>
+            <span>投票</span>
+          </button>
+          <button type="button" class="earn" @click="showTip = true">
+            <van-icon name="gift-o"/>
+            <span>打赏</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ③ 主播的好伙伴：横向排列 -->
+      <section v-if="partners.length" class="card">
+        <div class="card__head">
+          <h2>主播的好伙伴</h2>
+          <span class="card__sub">{{ partners.length }} 位</span>
+        </div>
+        <div class="partner-scroll">
+          <div
+              v-for="item in partners"
+              :key="item.memberId"
+              class="partner"
+              @click="goStreamer(item.memberId)"
+          >
+            <img :src="item.coverUrl || nofaceImage" :alt="item.nickname"/>
+            <p class="partner__name">{{ item.nickname }}</p>
+            <p class="partner__meta">{{ item.albumCount }} 张专辑</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ④ 专辑的其他作品 -->
+      <section v-if="albumOthers.length" class="card">
+        <div class="card__head">
+          <h2>专辑的其他作品</h2>
+          <span class="card__sub card__sub--link" @click.stop="openPlaylist">
+            全部 {{ playlist.length }} 集
+            <van-icon name="arrow"/>
+          </span>
+        </div>
+        <div
+            v-for="item in albumOthers"
+            :key="item.id"
+            class="series"
+            @click="switchMedia(item)"
+        >
+          <img :src="item.coverUrl || nofaceImage" alt="封面"/>
+          <div class="series__info">
+            <p class="series__title">{{ item.title || '未命名声音' }}</p>
+            <p class="series__meta">
+              <span>{{ formatTime((item.durationInMs || 0) / 1000) }}</span>
+              <span>{{ numberFormat(item.playCount) }} 播放</span>
+            </p>
+          </div>
+          <van-icon name="play-circle-o" class="series__play"/>
+        </div>
+      </section>
+
+      <!-- ⑤ 同系列作品 -->
+      <section v-if="otherAlbums.length" class="card">
+        <div class="card__head">
+          <h2>同系列作品</h2>
+          <span class="card__sub">主播的其他专辑</span>
+        </div>
+        <div class="album-scroll">
+          <div
+              v-for="item in otherAlbums"
+              :key="item.id"
+              class="album-mini"
+              @click="goOtherAlbum(item)"
+          >
+            <img :src="item.coverUrl || nofaceImage" alt="专辑封面"/>
+            <p class="album-mini__name">{{ item.name }}</p>
+            <p class="album-mini__meta">{{ numberFormat(item.viewsCount) }} 播放</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ⑥ 单集信息：元数据，沉到页尾 -->
       <section class="card">
         <div class="card__head">
           <h2>单集信息</h2>
@@ -163,29 +272,25 @@
           <span>{{ media.albumName }}</span>
         </div>
       </section>
+    </template>
 
-      <!-- ③ 所属专辑 -->
-      <section v-if="albumInfo" class="card album-card" @click="goAlbum">
-        <img class="album-card__cover" :src="albumInfo.coverUrl || nofaceImage" alt="专辑封面"/>
-        <div class="album-card__info">
-          <h3>{{ albumInfo.name }}</h3>
-          <p class="album-card__desc">{{ albumInfo.description || albumInfo.sellPoint || '暂无专辑简介' }}</p>
-          <p class="album-card__meta">
-            <span>{{ numberFormat(albumInfo.viewsCount) }} 播放</span>
-            <span>{{ numberFormat(albumInfo.subscriptionCount) }} 订阅</span>
-            <span>{{ albumInfo.feeType === 'FREE' ? '免费' : albumInfo.feeType === 'PAID' ? '付费' : 'VIP专享' }}</span>
-          </p>
+    <!-- 评论 -->
+    <van-popup v-model:show="showComment" position="bottom" round :style="{height: '78%'}">
+      <div class="comment-sheet">
+        <div class="comment-sheet__head">
+          <span>评论 {{ numberFormat(media.commentCount || 0) }}</span>
+          <van-icon name="cross" @click="showComment = false"/>
         </div>
-        <van-icon class="album-card__arrow" name="arrow"/>
-      </section>
-
-      <!-- ④ 投票 + 打赏 -->
-      <section class="card">
-        <div class="card__head">
-          <h2>投票打赏</h2>
-          <span class="card__sub">支持主播继续更新</span>
+        <div class="comment-sheet__body">
+          <CommentList :mediaId="mediaId" :mediaCreatorMemberId="creatorMemberId"/>
         </div>
+      </div>
+    </van-popup>
 
+    <!-- 投票 -->
+    <van-popup v-model:show="showVote" position="bottom" round>
+      <div class="sheet">
+        <p class="sheet__title">支持主播，投上一票</p>
         <div class="vote-list">
           <button
               v-for="option in voteOptions"
@@ -199,78 +304,30 @@
             <span class="vote__count">{{ option.count }}票</span>
           </button>
         </div>
+        <p class="sheet__note">每人每天可投 1 票，投票结果会展示在作者主页</p>
+      </div>
+    </van-popup>
 
-        <div class="tip">
-          <span class="tip__label">打赏</span>
-          <div class="tip__amounts">
-            <button
-                v-for="amount in tipAmounts"
-                :key="amount"
-                type="button"
-                class="tip__amount"
-                :class="{'is-active': tipAmount === amount}"
-                @click="tipAmount = amount"
-            >
-              {{ amount }}元
-            </button>
-          </div>
-          <button type="button" class="tip__submit" @click="sendTip">打赏</button>
-        </div>
-      </section>
-
-      <!-- ⑤ 作者的其他专辑 -->
-      <section v-if="otherAlbums.length" class="card">
-        <div class="card__head">
-          <h2>主播的其他专辑</h2>
-          <span class="card__sub">{{ otherAlbums.length }} 个</span>
-        </div>
-        <div class="album-scroll">
-          <div
-              v-for="item in otherAlbums"
-              :key="item.id"
-              class="album-mini"
-              @click="goOtherAlbum(item)"
+    <!-- 打赏 -->
+    <van-popup v-model:show="showTip" position="bottom" round>
+      <div class="sheet sheet--tip">
+        <p class="sheet__title">打赏作者</p>
+        <div class="tip__amounts">
+          <button
+              v-for="amount in tipAmounts"
+              :key="amount"
+              type="button"
+              class="tip__amount"
+              :class="{'is-active': tipAmount === amount}"
+              @click="tipAmount = amount"
           >
-            <img :src="item.coverUrl || nofaceImage" alt="专辑封面"/>
-            <p class="album-mini__name">{{ item.name }}</p>
-            <p class="album-mini__meta">{{ numberFormat(item.viewsCount) }} 播放</p>
-          </div>
+            {{ amount }}元
+          </button>
         </div>
-      </section>
-
-      <!-- ⑥ 同系列作品 -->
-      <section v-if="relatedMedia.length" class="card">
-        <div class="card__head">
-          <h2>同系列作品</h2>
-          <span class="card__sub">{{ media.albumName || '本专辑' }}</span>
-        </div>
-        <div
-            v-for="item in relatedMedia"
-            :key="item.id"
-            class="series"
-            @click="switchMedia(item)"
-        >
-          <img :src="item.coverUrl || nofaceImage" alt="封面"/>
-          <div class="series__info">
-            <p class="series__title">{{ item.title || '未命名声音' }}</p>
-            <p class="series__meta">
-              <span>{{ formatTime((item.durationInMs || 0) / 1000) }}</span>
-              <span>{{ numberFormat(item.playCount) }} 播放</span>
-            </p>
-          </div>
-          <van-icon name="play-circle-o" class="series__play"/>
-        </div>
-      </section>
-
-      <!-- ⑦ 评论 -->
-      <section class="card comment-card" ref="commentRef">
-        <div class="card__head">
-          <h2>评论</h2>
-          <span class="card__sub">{{ numberFormat(media.commentCount || 0) }} 条</span>
-        </div>
-        <CommentList :mediaId="mediaId" :mediaCreatorMemberId="creatorMemberId"/>
-      </section>
-    </template>
+        <button type="button" class="tip__submit" @click="sendTip">打赏 {{ tipAmount }} 元</button>
+        <p class="sheet__note">打赏收入全部归作者所有，用于支持持续更新</p>
+      </div>
+    </van-popup>
 
     <!-- 倍速 -->
     <van-popup v-model:show="showSpeed" position="bottom" round>
@@ -340,6 +397,18 @@ import {useAlbumStore} from '@/stores/album_store.ts'
 import {useNumberFormat} from '@/utils/number.ts'
 import {formatDate} from '@/utils/date.ts'
 import {useQueryAlbum} from '@/api/creation/album_api.ts'
+import {
+  useCancelAlbumSubscription,
+  useCreateAlbumSubscription,
+  useIsSubscribed,
+} from '@/api/creation/album_subscription_api.ts'
+import {useLoadStreamerProfile, useLoadStreamerSourceAlbums} from '@/api/creation/streamer_api.ts'
+import {
+  aggregateStreamers,
+  fillStreamerAvatars,
+  pickStreamerPartners,
+  type StreamerSummary,
+} from '@/utils/streamer.ts'
 import {useQueryTranscript, useRetryTranscript} from '@/api/creation/transcript_api.ts'
 import {
   parseTranscriptSegments,
@@ -433,7 +502,6 @@ const otherAlbums = ref<Album[]>([])
 
 const audioRef = ref<HTMLAudioElement | null>(null)
 const transcriptRef = ref<HTMLElement | null>(null)
-const commentRef = ref<HTMLElement | null>(null)
 const playing = ref(false)
 const currentTime = ref(0)
 const duration = ref(0)
@@ -465,7 +533,7 @@ const timerText = computed(() => {
   return formatTime(timerRemain.value)
 })
 
-// 投票 / 打赏
+// 投票 / 打赏 / 评论
 const voteOptions = ref([
   {label: '主播讲得真好', count: 128},
   {label: '求更新下一集', count: 96},
@@ -474,6 +542,24 @@ const voteOptions = ref([
 const votedLabel = ref('')
 const tipAmounts = [1, 5, 10, 20, 50]
 const tipAmount = ref(5)
+const showVote = ref(false)
+const showTip = ref(false)
+const showComment = ref(false)
+
+// 作者与收益
+const subscribed = ref(false)
+const subscribeLoading = ref(false)
+const partners = ref<StreamerSummary[]>([])
+let allStreamers: StreamerSummary[] = []
+const authorName = computed(
+    () => albumInfo.value?.creatorNickname || `听友${creatorMemberId.value}`
+)
+const feeLabel = computed(() => {
+  const feeType = albumInfo.value?.feeType
+  if (feeType === 'FREE') return '免费'
+  if (feeType === 'PAID') return '付费'
+  return 'VIP专享'
+})
 
 const audioSrc = computed(() => media.value?.playUrl || media.value?.fullHlsUrl || '')
 const coverUrl = computed(() => media.value?.coverUrl || albumInfo.value?.coverUrl || nofaceImage)
@@ -750,8 +836,8 @@ const activeLine = computed(() => {
   return index
 })
 
-// 同系列作品：播放列表里排除当前这一集
-const relatedMedia = computed(() => playlist.value.filter(item => String(item.id) !== mediaId.value).slice(0, 4))
+// 专辑的其他作品：播放列表里排除当前这一集
+const albumOthers = computed(() => playlist.value.filter(item => String(item.id) !== mediaId.value).slice(0, 6))
 
 const episodeIndexLabel = computed(() => {
   const index = playlist.value.findIndex(item => String(item.id) === mediaId.value)
@@ -907,8 +993,81 @@ const handleShare = async () => {
   }
 }
 
-const scrollToComments = () => {
-  commentRef.value?.scrollIntoView({behavior: 'smooth', block: 'start'})
+/** 收藏 / 取消收藏专辑 */
+const toggleSubscribe = async () => {
+  const album = albumInfo.value
+  if (!album || subscribeLoading.value) return
+  const creatorId = String(album.creatorMemberId || creatorMemberId.value)
+  subscribeLoading.value = true
+  try {
+    if (subscribed.value) {
+      await useCancelAlbumSubscription({subscribedAlbumId: String(album.id), subscribedCreatorMemberId: creatorId})
+      subscribed.value = false
+      album.subscriptionCount = Math.max(0, Number(album.subscriptionCount || 0) - 1)
+      showToast('已取消收藏')
+    } else {
+      await useCreateAlbumSubscription({subscribedAlbumId: String(album.id), subscribedCreatorMemberId: creatorId})
+      subscribed.value = true
+      album.subscriptionCount = Number(album.subscriptionCount || 0) + 1
+      showToast('收藏成功，作者会收到你的支持')
+    }
+  } catch (e) {
+    showToast('操作失败，请稍后重试')
+  } finally {
+    subscribeLoading.value = false
+  }
+}
+
+/** 查询当前用户是否已收藏该专辑 */
+const loadSubscribeState = async (album: Album) => {
+  subscribed.value = false
+  try {
+    const {data} = await useIsSubscribed(String(album.creatorMemberId || creatorMemberId.value), String(album.id))
+    subscribed.value = Boolean(data)
+  } catch (e) {
+    // 未登录或接口不可用时保持默认未收藏态
+  }
+}
+
+/** 跳到主播主页 */
+const goStreamer = (memberId?: string) => {
+  const id = memberId || creatorMemberId.value
+  if (!id) return
+  router.push({path: '/streamer/streamerDetail', query: {memberId: id}})
+}
+
+/** 好伙伴：同一批全站主播里按分类挑，排除当前作者 */
+const loadPartners = async () => {
+  if (allStreamers.length) {
+    syncPartners()
+    return
+  }
+  try {
+    const {data} = await useLoadStreamerSourceAlbums(200)
+    const list = aggregateStreamers(data || [], 24)
+    const withAvatar = await fillStreamerAvatars(list.slice(0, 12), async (id) => {
+      const {data: item} = await useLoadStreamerProfile(id)
+      return item
+    })
+    allStreamers = [...withAvatar, ...list.slice(12)]
+    syncPartners()
+  } catch (e) {
+    partners.value = []
+  }
+}
+
+const syncPartners = () => {
+  const current: StreamerSummary = {
+    memberId: creatorMemberId.value,
+    nickname: authorName.value,
+    coverUrl: albumInfo.value?.coverUrl || '',
+    albumCount: otherAlbums.value.length || 1,
+    viewsCount: Number(albumInfo.value?.viewsCount || 0),
+    categoryLevel1Id: albumInfo.value?.categoryLevel1Id || '',
+    categoryLevel1Name: albumInfo.value?.categoryLevel1Name || '',
+    albums: albumInfo.value ? [albumInfo.value] : [],
+  }
+  partners.value = pickStreamerPartners(allStreamers, current, 8)
 }
 
 const openPlaylist = () => {
@@ -952,10 +1111,12 @@ const vote = (option: { label: string; count: number }) => {
   }
   option.count += 1
   votedLabel.value = option.label
+  showVote.value = false
   showToast('投票成功')
 }
 
 const sendTip = () => {
+  showTip.value = false
   showToast(`感谢打赏 ${tipAmount.value} 元（演示）`)
 }
 
@@ -998,6 +1159,7 @@ const loadDetail = async () => {
   albumInfo.value = null
   playlist.value = []
   otherAlbums.value = []
+  subscribed.value = false
   // 文字稿与作品详情并行拉取，转写中会自动轮询
   transcriptData.value = null
   loadTranscript()
@@ -1018,6 +1180,7 @@ const loadDetail = async () => {
     useQueryAlbum(albumCreatorId, currentAlbumId)
         .then(({data}) => {
           albumInfo.value = data || null
+          if (data) loadSubscribeState(data)
         })
         .catch(() => undefined)
     // 专辑里可能混排视频，这里只保留音频类（非 0）做播放列表
@@ -1035,6 +1198,9 @@ const loadDetail = async () => {
         otherAlbums.value = data || []
       })
       .catch(() => undefined)
+
+  // 伙伴列表与专辑/播放列表并行加载
+  loadPartners()
 }
 
 onMounted(async () => {
@@ -1121,9 +1287,9 @@ onBeforeUnmount(() => {
 
 /* ① 播放区 */
 .stage {
-  margin: 0.6rem 0.7rem 0.8rem;
-  padding: 0.9rem 0.85rem 0.8rem;
-  border-radius: 1.1rem;
+  margin: 0.55rem 0.7rem 0.85rem;
+  padding: 1.15rem 0.95rem 1rem;
+  border-radius: 1.2rem;
   background: linear-gradient(160deg, #2f3644 0%, #1d222c 100%);
   box-shadow: 0 10px 26px rgba(23, 28, 38, 0.28);
   color: #fff;
@@ -1135,9 +1301,9 @@ onBeforeUnmount(() => {
 
   &__cover {
     flex: none;
-    width: 5.4rem;
-    height: 5.4rem;
-    border-radius: 0.9rem;
+    width: 6.3rem;
+    height: 6.3rem;
+    border-radius: 1rem;
     overflow: hidden;
     border: 0.16rem solid rgba(255, 255, 255, 0.16);
     background: #2a303c;
@@ -1164,9 +1330,9 @@ onBeforeUnmount(() => {
 
   &__title {
     margin: 0;
-    font-size: 0.94rem;
+    font-size: 1.02rem;
     font-weight: 700;
-    line-height: 1.4;
+    line-height: 1.45;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -1211,9 +1377,9 @@ onBeforeUnmount(() => {
 
 /* 文字稿 */
 .transcript {
-  margin-top: 0.7rem;
-  padding: 0.55rem 0.65rem;
-  border-radius: 0.75rem;
+  margin-top: 0.9rem;
+  padding: 0.65rem 0.7rem;
+  border-radius: 0.85rem;
   background: rgba(255, 255, 255, 0.07);
 
   &__head {
@@ -1225,7 +1391,7 @@ onBeforeUnmount(() => {
 
   &__body {
     position: relative;
-    max-height: 8.8rem;
+    max-height: 10.5rem;
     margin-top: 0.35rem;
     padding: 0.15rem 0.2rem 0.25rem;
     overflow-y: auto;
@@ -1303,8 +1469,8 @@ onBeforeUnmount(() => {
 /* 工具行 */
 .toolbar {
   display: flex;
-  margin-top: 0.7rem;
-  padding-top: 0.55rem;
+  margin-top: 0.9rem;
+  padding-top: 0.7rem;
   border-top: 1px solid rgba(255, 255, 255, 0.09);
 
   &__item {
@@ -1368,7 +1534,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 0.5rem;
+  margin-top: 0.7rem;
   padding: 0 0.15rem;
 
   &__mini {
@@ -1392,20 +1558,26 @@ onBeforeUnmount(() => {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.9rem;
-    height: 1.9rem;
+    width: 2.05rem;
+    height: 2.05rem;
     border: none;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.12);
     color: #fff;
 
     .van-icon {
-      font-size: 0.9rem;
+      font-size: 0.95rem;
+      margin-top: -0.14rem;
+    }
+
+    /* 快退：把三角翻转成朝左，和快进对称 */
+    &--back .van-icon {
+      transform: rotate(180deg);
     }
 
     em {
       position: absolute;
-      bottom: 0.26rem;
+      bottom: 0.2rem;
       font-size: 0.42rem;
       font-style: normal;
       color: rgba(255, 255, 255, 0.8);
@@ -1416,8 +1588,8 @@ onBeforeUnmount(() => {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2.9rem;
-    height: 2.9rem;
+    width: 3.2rem;
+    height: 3.2rem;
     border: none;
     border-radius: 50%;
     color: #202531;
@@ -1460,6 +1632,14 @@ onBeforeUnmount(() => {
   &__sub {
     font-size: 0.64rem;
     color: #9aa4b2;
+
+    &--link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.06rem;
+      color: #ff4d88;
+      font-weight: 600;
+    }
   }
 
   &__text {
@@ -1487,16 +1667,26 @@ onBeforeUnmount(() => {
 }
 
 /* 专辑 */
-.album-card {
+/* 作者与收益 */
+.author-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.author-album {
   display: flex;
   align-items: center;
   gap: 0.7rem;
+  padding: 0.55rem;
+  border-radius: 0.8rem;
+  background: #f7f9fc;
 
   &__cover {
     flex: none;
-    width: 3.5rem;
-    height: 3.5rem;
-    border-radius: 0.7rem;
+    width: 3.2rem;
+    height: 3.2rem;
+    border-radius: 0.65rem;
     object-fit: cover;
     background: #eef1f6;
   }
@@ -1516,21 +1706,10 @@ onBeforeUnmount(() => {
     }
   }
 
-  &__desc {
-    margin: 0.24rem 0 0;
-    font-size: 0.68rem;
-    line-height: 1.4;
-    color: #8d97a6;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
   &__meta {
     display: flex;
     gap: 0.55rem;
-    margin: 0.28rem 0 0;
+    margin: 0.3rem 0 0;
     font-size: 0.64rem;
     color: #9aa4b2;
   }
@@ -1538,6 +1717,117 @@ onBeforeUnmount(() => {
   &__arrow {
     flex: none;
     color: #c3cad6;
+  }
+}
+
+.earn-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.earn {
+  flex: 1;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.18rem;
+  padding: 0.5rem 0;
+  border: 1px solid #ffe0ec;
+  border-radius: 0.75rem;
+  background: #fff6fa;
+  color: #ff4d88;
+  font-size: 0.66rem;
+
+  .van-icon {
+    font-size: 1.05rem;
+  }
+
+  &.is-on {
+    border-color: #ff4d88;
+    background: #ff4d88;
+    color: #fff;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+  }
+}
+
+/* 主播的好伙伴 */
+.partner-scroll {
+  display: flex;
+  gap: 0.7rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 0.1rem;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.partner {
+  flex: 0 0 auto;
+  width: 3.3rem;
+  text-align: center;
+
+  img {
+    width: 2.7rem;
+    height: 2.7rem;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid #f0f2f6;
+    background: #eef1f6;
+  }
+
+  &__name {
+    margin: 0.28rem 0 0;
+    font-size: 0.66rem;
+    color: #1f2b3d;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__meta {
+    margin: 0.1rem 0 0;
+    font-size: 0.58rem;
+    color: #9aa4b2;
+  }
+}
+
+/* 评论弹层：评论组件默认按整页绝对定位，弹层里改回文档流由外层滚动 */
+.comment-sheet {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+
+  :deep(.comment-list-container) {
+    position: relative;
+    height: auto;
+    margin-bottom: 0;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.8rem 0.9rem 0.5rem;
+    border-bottom: 1px solid #f2f4f8;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #1f2b3d;
+
+    .van-icon {
+      font-size: 0.9rem;
+      color: #9aa4b2;
+    }
+  }
+
+  &__body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
   }
 }
 
@@ -1711,19 +2001,6 @@ onBeforeUnmount(() => {
   }
 }
 
-/* 评论 */
-.comment-card {
-  padding-bottom: 0.3rem;
-
-  /* 评论组件默认按「整页评论区」做的绝对定位，嵌在详情页卡片里会脱离卡片浮到其他内容上，
-     这里改回文档流 + sticky，只在评论卡片范围内贴底显示 */
-  :deep(.comment-list-container) {
-    position: relative;
-    height: auto;
-    margin-bottom: 0;
-  }
-}
-
 /* 弹层 */
 .sheet {
   padding: 0.9rem 0.9rem 1.2rem;
@@ -1798,6 +2075,30 @@ onBeforeUnmount(() => {
     flex: none;
     font-size: 0.64rem;
     color: #9aa4b2;
+  }
+}
+
+/* 打赏弹层：金额平铺，按钮通栏 */
+.sheet--tip {
+  .tip__amounts {
+    flex: none;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    overflow: visible;
+  }
+
+  .tip__amount {
+    flex: none;
+    padding: 0.45rem 0.8rem;
+    font-size: 0.74rem;
+  }
+
+  .tip__submit {
+    width: 100%;
+    margin-top: 0.9rem;
+    padding: 0.62rem 0;
+    border-radius: 0.7rem;
+    font-size: 0.8rem;
   }
 }
 </style>

@@ -1,5 +1,5 @@
 <template>
-  <div class="album-description-container">
+  <div class="album-description-container" :style="{'--desc-font': currentFontFamily}">
     <HeaderTop head-title="简介" go-back="true">
       <template #actions>
         <span class="confirm-text" @click="confirm">确认</span>
@@ -21,6 +21,21 @@
             placeholder="前150字为外显简介部分，建议将重要信息前置"
             class="desc-field"
         />
+        <!--字体选择：每个按钮用自身字体预览-->
+        <div class="font-picker">
+          <span class="font-picker__label">字体</span>
+          <div class="font-picker__list">
+            <button type="button"
+                    class="font-picker__item"
+                    :class="{'font-picker__item--active': selectedFontKey === font.key}"
+                    v-for="font in fontOptions"
+                    :key="font.key"
+                    @click="selectedFontKey = font.key">
+              <span class="font-picker__sample" :style="{fontFamily: font.family}">字</span>
+              <span class="font-picker__name">{{ font.name }}</span>
+            </button>
+          </div>
+        </div>
       </section>
 
       <!--快捷小标题-->
@@ -49,12 +64,27 @@ import {storeToRefs} from "pinia";
 import {Pages} from "@/router/pages.ts";
 import {computed} from "vue";
 import {useAlbumStore} from "@/stores/album_store.ts";
+import {DESCRIPTION_FONTS, getDescriptionFontFamily} from "@/constants/description_fonts.ts";
 
 const router = useRouter();
 const {draftAlbumInfo} = storeToRefs(useAlbumStore());
 
 // 简介字数
 const descLength = computed(() => (draftAlbumInfo.value.description || "").length);
+
+// 预置字体（编辑端与读者端共用），每个选项用自身字体渲染预览文字
+const fontOptions = DESCRIPTION_FONTS;
+
+// 当前选中的字体 key：草稿字段优先（编辑已有专辑时回填），缺省回退到系统字体
+const selectedFontKey = computed({
+  get: () => draftAlbumInfo.value.descriptionFont || 'system',
+  set: (key: string) => {
+    draftAlbumInfo.value.descriptionFont = key;
+  },
+});
+
+// 当前选中的字体族，作为 CSS 变量注入到编辑区
+const currentFontFamily = computed(() => getDescriptionFontFamily(selectedFontKey.value));
 
 // 快捷小标题
 const quickHeadings = [
@@ -178,6 +208,7 @@ const insertAllHeadings = () => {
     min-height: 9rem;
     padding: 0;
     font-size: 0.75rem;
+    font-family: var(--desc-font);
     line-height: 1.75;
     color: var(--ac-text);
   }
@@ -185,6 +216,71 @@ const insertAllHeadings = () => {
   :deep(.desc-field .van-field__control::placeholder) {
     font-size: 0.62rem;
     color: #b9c1cd;
+  }
+
+  // 字体选择：横向可滚动的一排预览按钮
+  .font-picker {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.3rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid #eef1f6;
+
+    &__label {
+      flex: none;
+      font-size: 0.62rem;
+      color: var(--ac-text-sub);
+    }
+
+    &__list {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+
+      &::-webkit-scrollbar {
+        display: none;
+      }
+    }
+
+    &__item {
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.1rem;
+      min-width: 2.5rem;
+      height: 2.5rem;
+      padding: 0 0.35rem;
+      border: 1px solid #e8edf4;
+      border-radius: $border-radius-mx;
+      background-color: #f5f7fb;
+      transition: border-color $transition-time-fast, background-color $transition-time-fast;
+
+      &--active {
+        border-color: var(--ac-primary);
+        background-color: rgba(247, 91, 82, 0.06);
+      }
+
+      &:active {
+        opacity: 0.75;
+      }
+    }
+
+    &__sample {
+      font-size: 1rem;
+      line-height: 1;
+      color: var(--ac-text);
+    }
+
+    &__name {
+      font-size: 0.52rem;
+      line-height: 1;
+      color: var(--ac-text-sub);
+    }
   }
 
   // 快捷小标题：两列胶囊按钮

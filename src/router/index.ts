@@ -1,6 +1,7 @@
 import {createRouter, createWebHashHistory} from "vue-router";
 import {Pages} from "@/router/pages"
 import {useProfileStore} from "@/stores/member_store.ts";
+import {clearAuthStorage, isTokenExpired} from "@/utils/auth.ts";
 
 const router = createRouter({
         history: createWebHashHistory(import.meta.env.BASE_URL),
@@ -680,8 +681,14 @@ router.beforeEach((to, from, next) => {
     if (to.name === Pages.login) {
         return next();
     }
-    if (!token) {
-        return next({name: Pages.login});
+    // token 已过期（JWT exp 到点）时不只是拦截，还要清掉本地登录态，避免页面空白/接口全 401
+    if (!token || isTokenExpired(token)) {
+        if (token) {
+            console.warn('登录已过期，清理本地登录态并跳转登录页');
+            profileStore.clearToken();
+            clearAuthStorage();
+        }
+        return next({name: Pages.login, query: {redirect: to.fullPath, reason: 'expired'}});
     }
     next();
 });

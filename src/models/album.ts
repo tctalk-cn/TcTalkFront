@@ -137,6 +137,11 @@ export interface Album {
      */
     description: string;
 
+    /**
+     * 简介字体 key：system / song / hei / kai / yuan / fangsong
+     */
+    descriptionFont?: string;
+
     createTime: string;
 
     updateTime: string;
@@ -245,6 +250,10 @@ export class AlbumCreator {
      */
     description: string;
     /**
+     * 简介字体 key：system / song / hei / kai / yuan / fangsong
+     */
+    descriptionFont?: string;
+    /**
      * 是否付费
      */
     paid: boolean;
@@ -323,6 +332,11 @@ export class AlbumCreator {
      * 单集试听秒数
      */
     trialSeconds?: number;
+
+    /**
+     * 试听引流策略 JSON：NONE / FIRST_N / RANGE / WEEKLY
+     */
+    trialRule?: string;
 }
 
 export class AlbumAlbumAttributeValueCreator {
@@ -491,6 +505,11 @@ export interface Album {
      */
     description: string;
 
+    /**
+     * 简介字体 key：system / song / hei / kai / yuan / fangsong
+     */
+    descriptionFont?: string;
+
     createTime: string;
 
     updateTime: string;
@@ -595,6 +614,11 @@ export interface Album {
      * 单集试听秒数
      */
     trialSeconds?: number;
+
+    /**
+     * 试听引流策略 JSON：NONE / FIRST_N / RANGE / WEEKLY
+     */
+    trialRule?: string;
 }
 
 export class AlbumForRecallResp {

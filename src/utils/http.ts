@@ -1,5 +1,6 @@
 import axios, {type AxiosRequestConfig} from "axios";
 import qs from "qs";
+import {redirectToLogin} from "@/utils/auth";
 
 axios.defaults.timeout = 20 * 1000;
 axios.defaults.maxBodyLength = 5 * 1024 * 1024;
@@ -51,12 +52,28 @@ axios.interceptors.request.use(
     }
 );
 
+/**
+ * 登录态失效统一处理：网关对过期/缺失 token 返回 401，
+ * 这里清掉本地登录态并跳登录页，避免页面停在“请求失败但没反应”的状态。
+ * 登录接口自身的 401 不处理（由登录页展示错误信息）。
+ */
+const handleAuthFailure = (error: any) => {
+    const status = error?.response?.status;
+    const url: string = error?.config?.url || '';
+    if (status !== 401 || url.includes('/login')) {
+        return;
+    }
+    console.warn('登录态已失效，跳转登录页:', url);
+    redirectToLogin('expired');
+};
+
 // 添加响应拦截器
 axios.interceptors.response.use(
     (response) => {
         return response;
     },
     function (error) {
+        handleAuthFailure(error);
         return Promise.reject(error);
     }
 );

@@ -119,7 +119,7 @@ import {computed, onMounted, ref} from "vue";
 import AlertTip from "@/components/common/AlertTip.vue";
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 
-import {useRouter} from "vue-router";
+import {useRoute, useRouter} from "vue-router";
 import {Pages} from "@/router/pages.ts";
 import {showDialog} from "vant";
 import {useProfileStore} from "@/stores/member_store.ts";
@@ -151,6 +151,7 @@ const captchaImageUrl = ref();
 const captchaUuidRef = ref();
 
 const router = useRouter();
+const route = useRoute();
 
 // 设置token值
 const {setToken, clearToken, loadMemberInfo} = useProfileStore();
@@ -217,13 +218,20 @@ const mobileLogin = async () => {
     if (loginResult && loginResult.code === '200') {
       showDialog({
         title: '结果',
-        message: '登入成功跳转到首页',
+        message: '登入成功',
       }).then(() => {
         // 设置token
         setToken(loginResult.data.token);
         // 加载登入用户信息并持久化
         loadMemberInfo();
-        router.push({name: Pages.recommend, replace: true,});
+        // 登录态失效被踢回登录页时，带 redirect 参数，登录后回到原页面
+        const redirect = route.query.redirect;
+        const target = typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '';
+        if (target && !target.startsWith('/login')) {
+          router.replace(target);
+        } else {
+          router.push({name: Pages.recommend, replace: true,});
+        }
       });
     } else {
       showAlert.value = true;
@@ -238,6 +246,11 @@ const getVerifyCode = () => {
 onMounted(() => {
   // 验证码赋值
   getCaptchaCode();
+  // 因登录态过期被踢回登录页时，明确告诉用户原因
+  if (route.query.reason === 'expired') {
+    showAlert.value = true;
+    alertMessage.value = '登录已过期，请重新登录';
+  }
 })
 </script>
 

@@ -37,6 +37,8 @@ export interface AlbumChargeConfig {
     trialType: string;
     trialEpisodeCount: number;
     trialSeconds: number;
+    /** 试听引流策略 JSON：NONE / FIRST_N / RANGE / WEEKLY */
+    trialRule?: string;
     status?: number;
     effectiveTime?: string;
     version?: number;
