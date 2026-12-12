@@ -9,11 +9,15 @@
     />
 
     <van-form @submit="onSubmit">
-      <!-- 一键成片入口：多个素材混剪比单文件上传更容易做出好看的作品 -->
+      <!-- 一键成片入口：已经选了素材就直接带过去，不用在成片页再挑一遍 -->
       <div class="qu-compose" @click="goCompose">
         <div class="qu-compose__text">
-          <p class="qu-compose__title">试试一键成片</p>
-          <p class="qu-compose__desc">多个视频/图片自动拼接，配好转场和背景音乐</p>
+          <p class="qu-compose__title">{{ canComposeWithCurrent ? '用这段素材一键成片' : '试试一键成片' }}</p>
+          <p class="qu-compose__desc">
+            {{ canComposeWithCurrent
+              ? '带上刚选的文件，再补几段，自动套模板出片'
+              : '多个视频/图片自动拼接，配好模板、转场和背景音乐' }}
+          </p>
         </div>
         <van-icon name="arrow" class="qu-compose__arrow"/>
       </div>
@@ -47,6 +51,41 @@
             {{ bgmEnabled && selectedBgm ? '重新合成' : '重新上传' }}
           </span>
         </div>
+        <!-- 已经选好素材时给一条更直接的捷径：不用先上传，直接进成片页套模板 -->
+        <div v-if="canComposeWithCurrent" class="qu-compose-go" @click="goCompose">
+          <van-icon name="video-o"/>
+          <span>直接用一键成片加工</span>
+          <em>自动套模板，多段拼接更好看</em>
+        </div>
+      </section>
+
+      <!-- 视频预览：选完文件就能先看画面，上传完成后切到线上成品 -->
+      <section v-if="!isAudio && videoPreviewSrc" class="qu-card">
+        <div class="qu-card__row">
+          <div class="qu-bgm__head">
+            <span class="qu-card__title qu-card__title--inline">视频预览</span>
+            <van-tag v-if="videoLocalPreview" round plain type="warning">本地画面 · 未上传</van-tag>
+            <span class="qu-bgm__hint">{{ videoLocalPreview ? '上传中，可先看本地画面' : '点击播放' }}</span>
+          </div>
+          <span class="qu-player__duration" v-if="durationInMs > 0">{{ formatDuration(durationInMs) }}</span>
+        </div>
+        <div class="qu-video">
+          <video
+              :key="videoPreviewSrc"
+              class="qu-video__el"
+              :src="videoPreviewSrc"
+              :poster="coverUrl || undefined"
+              preload="metadata"
+              playsinline
+              webkit-playsinline
+              controls
+          />
+        </div>
+        <p class="qu-video__tip">
+          {{ mergedBgmName
+            ? `已混入背景音乐「${mergedBgmName}」，预览听到的就是发布后的效果。`
+            : '确认画面没问题再发布，不满意可以直接重新上传。' }}
+        </p>
       </section>
 
       <!-- 音频试听：上传后直接能听，不用先发布 -->
@@ -144,8 +183,216 @@
         </template>
       </section>
 
-      <!-- 背景音乐 -->
-      <section class="qu-card">
+      <!-- 视频增强：提取文字 + 配乐合成，默认收起，点「打开」才会真正跑识别/合成 -->
+      <section v-if="!isAudio && playUrl" class="qu-card">
+        <div class="qu-card__row">
+          <div class="qu-bgm__head">
+            <span class="qu-card__title qu-card__title--inline">文字与配乐</span>
+            <span class="qu-bgm__hint">{{ extrasOpen ? '识别与试听都在本机服务端跑' : '提取视频里的文字，或加一段背景音乐' }}</span>
+          </div>
+          <van-button
+              size="mini"
+              :type="extrasOpen ? 'default' : 'primary'"
+              plain
+              round
+              @click="toggleExtras"
+          >{{ extrasOpen ? '收起' : '打开' }}</van-button>
+        </div>
+
+        <template v-if="extrasOpen">
+          <!-- 提取文字 -->
+          <div class="qu-extra__block">
+            <div class="qu-extra__head">
+              <span class="qu-extra__title">提取文字</span>
+              <span class="qu-extra__hint">{{ textHint }}</span>
+            </div>
+            <div class="qu-extra__actions">
+              <button
+                  type="button"
+                  class="qu-btn qu-btn--primary"
+                  :disabled="textExtracting"
+                  @click="extractVideoText"
+              >
+                <van-loading v-if="textExtracting" size="12px" color="#fff"/>
+                <van-icon v-else :name="videoTextLines.length ? 'replay' : 'audio'"/>
+                <span>{{ videoTextLines.length ? '重新提取' : '开始提取' }}</span>
+              </button>
+              <button v-if="videoTextLines.length" type="button" class="qu-btn" @click="copyVideoText">
+                <van-icon name="description"/>
+                <span>复制全文</span>
+              </button>
+            </div>
+            <div v-if="textExtracting" class="qu-sub__state">
+              <van-loading size="1rem"/>
+              <span>正在识别语音，长视频需要一会儿…</span>
+            </div>
+            <p v-else-if="textError" class="qu-sub__tip qu-sub__tip--error">{{ textError }}</p>
+            <div v-else-if="videoTextLines.length" class="qu-text__list">
+              <div v-for="(line, index) in videoTextLines" :key="index" class="qu-text__item">
+                <div class="qu-text__meta">
+                  <span class="qu-text__time">{{ formatDuration(line.start) }}</span>
+                  <van-icon name="cross" class="qu-text__del" @click="removeTextLine(index)"/>
+                </div>
+                <textarea
+                    v-model="line.text"
+                    class="qu-text__input"
+                    rows="1"
+                    placeholder="这一段没有识别到文字，可直接补上"
+                    @input="autoGrowText"
+                ></textarea>
+              </div>
+              <p class="qu-text__foot">共 {{ videoTextLines.length }} 段 · 文字可直接修改，改完复制带走</p>
+            </div>
+            <p v-else class="qu-sub__tip">点「开始提取」把视频里的说话内容转成文字，可以直接复制去写标题或简介。</p>
+          </div>
+
+          <!-- 背景音乐 -->
+          <div class="qu-extra__block">
+            <div class="qu-extra__head">
+              <span class="qu-extra__title">背景音乐</span>
+              <span class="qu-extra__hint">{{ selectedBgm ? selectedBgm.name : '未选择' }}</span>
+            </div>
+            <div class="qu-card__row qu-card__row--tight" @click="openBgmPicker">
+              <span class="qu-card__label">音乐</span>
+              <div class="qu-card__value">
+                <template v-if="selectedBgm">
+                  <span class="qu-bgm__dot" :style="{background: selectedBgm.coverColor}"/>
+                  <span class="qu-bgm__name">{{ selectedBgm.name }}</span>
+                  <span class="qu-bgm__mood">{{ selectedBgm.mood }}</span>
+                </template>
+                <span v-else class="qu-card__placeholder">去音乐库挑一首</span>
+                <van-icon name="arrow" class="qu-card__arrow"/>
+              </div>
+            </div>
+
+            <template v-if="selectedBgm">
+              <div class="qu-bgm__row">
+                <span class="qu-bgm__row-label">音乐音量</span>
+                <van-slider
+                    v-model="bgmVolume"
+                    class="qu-bgm__slider"
+                    :min="0"
+                    :max="1"
+                    :step="0.05"
+                    bar-height="3px"
+                    active-color="#ee5b3f"
+                />
+                <span class="qu-bgm__value">{{ Math.round(bgmVolume * 100) }}%</span>
+              </div>
+              <div class="qu-bgm__row">
+                <span class="qu-bgm__row-label">原声音量</span>
+                <van-slider
+                    v-model="originVolume"
+                    class="qu-bgm__slider"
+                    :min="0"
+                    :max="1"
+                    :step="0.05"
+                    bar-height="3px"
+                    active-color="#ee5b3f"
+                />
+                <span class="qu-bgm__value">{{ Math.round(originVolume * 100) }}%</span>
+              </div>
+              <div class="qu-bgm__presets">
+                <span
+                    v-for="preset in ORIGIN_PRESETS"
+                    :key="preset"
+                    class="qu-bgm__preset"
+                    :class="{'is-active': Math.abs(originVolume - preset) < 0.01}"
+                    @click="originVolume = preset"
+                >{{ preset === 0 ? '静音' : Math.round(preset * 100) + '%' }}</span>
+                <span class="qu-bgm__preset-tip">{{ originPresetTip }}</span>
+              </div>
+
+              <!-- 实时预听：本地两条音轨直接叠加，拖音量即时出声，不生成文件 -->
+              <div class="qu-rt">
+                <button type="button" class="qu-btn" :class="{'qu-btn--primary': !rtPlaying}" @click.stop.prevent="toggleRealtime">
+                  <van-icon :name="rtPlaying ? 'pause' : 'play'"/>
+                  <span>{{ rtPlaying ? '暂停预听' : '实时预听' }}</span>
+                </button>
+                <span class="qu-rt__tip">
+                  {{ rtPlaying ? '本地实时叠加，拖动音量立即听得到' : '不用等生成，点一下就能边调边听' }}
+                </span>
+              </div>
+              <div v-if="rtOpen" class="qu-video qu-video--clip qu-rt__stage">
+                <video
+                    ref="rtVideoRef"
+                    :src="rtSrc"
+                    class="qu-video__el"
+                    preload="metadata"
+                    playsinline
+                    webkit-playsinline
+                    :controls="rtBlocked"
+                    @click.stop.prevent="toggleRealtime"
+                    @timeupdate="syncRealtime"
+                    @seeked="realignRealtime"
+                    @ended="stopRealtime"
+                    @error="onRealtimeError"
+                />
+                <audio ref="rtAudioRef" :src="selectedBgm?.previewUrl || ''" loop preload="auto"/>
+                <p v-if="rtBlocked" class="qu-rt__blocked">
+                  {{ rtBlockedTip }}
+                </p>
+              </div>
+
+              <!-- 试听：只截一小段、按最低码率合成，几秒出结果 -->
+              <div v-if="clipMaxStart > 0" class="qu-bgm__row">
+                <span class="qu-bgm__row-label">试听位置</span>
+                <van-slider
+                    v-model="clipStartSec"
+                    class="qu-bgm__slider"
+                    :min="0"
+                    :max="clipMaxStart"
+                    :step="1"
+                    bar-height="3px"
+                    active-color="#ee5b3f"
+                />
+                <span class="qu-bgm__value">{{ clipStartSec }}s</span>
+              </div>
+              <div class="qu-extra__actions">
+                <button type="button" class="qu-btn" :disabled="clipPreviewing" @click="previewClip">
+                  <van-loading v-if="clipPreviewing" size="12px"/>
+                  <van-icon v-else name="play-circle-o"/>
+                  <span>{{ clipPreviewUrl ? '重新试听' : '试听合成效果' }}</span>
+                </button>
+                <span class="qu-extra__range">第 {{ clipStartSec }} 秒起 {{ CLIP_SECONDS }} 秒 · 低码率</span>
+              </div>
+              <div class="qu-extra__sync" v-if="!rtOpen" @click="autoPreview = !autoPreview">
+                <van-icon :name="autoPreview ? 'checked' : 'circle'" class="qu-extra__sync-icon"/>
+                <span class="qu-extra__sync-text">调整音量时自动更新试听</span>
+                <span v-if="clipPreviewing && clipTouched" class="qu-extra__sync-state">生成中…</span>
+              </div>
+              <!-- 实时预听优先：用了它就不再叠一个生成出来的片段播放器 -->
+              <div v-if="clipPreviewUrl && !rtOpen" class="qu-video qu-video--clip">
+                <video
+                    ref="clipVideoRef"
+                    :key="clipPreviewUrl"
+                    class="qu-video__el"
+                    :src="clipPreviewUrl"
+                    preload="metadata"
+                    playsinline
+                    webkit-playsinline
+                    controls
+                />
+              </div>
+              <div v-if="clipPreviewUrl || rtOpen" class="qu-extra__actions qu-extra__actions--between">
+                <span class="qu-bgm__preview-tip">{{ rtOpen ? realtimeHint : clipHint }}</span>
+                <button type="button" class="qu-btn qu-btn--primary" :disabled="applyingBgm" @click="applyBgmToVideo">
+                  <van-loading v-if="applyingBgm" size="12px" color="#fff"/>
+                  <van-icon v-else name="music-o"/>
+                  <span>{{ mergedBgmName ? '重新合成到作品' : '合成到作品' }}</span>
+                </button>
+              </div>
+              <p class="qu-bgm__tip">
+                {{ mixModeTip }}；先试听一小段确认音量和循环位置，满意再合成到作品，合成后预览区听到的就是发布版本。
+              </p>
+            </template>
+            <p v-else class="qu-bgm__tip">还没有选择音乐，选好后可以先试听一小段。</p>
+          </div>
+        </template>
+      </section>
+
+      <!-- 背景音乐（音频用；视频走上面的「文字与配乐」） -->
+      <section v-if="isAudio" class="qu-card">
         <div class="qu-card__row">
           <div class="qu-bgm__head">
             <span class="qu-card__title qu-card__title--inline">背景音乐</span>
@@ -182,9 +429,18 @@
               />
               <span class="qu-bgm__value">{{ Math.round(bgmVolume * 100) }}%</span>
             </div>
-            <div class="qu-card__row qu-card__row--tight">
-              <span class="qu-card__label">保留原声</span>
-              <van-switch v-model="keepOriginal" size="16px" active-color="#ee5b3f"/>
+            <div class="qu-bgm__row">
+              <span class="qu-bgm__row-label">原声音量</span>
+              <van-slider
+                  v-model="originVolume"
+                  class="qu-bgm__slider"
+                  :min="0"
+                  :max="1"
+                  :step="0.05"
+                  bar-height="3px"
+                  active-color="#ee5b3f"
+              />
+              <span class="qu-bgm__value">{{ Math.round(originVolume * 100) }}%</span>
             </div>
             <div v-if="isAudio" class="qu-bgm__preview">
               <van-button
@@ -199,7 +455,7 @@
               <span class="qu-bgm__preview-tip">{{ previewHint }}</span>
             </div>
             <p class="qu-bgm__tip">
-              {{ keepOriginal ? '原声与音乐混音输出' : '只保留背景音乐，原声会被替换' }}；音乐自动循环到作品结束。
+              {{ mixModeTip }}；音乐自动循环到作品结束。
             </p>
           </div>
           <p v-else class="qu-bgm__tip">还没有选择音乐，选好后点「重新合成」即可生成带音乐的作品。</p>
@@ -296,7 +552,7 @@
     </van-form>
 
     <!-- 背景音乐库（上传页与一键成片共用同一组件） -->
-    <BgmPicker v-model:show="showBgmPicker" v-model="selectedBgm" :preview-volume="bgmVolume" channel="audio"/>
+    <BgmPicker v-model:show="showBgmPicker" v-model="selectedBgm" :preview-volume="bgmVolume" :channel="isAudio ? 'audio' : 'video'"/>
 
     <!-- 取帧用的隐藏 video：客户端 canvas 截帧，不额外占用服务端资源 -->
     <video
@@ -394,16 +650,17 @@ import {showToast} from "vant";
 import type {Album} from "@/models/album.ts";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useVideoStore} from "@/stores/video_store.ts";
-import {type BgmTrack, usePreviewWithBgm} from "@/api/creation/bgm_api.ts";
+import {type BgmTrack, useMixFromUrl, usePreviewWithBgm, usePreviewWithBgmFromUrl} from "@/api/creation/bgm_api.ts";
 import {type TranscriptPreview, usePreviewTranscript} from "@/api/creation/transcript_api.ts";
 import BgmPicker from "@/views/creation/components/BgmPicker.vue";
+import {stashComposeFiles} from "@/views/creation/compose/compose_draft.ts";
 
 const route = useRoute();
 const router = useRouter();
 const albumStore = useAlbumStore();
 const videoStore = useVideoStore();
 
-const MAX_SIZE_MB = 200;
+const MAX_SIZE_MB = 500;
 const MAX_SIZE = MAX_SIZE_MB * 1024 * 1024;
 const LAST_ALBUM_KEY = "tc-last-upload-album";
 
@@ -429,11 +686,31 @@ const submitting = ref(false);
 /** 原始文件留在内存里，换音乐/调音量后可重新合成，不必再选一次文件 */
 const sourceFile = ref<File | null>(null);
 
+/** 能否用当前素材直接进一键成片：音频走混剪没意义，视频选了文件才给捷径 */
+const canComposeWithCurrent = computed(() => !isAudio.value && !!sourceFile.value);
+
 /* ------------------------------ 背景音乐 ------------------------------ */
 const bgmEnabled = ref(false);
 const selectedBgm = ref<BgmTrack | null>(null);
 const bgmVolume = ref(0.35);
-const keepOriginal = ref(true);
+/** 原声音量 0-1：压低原声就能当旁白/解说垫底，0 等于只留背景音乐 */
+const originVolume = ref(1);
+/** 原声快速档位，方便一键压到常见的“垫底”水平 */
+const ORIGIN_PRESETS = [0, 0.15, 0.3, 0.5, 1];
+/** 当前档位的解释文案 */
+const originPresetTip = computed(() => {
+  if (originVolume.value >= 0.99) return "原声完整保留";
+  if (originVolume.value === 0) return "只留背景音乐";
+  return "原声压低，适合配解说";
+});
+/** 原声是否保留（兼容老的布尔判断） */
+const keepOriginal = computed(() => originVolume.value > 0);
+/** 合成结果里原声与音乐的说明，跟随原声音量变化 */
+const mixModeTip = computed(() => {
+  if (!keepOriginal.value) return "只保留背景音乐，原声会被替换";
+  if (originVolume.value >= 0.99) return "原声与音乐按各自音量混音输出";
+  return `原声压到 ${Math.round(originVolume.value * 100)}%，音乐垫在下面，适合配解说`;
+});
 const showBgmPicker = ref(false);
 const applyingBgm = ref(false);
 /** 当前 playUrl 已经合成进去的音乐，用来在状态行展示 */
@@ -681,6 +958,387 @@ const readDuration = (file: File): Promise<number> =>
 
 const onOversize = () => showToast(`文件不能超过 ${MAX_SIZE_MB}MB`);
 
+/* ------------------------------ 视频增强：提取文字 + 配乐试听 ------------------------------ */
+/** 面板默认收起：提取文字、合成配乐都要用户主动点「打开」才跑，避免上传完就闷头算 */
+const extrasOpen = ref(false);
+const CLIP_SECONDS = 15;
+const clipStartSec = ref(0);
+/** 试听片段的起点上限：扣掉片段长度，避免超出视频末尾 */
+const clipMaxStart = computed(() => Math.max(0, Math.floor(durationInMs.value / 1000) - CLIP_SECONDS));
+const clipPreviewUrl = ref("");
+const clipPreviewing = ref(false);
+const clipHint = ref("");
+/** 合成前的原始地址，允许把作品还原成没加配乐的版本 */
+const videoOriginUrl = ref("");
+
+const videoTextLines = ref<{ start: number, end: number, text: string }[]>([]);
+const textExtracting = ref(false);
+const textError = ref("");
+
+const textHint = computed(() => {
+  if (textExtracting.value) return "识别中…";
+  if (videoTextLines.value.length) return `${videoTextLines.value.length} 段`;
+  return textError.value ? "识别失败" : "未提取";
+});
+
+const toggleExtras = () => {
+  extrasOpen.value = !extrasOpen.value;
+};
+
+const resetExtras = () => {
+  clipPreviewUrl.value = "";
+  clipHint.value = "";
+  clipStartSec.value = 0;
+  videoTextLines.value = [];
+  textError.value = "";
+  textExtracting.value = false;
+  clipTouched.value = false;
+  clipCache.clear();
+  stopRealtime();
+  rtOpen.value = false;
+  window.clearTimeout(previewTimer);
+};
+
+/** 提取视频里的说话内容：服务端抽音轨后同步跑 ASR */
+const extractVideoText = async () => {
+  if (!playUrl.value || textExtracting.value) return;
+  textExtracting.value = true;
+  textError.value = "";
+  try {
+    const res = await usePreviewTranscript(playUrl.value, durationInMs.value);
+    const data = (res as any)?.data as TranscriptPreview | undefined;
+    if (!data) {
+      throw new Error((res as any)?.message || "提取失败");
+    }
+    const lines = (data.segments || [])
+        .filter((item) => item && String(item.text || "").trim())
+        .map((item) => ({
+          start: Math.max(0, Math.round(Number(item.start) || 0)),
+          end: Math.max(0, Math.round(Number(item.end) || 0)),
+          text: String(item.text).trim(),
+        }));
+    if (data.status === 2 && lines.length) {
+      videoTextLines.value = lines;
+      // 长句默认 2 行会被裁掉，渲染后按实际内容撑高
+      await nextTick();
+      document.querySelectorAll<HTMLTextAreaElement>(".qu-text__input").forEach((el) => {
+        el.style.height = "auto";
+        el.style.height = `${el.scrollHeight}px`;
+      });
+      showToast(`已提取 ${lines.length} 段文字`);
+    } else {
+      textError.value = data.errorMsg || (data.status === 4 ? "这段视频没有识别到语音" : "没有提取到文字");
+    }
+  } catch (e: any) {
+    textError.value = e?.message || "提取失败，请稍后重试";
+  } finally {
+    textExtracting.value = false;
+  }
+};
+
+const copyVideoText = async () => {
+  const text = videoTextLines.value
+      .map((line) => line.text.trim())
+      .filter(Boolean)
+      .join("\n");
+  if (!text) {
+    showToast("还没有文字可复制");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast("已复制全文");
+  } catch (e) {
+    showToast("复制失败，请手动选中");
+  }
+};
+
+/** 删掉一整段识别结果（识别到语气词或重复句时可以手动清掉） */
+const removeTextLine = (index: number) => {
+  videoTextLines.value.splice(index, 1);
+};
+
+/** 文本域随内容自动长高，避免长句被滚出可视区 */
+const autoGrowText = (e: Event) => {
+  const el = e.target as HTMLTextAreaElement | null;
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
+};
+
+/** 试听：只截一小段、极低码率合成，验证配乐音量与循环位置 */
+const clipVideoRef = ref<HTMLVideoElement | null>(null);
+/** 用户手动点过一次试听后，后续调参才自动跟着更新，避免一开卡就占 CPU */
+const clipTouched = ref(false);
+/** 自动同步试听开关 */
+const autoPreview = ref(true);
+/** 同一组参数复用上次生成的片段，来回拖动不用反复跑 ffmpeg */
+const clipCache = new Map<string, { url: string, size: number }>();
+const clipCacheKey = () => [
+  selectedBgm.value?.id || "",
+  bgmVolume.value.toFixed(2),
+  originVolume.value.toFixed(2),
+  clipStartSec.value,
+].join("|");
+let previewTimer: number | undefined;
+/** 生成期间又改了参数：先记下来，等这一轮跑完再补一次，避免并发压满 CPU */
+let previewQueued = false;
+
+/* ------------------------------ 实时预听 ------------------------------ */
+/** 实时预听的视频（原声）与音频（背景乐）元素 */
+const rtVideoRef = ref<HTMLVideoElement | null>(null);
+const rtAudioRef = ref<HTMLAudioElement | null>(null);
+/** 预听面板是否已打开（打开后保留画面，暂停不销毁） */
+const rtOpen = ref(false);
+const rtPlaying = ref(false);
+/** 浏览器拦截了自动播放或视频源异常时，退化成原生控件让用户自己点 */
+const rtBlocked = ref(false);
+const rtBlockedTip = ref("");
+/** 预听用的源：优先用原始文件，避免把已合成的音乐再叠一层 */
+const rtSrc = computed(() => videoOriginUrl.value || playUrl.value);
+/** 预听起点，和「试听位置」保持一致 */
+const rtStartSec = ref(0);
+/** 预听状态说明，替代片段试听的体积信息 */
+const realtimeHint = computed(() => `第 ${rtStartSec.value} 秒起 · 本地实时预听，未生成文件`);
+
+/** 把两个音量同步到本地两条音轨上，滑块一动立刻生效 */
+const applyRealtimeVolumes = () => {
+  if (rtVideoRef.value) rtVideoRef.value.volume = Math.min(1, Math.max(0, originVolume.value));
+  if (rtAudioRef.value) rtAudioRef.value.volume = Math.min(1, Math.max(0, bgmVolume.value));
+};
+
+/** 让音乐和画面时间对齐：音乐从头开始循环，按视频进度取模 */
+const realignRealtime = () => {
+  const v = rtVideoRef.value;
+  const a = rtAudioRef.value;
+  if (!v || !a || !a.duration || Number.isNaN(a.duration)) return;
+  const expect = Math.max(0, v.currentTime - rtStartSec.value) % a.duration;
+  a.currentTime = expect;
+};
+
+/** 播放中定期纠偏，长时间预听也不会越走越歪 */
+const syncRealtime = () => {
+  const v = rtVideoRef.value;
+  const a = rtAudioRef.value;
+  if (!v || !a || !a.duration || Number.isNaN(a.duration) || !rtPlaying.value) return;
+  const expect = Math.max(0, v.currentTime - rtStartSec.value) % a.duration;
+  if (Math.abs(a.currentTime - expect) > 0.35) {
+    a.currentTime = expect;
+  }
+};
+
+const startRealtime = async () => {
+  const track = selectedBgm.value;
+  if (!track || !rtSrc.value) {
+    showToast("请先选择背景音乐并等待视频上传完成");
+    return;
+  }
+  rtOpen.value = true;
+  rtBlocked.value = false;
+  rtBlockedTip.value = "";
+  await nextTick();
+  const v = rtVideoRef.value;
+  const a = rtAudioRef.value;
+  if (!v) return;
+  rtStartSec.value = Math.min(clipStartSec.value, Math.max(0, (v.duration || CLIP_SECONDS) - 1));
+  v.currentTime = rtStartSec.value;
+  applyRealtimeVolumes();
+  try {
+    await v.play();
+    rtPlaying.value = true;
+  } catch (e: any) {
+    // 被自动播放策略拦下：不要重新加载页面，直接退化成原生播放器让用户点一下
+    rtPlaying.value = false;
+    rtBlocked.value = true;
+    rtBlockedTip.value = e?.name === "NotAllowedError"
+        ? "浏览器拦了自动播放，点播放器上的播放键即可出声"
+        : "这段视频暂时播不了，点播放器上的播放键重试，或改用「试听合成效果」";
+    applyRealtimeVolumes();
+    return;
+  }
+  if (a) {
+    a.currentTime = 0;
+    a.play().catch(() => undefined);
+  }
+  // 实时预听已经在出声/已用过，服务端片段试听就先别占 CPU
+  window.clearTimeout(previewTimer);
+};
+
+/** 视频源本身加载失败时给出可读提示，而不是静默黑屏 */
+const onRealtimeError = () => {
+  rtPlaying.value = false;
+  rtBlocked.value = true;
+  rtBlockedTip.value = "视频加载失败，可能是上传还没完成，稍等再试或改用「试听合成效果」";
+};
+
+const stopRealtime = () => {
+  rtPlaying.value = false;
+  rtVideoRef.value?.pause();
+  rtAudioRef.value?.pause();
+};
+
+const toggleRealtime = () => {
+  if (rtPlaying.value) {
+    stopRealtime();
+  } else {
+    void startRealtime();
+  }
+};
+
+watch([bgmVolume, originVolume], () => {
+  applyRealtimeVolumes();
+});
+
+/** 把试听地址挂到播放器上，尽量保持当前播放位置继续播 */
+const applyClip = async (url: string, size: number, startSec = clipStartSec.value) => {
+  const el = clipVideoRef.value;
+  const at = el?.currentTime || 0;
+  const playing = el ? !el.paused : false;
+  clipPreviewUrl.value = `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
+  clipHint.value = `第 ${startSec} 秒起 ${CLIP_SECONDS} 秒 · ${(Number(size || 0) / 1024 / 1024).toFixed(2)}MB`;
+  await nextTick();
+  const next = clipVideoRef.value;
+  if (next && at > 0.1) {
+    next.currentTime = Math.min(at, Math.max(0, CLIP_SECONDS - 0.5));
+    if (playing) {
+      next.play().catch(() => undefined);
+    }
+  }
+};
+
+/**
+ * 生成试听片段
+ *
+ * @param silent true 时是参数联动触发的自动刷新：不弹提示、不报错打断，只在状态行提示
+ */
+const runPreview = async (silent: boolean) => {
+  const track = selectedBgm.value;
+  if (!track || !playUrl.value) return;
+  if (clipPreviewing.value) {
+    previewQueued = true;
+    return;
+  }
+  // 先快照参数：生成过程中用户可能还在拖滑杆，结果要按当时的参数入缓存
+  const snapshot = {
+    playUrl: playUrl.value,
+    bgmId: track.id,
+    bgmVolume: bgmVolume.value,
+    originVolume: originVolume.value,
+    startSec: clipStartSec.value,
+  };
+  const key = [
+    snapshot.bgmId,
+    snapshot.bgmVolume.toFixed(2),
+    snapshot.originVolume.toFixed(2),
+    snapshot.startSec,
+    snapshot.playUrl,
+  ].join("|");
+  const cached = clipCache.get(key);
+  if (cached) {
+    await applyClip(cached.url, cached.size);
+    if (!silent) showToast("试听片段已就绪，点播放查看效果");
+    return;
+  }
+  clipPreviewing.value = true;
+  try {
+    const res = await usePreviewWithBgmFromUrl(
+        snapshot.playUrl,
+        snapshot.bgmId,
+        snapshot.bgmVolume,
+        snapshot.originVolume,
+        snapshot.originVolume > 0 ? "mix" : "replace",
+        snapshot.startSec,
+        CLIP_SECONDS,
+    );
+    if (!res?.videoUrl) {
+      throw new Error("试听生成失败");
+    }
+    const size = Number(res.sizeInBytes || 0);
+    clipCache.set(key, {url: res.videoUrl, size});
+    await applyClip(res.videoUrl, size);
+    if (!silent) showToast("试听片段已生成，点播放查看效果");
+  } catch (e: any) {
+    if (!silent) {
+      showToast(e?.message || "试听生成失败，请稍后重试");
+    } else {
+      clipHint.value = e?.message || "试听更新失败";
+    }
+  } finally {
+    clipPreviewing.value = false;
+    if (previewQueued) {
+      previewQueued = false;
+      if (autoPreview.value) {
+        void runPreview(true);
+      }
+    }
+  }
+};
+
+/** 手动点「试听合成效果」：第一次生成，同时打开自动同步 */
+const previewClip = async () => {
+  const track = selectedBgm.value;
+  if (!track) {
+    showToast("请先选择背景音乐");
+    return;
+  }
+  if (!playUrl.value) {
+    showToast("请等待视频上传完成");
+    return;
+  }
+  clipTouched.value = true;
+  // 要看成片级片段就把本地实时预听收起来，两个播放器只留一个
+  stopRealtime();
+  rtOpen.value = false;
+  await runPreview(false);
+};
+
+/** 调完音量/位置停手 500ms 再跑，拖动滑杆过程中不反复请求 */
+const scheduleAutoPreview = () => {
+  window.clearTimeout(previewTimer);
+  if (!autoPreview.value || !clipTouched.value) return;
+  if (!selectedBgm.value || !playUrl.value) return;
+  // 实时预听正在放/已用过，声音已经是新参数，不必再跑 ffmpeg
+  if (rtOpen.value) return;
+  previewTimer = window.setTimeout(() => {
+    void runPreview(true);
+  }, 500);
+};
+
+/** 把配乐正式合成到作品：服务端直接取源文件混音，不用再传一遍，完成后预览区即发布版本 */
+const applyBgmToVideo = async () => {
+  const track = selectedBgm.value;
+  if (!track || !playUrl.value) return;
+  if (!videoOriginUrl.value) {
+    videoOriginUrl.value = playUrl.value;
+  }
+  applyingBgm.value = true;
+  // 合成要读同一份源文件，先把本地预听停掉，免得互相抢带宽/CPU
+  stopRealtime();
+  try {
+    const res = await useMixFromUrl(
+        videoOriginUrl.value,
+        track.id,
+        bgmVolume.value,
+        originVolume.value,
+        originVolume.value > 0 ? "mix" : "replace",
+    );
+    if (!res?.videoUrl) {
+      throw new Error("合成失败");
+    }
+    playUrl.value = res.videoUrl;
+    mergedBgmId.value = res.bgmId || track.id;
+    mergedBgmName.value = res.bgmName || track.name;
+    clipPreviewUrl.value = "";
+    // 源地址换了，之前的试听片段/缓存都不再对应这个文件
+    clipCache.clear();
+    showToast(`已把「${track.name}」合成进作品`);
+  } catch (e: any) {
+    showToast(e?.message || "合成失败，请稍后重试");
+  } finally {
+    applyingBgm.value = false;
+  }
+};
+
 /** 曲库弹层由 BgmPicker 组件自己拉数据与试听，这里只负责打开 */
 const openBgmPicker = () => {
   showBgmPicker.value = true;
@@ -708,6 +1366,8 @@ const afterRead = async (item: any) => {
   resetAudioPlayer();
   resetPreviewMix();
   resetSubtitles();
+  resetExtras();
+  videoOriginUrl.value = "";
   if (!isAudio.value) {
     videoObjectUrl.value = URL.createObjectURL(file);
   } else {
@@ -724,6 +1384,9 @@ const runUpload = async (file: File) => {
   playUrl.value = "";
   mergedBgmId.value = "";
   mergedBgmName.value = "";
+  videoOriginUrl.value = "";
+  resetPreviewMix();
+  resetExtras();
   resetPreviewMix();
   try {
     const localDuration = await readDuration(file);
@@ -733,8 +1396,8 @@ const runUpload = async (file: File) => {
           file,
           track.id,
           bgmVolume.value,
-          keepOriginal.value ? 1 : 0,
-          keepOriginal.value ? "mix" : "replace",
+          originVolume.value,
+          originVolume.value > 0 ? "mix" : "replace",
       );
       playUrl.value = res?.videoUrl || "";
       sizeInBytes.value = res?.sizeInBytes || file.size || 0;
@@ -792,8 +1455,8 @@ const previewMerge = async () => {
         sourceFile.value,
         track.id,
         bgmVolume.value,
-        keepOriginal.value ? 1 : 0,
-        keepOriginal.value ? "mix" : "replace",
+        originVolume.value,
+        originVolume.value > 0 ? "mix" : "replace",
     );
     if (!res?.videoUrl) {
       throw new Error("试听生成失败");
@@ -813,8 +1476,24 @@ const previewMerge = async () => {
   }
 };
 
-watch([selectedBgm, bgmVolume, keepOriginal], () => {
+watch([selectedBgm, bgmVolume, originVolume, clipStartSec], () => {
   resetPreviewMix();
+  // 实时预听开着：音量已经实时生效，换曲目时把音乐拉回开头对齐
+  if (rtPlaying.value) {
+    const a = rtAudioRef.value;
+    if (a) {
+      a.currentTime = 0;
+      a.play().catch(() => undefined);
+    }
+    realignRealtime();
+  }
+  // 参数一变先让旧片段失效（避免拿旧声音判断新设置），再自动补一段新的
+  if (!autoPreview.value || !clipTouched.value) {
+    clipPreviewUrl.value = "";
+    clipHint.value = "";
+    return;
+  }
+  scheduleAutoPreview();
 });
 
 const onRemoveFile = () => {
@@ -829,6 +1508,8 @@ const onRemoveFile = () => {
   releaseAudioUrl();
   resetAudioPlayer();
   resetSubtitles();
+  resetExtras();
+  videoOriginUrl.value = "";
   coverUrl.value = "";
   coverSource.value = "";
   coverFromSec.value = 0;
@@ -868,6 +1549,14 @@ const releaseVideoUrl = () => {
     videoObjectUrl.value = "";
   }
 };
+
+/** 还在上传或没有线上地址时，先用本地文件预览 */
+const videoLocalPreview = computed(() => !playUrl.value || uploading.value);
+/** 视频预览地址：上传中看本地文件，上传完成后切到线上成品（可能已混入背景音乐） */
+const videoPreviewSrc = computed(() => {
+  if (isAudio.value) return "";
+  return (videoLocalPreview.value ? videoObjectUrl.value : playUrl.value) || "";
+});
 
 const ensureVideoMeta = () => new Promise<void>((resolve) => {
   const el = frameVideoRef.value;
@@ -1036,7 +1725,13 @@ const goCreateAlbum = () => {
   router.push({name: "albumCreate"});
 };
 
-const goCompose = () => router.push({name: "quickCompose"});
+const goCompose = () => {
+  // 音频不走混剪；视频选了文件就一起带过去，省得用户在成片页重新挑
+  if (canComposeWithCurrent.value) {
+    stashComposeFiles([sourceFile.value as File]);
+  }
+  router.push({name: "quickCompose"});
+};
 
 const goBack = () => {
   if (window.history.length > 1) {
@@ -1100,6 +1795,8 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   releaseVideoUrl();
   releaseAudioUrl();
+  stopRealtime();
+  window.clearTimeout(previewTimer);
   if (framePreview.value) URL.revokeObjectURL(framePreview.value);
 });
 </script>
@@ -1139,6 +1836,25 @@ onBeforeUnmount(() => {
   &__arrow {
     flex-shrink: 0;
     opacity: 0.85;
+  }
+}
+
+.qu-compose-go {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 0.55rem;
+  border: 1px dashed #ffc9b6;
+  background: #fff7f3;
+  color: #ee5b3f;
+  font-size: 0.76rem;
+
+  em {
+    font-style: normal;
+    font-size: 0.62rem;
+    color: #b58a7c;
   }
 }
 
@@ -1471,6 +2187,34 @@ onBeforeUnmount(() => {
     text-align: right;
   }
 
+  &__presets {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.28rem;
+    margin: -0.1rem 0 0.4rem;
+  }
+
+  &__preset {
+    padding: 0.12rem 0.42rem;
+    border-radius: 999px;
+    background: #f4f4f8;
+    color: #66667a;
+    font-size: 0.62rem;
+    line-height: 1.4;
+
+    &.is-active {
+      background: rgba(238, 91, 63, 0.12);
+      color: #ee5b3f;
+    }
+  }
+
+  &__preset-tip {
+    margin-left: 0.1rem;
+    font-size: 0.62rem;
+    color: #a2a2ae;
+  }
+
   &__preview {
     display: flex;
     align-items: center;
@@ -1491,6 +2235,266 @@ onBeforeUnmount(() => {
     color: #a2a2a2;
     line-height: 1.4;
   }
+}
+
+/* ------------------------------ 视频预览 ------------------------------ */
+.qu-video {
+  margin-top: 0.5rem;
+  border-radius: 0.6rem;
+  overflow: hidden;
+  background: #000;
+
+  &__el {
+    display: block;
+    width: 100%;
+    max-height: 46vh;
+    background: #000;
+    object-fit: contain;
+    vertical-align: top;
+  }
+
+  &__tip {
+    margin: 0.4rem 0 0;
+    font-size: 0.66rem;
+    color: #b0b0b0;
+    line-height: 1.4;
+  }
+
+  /* 试听片段比正片小一号，避免整页被撑太高 */
+  &--clip {
+    margin-top: 0.4rem;
+
+    .qu-video__el {
+      max-height: 30vh;
+    }
+  }
+}
+
+/* ------------------------------ 视频增强：文字与配乐 ------------------------------ */
+.qu-extra {
+  &__block {
+    margin-top: 0.7rem;
+    padding-top: 0.7rem;
+    border-top: 1px dashed #f0f0f5;
+
+    &:first-of-type {
+      border-top: 0;
+      padding-top: 0.15rem;
+    }
+  }
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    margin-bottom: 0.45rem;
+  }
+
+  &__title {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #1f2024;
+  }
+
+  &__hint {
+    font-size: 0.66rem;
+    color: #9a9aa6;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 0.5rem;
+
+    &--between {
+      justify-content: space-between;
+    }
+  }
+
+  &__range {
+    font-size: 0.64rem;
+    color: #9a9aa6;
+  }
+
+  &__sync {
+    display: flex;
+    align-items: center;
+    gap: 0.22rem;
+    margin: 0.28rem 0 0.1rem;
+    font-size: 0.62rem;
+    color: #8f8f9c;
+    cursor: pointer;
+  }
+
+  &__sync-icon {
+    font-size: 0.75rem;
+    color: #ee5b3f;
+  }
+
+  &__sync-text {
+    flex: 0 0 auto;
+  }
+
+  &__sync-state {
+    color: #ee5b3f;
+  }
+}
+
+.qu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  height: 1.72rem;
+  padding: 0 0.85rem;
+  border: 1px solid #e8e8f0;
+  border-radius: 999px;
+  background: #fff;
+  color: #4a4a55;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: transform 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+
+  .van-icon {
+    font-size: 0.82rem;
+  }
+
+  &:active {
+    transform: scale(0.97);
+    background: #f6f6fa;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+  }
+
+  &--primary {
+    border-color: transparent;
+    color: #fff;
+    background: linear-gradient(135deg, #ff8a5c, #ee5b3f);
+    box-shadow: 0 0.12rem 0.36rem rgba(238, 91, 63, 0.26);
+
+    &:active {
+      background: linear-gradient(135deg, #ee5b3f, #d94b31);
+    }
+  }
+}
+
+.qu-rt {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.1rem 0 0.45rem;
+
+  &__tip {
+    flex: 1;
+    font-size: 0.64rem;
+    color: #9a9aa6;
+    line-height: 1.35;
+  }
+
+  &__stage {
+    position: relative;
+    margin-bottom: 0.4rem;
+
+    video {
+      cursor: pointer;
+    }
+  }
+
+  &__blocked {
+    margin: 0;
+    padding: 0.4rem 0.55rem;
+    background: rgba(255, 255, 255, 0.94);
+    color: #e34d59;
+    font-size: 0.66rem;
+    line-height: 1.4;
+    text-align: center;
+  }
+}
+
+.qu-text {
+  &__list {
+    margin-top: 0.4rem;
+    max-height: 14rem;
+    overflow-y: auto;
+    padding-right: 0.15rem;
+  }
+
+  &__item {
+    margin-bottom: 0.28rem;
+    padding: 0.34rem 0.45rem 0.3rem;
+    border-radius: 0.5rem;
+    background: #fbfbfd;
+    font-size: 0.72rem;
+    line-height: 1.45;
+
+    &:focus-within {
+      background: #fff7f4;
+      box-shadow: inset 0 0 0 1px rgba(238, 91, 63, 0.35);
+    }
+  }
+
+  &__meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.15rem;
+  }
+
+  &__time {
+    flex: 0 0 auto;
+    color: #ee5b3f;
+    font-size: 0.64rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__del {
+    color: #c2c2ce;
+    font-size: 0.8rem;
+    padding: 0.1rem;
+
+    &:active {
+      color: #ee5b3f;
+    }
+  }
+
+  &__input {
+    display: block;
+    width: 100%;
+    min-height: 1.15rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #33343a;
+    font-size: 0.72rem;
+    line-height: 1.5;
+    resize: none;
+    outline: none;
+    overflow: hidden;
+    word-break: break-word;
+    font-family: inherit;
+    // 支持该属性的浏览器会按内容自动撑高，不必等首次输入
+    field-sizing: content;
+
+    &::placeholder {
+      color: #b8b8c4;
+    }
+  }
+
+  &__foot {
+    margin: 0.3rem 0 0;
+    font-size: 0.62rem;
+    color: #a2a2ae;
+    text-align: center;
+  }
+}
+
+.qu-sub__tip--error {
+  color: #e34d59;
 }
 
 /* ------------------------------ 音频试听 ------------------------------ */

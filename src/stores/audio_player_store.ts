@@ -1,8 +1,11 @@
 import {defineStore} from "pinia";
-import {useListMediaByAlbum, useQueryMediaById} from "@/api/creation/video_api.ts";
+import {useIncrPlayCount, useListMediaByAlbum, useQueryMediaById} from "@/api/creation/video_api.ts";
 import {reportMemberBehavior} from "@/api/member/behavior_api.ts";
 import {getBehaviorAttribution, type BehaviorAttribution} from "@/utils/behavior_tracking.ts";
 import {normalizeMediaSrc} from "@/utils/media_url.ts";
+
+/** 同一次会话里，同一个作品只上报一次播放数，避免暂停/续播/来回切页重复计数 */
+const reportedPlayIds = new Set<string>();
 
 /** 本地预览时接口可能挂起，短超时后直接模拟播放 */
 const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>
@@ -123,6 +126,7 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
       this.demo = false;
       this.loading = true;
       this.playing = true;
+      void this.markPlayed();
 
       if (track.src) {
         this.loading = false;
@@ -242,6 +246,7 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
         await this.ensureSource();
       }
       this.playing = true;
+      void this.markPlayed();
     },
     /**
      * 刷新后从本地缓存恢复的播放地址通常已过期，
@@ -290,6 +295,25 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
     },
     setPlaying(v: boolean) {
       this.playing = v;
+      if (v) void this.markPlayed();
+    },
+    /**
+     * 播放数上报。
+     *
+     * 后端 `/media/creation/incrPlayCount` 已按主键自增作品播放数并同步累加专辑播放量；
+     * 这里只在真正开始播放时打一次，计入失败（网络/未登录）不影响播放，允许下次重试。
+     */
+    async markPlayed() {
+      const track = this.track;
+      if (!track?.mediaId) return;
+      const key = String(track.mediaId);
+      if (reportedPlayIds.has(key)) return;
+      reportedPlayIds.add(key);
+      try {
+        await useIncrPlayCount(Number(track.mediaId));
+      } catch {
+        reportedPlayIds.delete(key);
+      }
     },
     /** 上报听书行为；未登录、演示播放或接口失败时静默跳过。 */
     async reportBehavior(event: string, positionMs?: number, durationMs?: number) {

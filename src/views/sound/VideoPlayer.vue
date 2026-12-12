@@ -21,10 +21,18 @@
     <div class="barrage">
       <SoundBarrage :opacity="isLive ? 1:0.75" ref="barrageRef"/>
     </div>
+    <!-- 播放/暂停：紧凑模式（详情页）弹幕条被隐藏，单独提供居中的暂停入口 -->
+    <div v-if="!isLive && !transcoding && !videoPlayerState.finish"
+         class="center-toggle"
+         :class="{'is-visible': videoPlayerState.paused || videoPlayerState.isShowControlBar}"
+         @click.stop="togglePlay">
+      <i class="toggle-icon" :class="videoPlayerState.paused ? 'icon-play' : 'icon-pause'"/>
+    </div>
     <!--control bar-->
-    <div class="controls" @click="showOrHideControls">
+    <div class="controls" @click="onStageClick">
       <!--展示control bar-->
       <div :class="isLive?'control-bar live-control':'control-bar'"
+           @click.stop
            :style="videoPlayerState.isShowControlBar?{'display':'block'}:{'display':'none'}">
         <div v-if="!isLive">
           <div class="left">
@@ -55,6 +63,7 @@
       </div>
       <!--展示弹幕输入框-->
       <div class="barrage-bar"
+           @click.stop
            :style="videoPlayerState.isShowControlBar?{'display':'flex'}:{'display':'none'}">
         <van-field placeholder="请输入弹幕..."
                    class="barrage-input"
@@ -250,13 +259,85 @@ const props = defineProps<{
 }>();
 
 // 定义父组件方法
-const emits = defineEmits(["handleComment", "handleAddAttend", "handlePraised", "handleCollection", "handleShare"]);
+const emits = defineEmits(["handleComment", "handleAddAttend", "handlePraised", "handleCollection", "handleShare", "played"]);
 
 
 /** 转码未完成时的占位提示，转好了自动开播 */
 const transcoding = ref(false);
 let transcodeTimer: number | null = null;
 let transcodeTries = 0;
+
+/** 用户主动暂停标记：阻止 HLS 非致命告警 / 兜底自动播放把用户暂停的播放重新拉起 */
+const userPaused = ref(false);
+
+/**
+ * 播放 / 暂停：以 video DOM 的真实状态为准，
+ * 避免 store 里的 paused 与实际播放状态不同步时点了没反应。
+ */
+const togglePlay = () => {
+  const video = videoRef.value;
+  if (!video) return;
+  if (video.paused) {
+    userPaused.value = false;
+    videoPlayerState.value.finish = false;
+    videoPlayerState.value.paused = false;
+    safePlay(video);
+    scheduleAutoHide();
+  } else {
+    userPaused.value = true;
+    video.pause();
+    videoPlayerState.value.paused = true;
+    // 暂停后保留控制条与按钮，方便继续播放
+    videoPlayerState.value.isShowControlBar = true;
+    videoPlayerState.value.isShowPlayBtn = true;
+    clearAutoHide();
+  }
+};
+
+/** 原生暂停（系统媒体键、切后台、缓冲等）同步回 store，保证按钮图标正确 */
+const handleNativePause = () => {
+  const video = videoRef.value;
+  if (video && !video.ended) {
+    videoPlayerState.value.paused = true;
+  }
+};
+
+/** 控制条自动隐藏：播放中 3 秒后收起，暂停时保持可见 */
+let autoHideTimer: number | null = null;
+
+const clearAutoHide = () => {
+  if (autoHideTimer) {
+    window.clearTimeout(autoHideTimer);
+    autoHideTimer = null;
+  }
+};
+
+const scheduleAutoHide = () => {
+  clearAutoHide();
+  autoHideTimer = window.setTimeout(() => {
+    autoHideTimer = null;
+    if (!videoPlayerState.value.paused && videoPlayerState.value.isShowControlBar) {
+      videoPlayerState.value.isShowControlBar = false;
+      videoPlayerState.value.isShowPlayBtn = false;
+    }
+  }, 3000);
+};
+
+/**
+ * 点击画面：
+ * 紧凑模式（作品详情/沉浸播放）走抖音式交互，单击直接播放/暂停，并唤出控制条；
+ * 其它场景保持原来的「显示/隐藏控制条」。
+ */
+const onStageClick = () => {
+  if (!props.compact) {
+    showOrHideControls();
+    return;
+  }
+  // 单击直接暂停/继续，同时唤出控制条，暂停时保持可见、播放时 3 秒后自动收起
+  togglePlay();
+  videoPlayerState.value.isShowControlBar = true;
+  videoPlayerState.value.isShowPlayBtn = true;
+};
 
 const clearTranscodeTimer = () => {
   if (transcodeTimer) {
@@ -338,7 +419,8 @@ const initPlayer = () => {
           // bufferStalledError：数据其实已经缓冲好，只是 play() 被自动播放策略或上一次 loadSource 打断，
           // 属于非致命告警。补一次播放即可，不要打成 error 刷屏。
           if (data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
-            if (videoDOM.paused) safePlay(videoDOM);
+            // 用户主动暂停时就别再自动拉起来了
+            if (videoDOM.paused && !userPaused.value) safePlay(videoDOM);
           } else {
             console.debug("Hls non-fatal:", data.details);
           }
@@ -399,13 +481,14 @@ onMounted(async () => {
   initPlayer();
   videoDOM.addEventListener("play", play);
 
-  // 兜底：manifest 就绪时 play() 若被打断，等首帧可播再补一次
+  // 兜底：manifest 就绪时 play() 若被打断，等首帧可播再补一次（用户手动暂停则不补）
   videoDOM.addEventListener("canplay", () => {
-    if (videoDOM.paused) safePlay(videoDOM);
+    if (videoDOM.paused && !userPaused.value) safePlay(videoDOM);
   }, { once: true });
 
   // 暂停或者在缓冲后准备重新开始播放时触发
   videoDOM.addEventListener("playing", play);
+  videoDOM.addEventListener("pause", handleNativePause);
 
   videoDOM.addEventListener("waiting", () => {
     videoPlayerState.value.waiting = true;
@@ -546,11 +629,13 @@ const safePlay = async (video: HTMLVideoElement) => {
 
 onBeforeUnmount(() => {
   clearTranscodeTimer();
+  clearAutoHide();
   try {
     if (videoRef.value) {
       // 解绑
       videoRef.value.removeEventListener("play", play);
       videoRef.value.removeEventListener("playing", play);
+      videoRef.value.removeEventListener("pause", handleNativePause);
       // videoRef.value.removeEventListener("waiting", waitingHandler);
       // videoRef.value.removeEventListener("timeupdate", timeUpdateHandler);
       // videoRef.value.removeEventListener("ended", endedHandler)
@@ -574,10 +659,13 @@ onBeforeUnmount(() => {
 })
 
 const play = () => {
+  userPaused.value = false;
   videoPlayerState.value.isShowCover = false;
   videoPlayerState.value.paused = false;
   videoPlayerState.value.waiting = false;
   videoPlayerState.value.barrageSwitch = true;
+  // 真正开始播放时通知父组件（用于播放量上报）
+  emits("played", props.video.mediaId);
 };
 
 
@@ -623,6 +711,7 @@ const play = () => {
 
     .control-bar {
       padding-bottom: 0.4rem;
+      bottom: 0; /* 弹幕条已隐藏，控制条贴底 */
     }
   }
 
@@ -665,6 +754,48 @@ const play = () => {
     bottom: 0;
     height: 100%;
     user-select: none;
+  }
+
+  /* 居中播放/暂停按钮：控制条显示中或已暂停时可见 */
+  .center-toggle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 22;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.4rem;
+    height: 3.4rem;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.45);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+
+    &.is-visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .toggle-icon {
+      display: block;
+      width: 1.35rem;
+      height: 1.35rem;
+      background-size: 100% 100%;
+      background-repeat: no-repeat;
+      background-position: center;
+    }
+
+    .icon-play {
+      background-image: url("@/assets/images/tv-play.png");
+    }
+
+    .icon-pause {
+      background-image: url("@/assets/images/tv-pause.png");
+    }
   }
 
   .controls {

@@ -95,7 +95,6 @@
         v-model:show="commentPopupVisible"
         position="bottom"
         round
-        :style="{ minHeight: '42%' }"
         @closed="resetComposer"
     >
       <div class="composer">
@@ -731,8 +730,11 @@ const sendComment = async () => {
 .composer {
   display: flex;
   flex-direction: column;
-  min-height: 42vh;
-  padding: 1rem 1rem calc(0.8rem + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  /* 高度交给内容决定：之前写死 min-height 会把多余空间顶到工具栏下方，看起来一大片留白 */
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 0.9rem 0.9rem calc(0.7rem + env(safe-area-inset-bottom));
   background: #fff;
 
   &__head {
@@ -760,8 +762,8 @@ const sendComment = async () => {
   &__input {
     flex: 1;
     width: 100%;
-    min-height: 5.5rem;
-    max-height: 9rem;
+    min-height: 4.6rem;
+    max-height: 8rem;
     padding: 0.1rem 0;
     border: none;
     outline: none;
@@ -896,8 +898,8 @@ const sendComment = async () => {
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    margin-top: 0.7rem;
-    padding-top: 0.6rem;
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
     border-top: 1px solid #f0f2f5;
   }
 

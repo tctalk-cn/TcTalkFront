@@ -45,6 +45,24 @@ export interface BgmMixResult {
     hasOriginalAudio: boolean;
 }
 
+/**
+ * 后端统一返回 {code, message, data}，http 封装把整包透传上来，
+ * 这里统一拆信封并校验成片地址，避免调用方拿到整包去取 videoUrl 恒为 undefined
+ *
+ * @param res      原始响应
+ * @param fallback 没有成片地址时的兜底错误文案
+ */
+const pickMix = (
+    res: { code?: number, message?: string, data?: BgmMixResult } | undefined,
+    fallback: string,
+): BgmMixResult => {
+    const data = res?.data;
+    if (!data || !data.videoUrl) {
+        throw new Error(res?.message || fallback);
+    }
+    return data;
+};
+
 /** 曲库列表 */
 export async function useListBgm(channel?: string, category?: string) {
     return await http.get<{
@@ -78,11 +96,74 @@ export async function usePreviewWithBgm(file: File, bgmId: string, bgmVolume: nu
     formData.append("bgmVolume", String(bgmVolume));
     formData.append("originVolume", String(originVolume));
     formData.append("mode", mode);
-    return await http.upload<{
+    const res = await http.upload<{
         code: number,
         message: string,
         data: BgmMixResult,
     }>("/creation_api/media/creation/previewWithBgm", formData);
+    return pickMix(res, "试听生成失败");
+}
+
+/**
+ * 基于已上传素材试听：服务端只截一小段、按最低码率合成，几秒就能看到效果
+ *
+ * @param playUrl        已上传素材地址
+ * @param bgmId          曲目ID
+ * @param bgmVolume      音乐音量 0-1
+ * @param originVolume   原声音量 0-1
+ * @param mode           mix-混合原声；replace-只保留音乐
+ * @param startSec       从第几秒开始截
+ * @param previewSeconds 片段时长（秒）
+ */
+export async function usePreviewWithBgmFromUrl(
+    playUrl: string,
+    bgmId: string,
+    bgmVolume: number,
+    originVolume: number,
+    mode: string,
+    startSec = 0,
+    previewSeconds = 15,
+) {
+    const query = [
+        `playUrl=${encodeURIComponent(playUrl)}`,
+        `bgmId=${encodeURIComponent(bgmId)}`,
+        `bgmVolume=${bgmVolume}`,
+        `originVolume=${originVolume}`,
+        `mode=${mode}`,
+        `startSec=${Math.round(startSec)}`,
+        `previewSeconds=${Math.round(previewSeconds)}`,
+    ];
+    const res = await http.post<{
+        code: number,
+        message: string,
+        data: BgmMixResult,
+    }>(`/creation_api/media/creation/previewWithBgmFromUrl?${query.join("&")}`, {}, {timeout: 180000});
+    return pickMix(res, "试听生成失败");
+}
+
+/**
+ * 基于已上传素材正式合成（服务端直接取源文件，前端不用再传一遍）
+ */
+export async function useMixFromUrl(
+    playUrl: string,
+    bgmId: string,
+    bgmVolume: number,
+    originVolume: number,
+    mode: string,
+) {
+    const query = [
+        `playUrl=${encodeURIComponent(playUrl)}`,
+        `bgmId=${encodeURIComponent(bgmId)}`,
+        `bgmVolume=${bgmVolume}`,
+        `originVolume=${originVolume}`,
+        `mode=${mode}`,
+    ];
+    const res = await http.post<{
+        code: number,
+        message: string,
+        data: BgmMixResult,
+    }>(`/creation_api/media/creation/mixFromUrl?${query.join("&")}`, {}, {timeout: 600000});
+    return pickMix(res, "合成失败");
 }
 
 /**

@@ -179,6 +179,8 @@ const http: Http = {
             axios
                 .post(url, file, {
                     headers: {"Content-Type": "multipart/form-data"},
+                    // 大文件上传走不了默认的 20s 超时，给到 30 分钟
+                    timeout: 30 * 60 * 1000,
                 })
                 .then((res) => {
                     resolve(res.data);

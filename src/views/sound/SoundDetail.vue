@@ -28,6 +28,7 @@
             @handle-collection="handleCollection"
             @handle-praised="handlePraised"
             @handle-share="handleShare"
+            @played="onPlayed"
         />
 
         <!-- 全屏沉浸：顶部返回/分享 + 底部标题主播与评论入口 -->
@@ -178,6 +179,7 @@ import SoundIntroduction from "@/views/sound/comment/SoundIntroduction.vue";
 import {useAddFavorite, useCancelFavorite, useIsFavorite} from "@/api/creation/media_api.ts";
 import {useAddPraised, useCancelPraised, useIsPraised} from "@/api/creation/praised_api.ts";
 import {MediaData} from "@/models/media.ts";
+import {useIncrPlayCount} from "@/api/creation/video_api.ts";
 import nofaceImage from "@/assets/images/noface.gif";
 
 const route = useRoute();
@@ -197,6 +199,17 @@ const {
 const albumId = computed(() => String(route.query.albumId ?? ''));
 const mediaId = computed(() => String(route.query.mediaId ?? ''));
 const creatorMemberId = computed(() => String(route.query.creatorMemberId ?? ''));
+
+/** 播放量上报：同一会话内同一作品只上报一次，失败允许下次重试 */
+const reportedPlayIds = new Set<string>();
+const onPlayed = (playedMediaId?: string | number) => {
+  const id = String(playedMediaId || mediaId.value || '');
+  if (!id || reportedPlayIds.has(id)) return;
+  reportedPlayIds.add(id);
+  useIncrPlayCount(Number(id)).catch(() => {
+    reportedPlayIds.delete(id);
+  });
+};
 
 const creatorMemberInfo = ref<UmsMember | null>(null);
 const memberStatisticsInfo = ref<MemberStatisticsInfo | null>(null);

@@ -1,7 +1,13 @@
 <template>
   <article class="media-card">
     <div class="media-card__cover" :class="{'media-card__cover--video': isVideo}">
-      <van-image :src="coverUrl" :alt="title" fit="cover"/>
+      <i
+          v-if="coverUrl"
+          class="media-card__blur"
+          :style="{backgroundImage: `url(${coverUrl})`}"
+          aria-hidden="true"
+      />
+      <van-image :src="coverUrl" :alt="title" fit="contain"/>
       <span class="media-card__badge">{{ isVideo ? '视频' : '声音' }}</span>
       <span v-if="durationText" class="media-card__duration">{{ durationText }}</span>
     </div>
@@ -16,9 +22,6 @@
           {{ albumName }}
         </span>
         <span class="media-card__meta-item">{{ formatTime(createTime) }}</span>
-      </div>
-
-      <div class="media-card__stats">
         <span class="media-card__stat">
           <IconPark :icon="Play" theme="filled" :size="11"/>
           {{ useNumberFormat(playCount || 0) }}
@@ -105,36 +108,58 @@ const formatTime = (time?: string) => {
   border: 1px solid rgba(0, 0, 0, 0.04);
   border-radius: 0.75rem;
   box-shadow: 0 2px 10px rgba(17, 24, 39, 0.05);
+  /* 固定最小高度：有无简介的卡片高度保持一致，封面才能等高撑满 */
+  min-height: 7.5rem;
 
   &__cover {
     position: relative;
-    flex: 0 0 4.6rem;
-    width: 4.6rem;
-    height: 4.6rem;
+    align-self: stretch;
+    flex: 0 0 6rem;
+    width: 6rem;
+    min-height: 4.6rem;
     border-radius: 0.5rem;
     overflow: hidden;
     background: var(--body-bg, #f0f0f0) url('@/assets/images/tv.png') no-repeat center / 2rem;
 
+    /* 视频封面跟着卡片高度撑满左侧，避免图片下方留白 */
     &--video {
-      flex-basis: 6.4rem;
-      width: 6.4rem;
-      height: 4.6rem;
+      flex-basis: 9rem;
+      width: 9rem;
+      min-height: 5.2rem;
     }
 
-    :deep(.van-image),
-    :deep(img) {
+    :deep(.van-image) {
+      position: relative;
+      z-index: 1;
       display: block;
       width: 100%;
       height: 100%;
     }
 
     :deep(img) {
-      object-fit: cover;
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
     }
+  }
+
+  /* 整帧完整显示，四周用同图放大模糊铺底，把左侧区域填满 */
+  &__blur {
+    position: absolute;
+    inset: -10%;
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+    filter: blur(12px) saturate(1.15);
+    transform: scale(1.1);
+    opacity: 0.95;
+    pointer-events: none;
   }
 
   &__badge {
     position: absolute;
+    z-index: 2;
     top: 0.25rem;
     left: 0.25rem;
     padding: 0.05rem 0.3rem;
@@ -147,6 +172,7 @@ const formatTime = (time?: string) => {
 
   &__duration {
     position: absolute;
+    z-index: 2;
     right: 0.25rem;
     bottom: 0.25rem;
     padding: 0.05rem 0.3rem;
@@ -184,15 +210,16 @@ const formatTime = (time?: string) => {
     line-height: 1.45;
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 1;
     overflow: hidden;
   }
 
   &__meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-top: 0.35rem;
+    align-items: center;
+    gap: 0.3rem;
+    margin-top: 0.3rem;
     color: var(--text-secondary, #999);
     font-size: 0.62rem;
   }
@@ -207,37 +234,31 @@ const formatTime = (time?: string) => {
     text-overflow: ellipsis;
   }
 
-  &__stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    margin-top: 0.4rem;
-  }
-
   &__stat {
     display: inline-flex;
     align-items: center;
-    gap: 0.2rem;
-    padding: 0.1rem 0.35rem;
+    gap: 0.15rem;
+    padding: 0.05rem 0.3rem;
     border-radius: 999px;
     background: rgba(0, 0, 0, 0.035);
     color: var(--text-secondary, #999);
-    font-size: 0.62rem;
+    font-size: 0.6rem;
     line-height: 1.4;
   }
 
   &__actions {
     display: flex;
     gap: 0.4rem;
-    margin-top: 0.6rem;
-    padding-top: 0.6rem;
+    /* 内容少时按钮压到底部，保持各卡片视觉一致 */
+    margin-top: auto;
+    padding-top: 0.45rem;
     border-top: 1px solid rgba(0, 0, 0, 0.06);
   }
 
   &__action {
     flex: 1;
     min-width: 0;
-    height: 1.75rem;
+    height: 1.6rem;
     padding: 0 0.35rem;
     border: 1px solid var(--border, #e5e5e5);
     border-radius: 999px;
@@ -261,6 +282,28 @@ const formatTime = (time?: string) => {
 
     &--danger {
       color: #d23931;
+    }
+  }
+}
+
+// 窄屏（小手机）收一点封面宽度，给右侧文字留出空间
+@media (max-width: 23rem) {
+  .media-card {
+    gap: 0.55rem;
+    padding: 0.6rem;
+
+    &__cover {
+      flex-basis: 5.2rem;
+      width: 5.2rem;
+
+      &--video {
+        flex-basis: 7rem;
+        width: 7rem;
+      }
+    }
+
+    &__action {
+      font-size: 0.68rem;
     }
   }
 }

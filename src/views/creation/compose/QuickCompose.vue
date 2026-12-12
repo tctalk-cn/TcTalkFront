@@ -1,4 +1,4 @@
-<!-- QuickCompose.vue 一键成片：多素材混剪 + 转场 + 背景音乐 -->
+<!-- QuickCompose.vue 一键成片：模板套用 + 多素材混剪 + 转场 + 背景音乐 -->
 <template>
   <div class="quick-compose">
     <van-nav-bar
@@ -12,11 +12,58 @@
     <!-- 顶部说明 -->
     <div class="qc-hero">
       <div class="qc-hero__text">
-        <p class="qc-hero__title">选几个素材，一键出片</p>
+        <p class="qc-hero__title">选个模板，挑几个素材，一键出片</p>
         <p class="qc-hero__desc">自动统一画幅、加转场与镜头运动，铺上背景音乐，直接可发布</p>
       </div>
       <div class="qc-hero__badge">{{ clips.length }}/{{ MAX_CLIPS }}</div>
     </div>
+
+    <!-- 成片模板：点一张卡片就把画幅/转场/调色/节奏/音乐情绪整套套上 -->
+    <section class="qc-card">
+      <div class="qc-card__head">
+        <span class="qc-card__title">成片模板</span>
+        <span class="qc-card__hint">{{ presetsLoading ? '加载中…' : `${presets.length} 个模板` }}</span>
+      </div>
+      <div class="qc-tpl">
+        <div
+            class="qc-tpl__item"
+            :class="{active: !selectedPresetId}"
+            @click="clearPreset"
+        >
+          <div class="qc-tpl__cover qc-tpl__cover--none">
+            <van-icon name="setting-o" size="1.1rem"/>
+          </div>
+          <span class="qc-tpl__name">自选</span>
+          <span class="qc-tpl__tip">手动调</span>
+        </div>
+        <div
+            v-for="tpl in presets"
+            :key="tpl.id"
+            class="qc-tpl__item"
+            :class="{active: selectedPresetId === tpl.id}"
+            @click="applyPreset(tpl)"
+        >
+          <div class="qc-tpl__cover" :style="coverStyle(tpl)">
+            <img
+                v-if="tpl.coverUrl && !coverFailures.has(tpl.id)"
+                :src="tpl.coverUrl"
+                alt=""
+                @error="markCoverFailed(tpl.id)"
+            />
+            <!-- 没有封面或图片挂了就退回渐变+名字，卡片不至于开天窗 -->
+            <span v-if="!tpl.coverUrl || coverFailures.has(tpl.id)" class="qc-tpl__cover-text">
+              <van-icon :name="presetIcon(tpl)"/>
+              {{ tpl.name }}
+            </span>
+            <span v-if="tpl.badge" class="qc-tpl__badge">{{ tpl.badge }}</span>
+            <van-icon v-if="selectedPresetId === tpl.id" name="success" class="qc-tpl__check"/>
+          </div>
+          <span class="qc-tpl__name">{{ tpl.name }}</span>
+          <span class="qc-tpl__tip">{{ tpl.segmentSeconds }}s · {{ lookName(tpl.look) }}</span>
+        </div>
+      </div>
+      <p class="qc-tip">{{ activePreset ? activePreset.intro : '模板会把画幅、转场、节奏、调色和音乐情绪一次配好，挑好后下面还能继续微调' }}</p>
+    </section>
 
     <!-- 素材 -->
     <section class="qc-card">
@@ -30,6 +77,7 @@
           <video v-else :src="clip.url + '#t=0.1'" preload="metadata" muted playsinline></video>
           <span class="qc-clip__index">{{ index + 1 }}</span>
           <span class="qc-clip__badge">{{ clipLabel(clip) }}</span>
+          <span class="qc-clip__motion">{{ motionLabel(index) }}</span>
           <span class="qc-clip__del" @click="removeClip(index)"><van-icon name="cross"/></span>
           <div class="qc-clip__move">
             <van-icon name="arrow-left" @click.stop="moveClip(index, -1)"/>
@@ -56,7 +104,7 @@
     <section class="qc-card">
       <div class="qc-card__head">
         <span class="qc-card__title">画面</span>
-        <span class="qc-card__hint">比例与调色只影响成片</span>
+        <span class="qc-card__hint">{{ activePreset ? `${activePreset.name} · 可微调` : '比例与调色只影响成片' }}</span>
       </div>
 
       <div class="qc-row">
@@ -79,8 +127,8 @@
               v-for="item in styles"
               :key="item.key"
               class="qc-style"
-              :class="{active: styleKey === item.key}"
-              @click="styleKey = item.key"
+              :class="{active: activeStyleKey === item.key}"
+              @click="applyStyle(item)"
           >
             <span class="qc-style__dot" :style="{background: item.color}"/>
             <span class="qc-style__name">{{ item.name }}</span>
@@ -101,7 +149,7 @@
         />
         <span class="qc-row__value">{{ segmentSeconds }}s</span>
       </div>
-      <p class="qc-tip">图片按这个时长停留，视频超出部分自动裁掉</p>
+      <p class="qc-tip">图片按这个时长停留，视频超出部分自动裁掉；模板会给每段配上不同的镜头运动</p>
     </section>
 
     <!-- 背景音乐 -->
@@ -114,6 +162,7 @@
             <span class="qc-bgm-name">{{ selectedBgm.name }}</span>
             <span class="qc-bgm-mood">{{ selectedBgm.mood }}</span>
           </template>
+          <span v-else-if="activePreset?.bgmCategory" class="qc-bgm-auto">自动配{{ activePreset.bgmCategory }}</span>
           <span v-else class="qc-placeholder">去音乐库挑一首</span>
           <van-icon name="arrow" class="qc-arrow"/>
         </div>
@@ -137,6 +186,9 @@
           <span class="qc-bgm-actions__clear" @click.stop="selectedBgm = null">不用音乐</span>
         </div>
       </div>
+      <p v-else-if="activePreset?.bgmCategory" class="qc-tip">
+        没有手动选音乐时，会按模板自动挑一首「{{ activePreset.bgmCategory }}」风格的曲子，不想用的话进去挑一首或点「不用音乐」
+      </p>
       <p v-else class="qc-tip">不选音乐也能出片，素材会合成一条无声成片</p>
     </section>
 
@@ -153,6 +205,7 @@
 
     <div class="qc-summary">
       预计成片 <b>{{ estimateSeconds.toFixed(0) }} 秒</b> · {{ clips.length }} 个素材 · {{ ratioLabel }}
+      <template v-if="activePreset"> · {{ activePreset.name }}</template>
     </div>
 
     <!-- 底部操作 -->
@@ -213,6 +266,7 @@
             <span>{{ result.ratio }}</span>
             <span>{{ formatSize(result.sizeInBytes) }}</span>
             <span v-if="result.bgmName">BGM · {{ result.bgmName }}</span>
+            <span v-if="activePreset">{{ activePreset.name }}</span>
           </div>
 
           <div class="qc-result__publish">
@@ -279,7 +333,13 @@ import {useRouter} from "vue-router";
 import {showToast} from "vant";
 import BgmPicker from "@/views/creation/components/BgmPicker.vue";
 import {type BgmTrack} from "@/api/creation/bgm_api.ts";
-import {type ComposeResult, useQuickCompose} from "@/api/creation/compose_api.ts";
+import {
+  type ComposePreset,
+  type ComposeResult,
+  fetchComposePresets,
+  useQuickCompose,
+} from "@/api/creation/compose_api.ts";
+import {takeComposeFiles} from "@/views/creation/compose/compose_draft.ts";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useVideoStore} from "@/stores/video_store.ts";
 import type {Album} from "@/models/album.ts";
@@ -289,7 +349,7 @@ const albumStore = useAlbumStore();
 const videoStore = useVideoStore();
 
 const MAX_CLIPS = 12;
-const MAX_SIZE_MB = 200;
+const MAX_SIZE_MB = 500;
 const LAST_ALBUM_KEY = "tc-last-upload-album";
 
 interface Clip {
@@ -302,13 +362,115 @@ interface Clip {
 
 const clips = ref<Clip[]>([]);
 const ratio = ref("9:16");
-const styleKey = ref("fresh");
+/** 转场与调色直接暴露在成片请求里，模板和手动风格都写这两个值 */
+const transition = ref("dissolve");
+const look = ref("warm");
 const segmentSeconds = ref(3);
 const selectedBgm = ref<BgmTrack | null>(null);
 const bgmVolume = ref(0.4);
 const showBgmPicker = ref(false);
 const title = ref("");
 
+/* ------------------------------ 成片模板 ------------------------------ */
+const presets = ref<ComposePreset[]>([]);
+const presetsLoading = ref(false);
+const selectedPresetId = ref("");
+const activePreset = computed<ComposePreset | null>(
+    () => presets.value.find((item) => item.id === selectedPresetId.value) || null,
+);
+
+const coverStyle = (tpl: ComposePreset) => ({
+  background: tpl.coverColor || "linear-gradient(135deg, #ff8a5c, #ee5b3f)",
+});
+
+/** 封面图加载失败的方案，失败后退回渐变底，避免出现空白卡片 */
+const coverFailures = ref<Set<string>>(new Set());
+
+const markCoverFailed = (id: string) => {
+  const next = new Set(coverFailures.value);
+  next.add(id);
+  coverFailures.value = next;
+};
+
+/** 内置方案没配封面图时用图标区分风格，比纯渐变一眼更好认 */
+const PRESET_ICONS: Record<string, string> = {
+  beat: "music-o",
+  travel: "location-o",
+  food: "shop-o",
+  pet: "like-o",
+  retro: "photo-o",
+  love: "like",
+  memory: "clock-o",
+  family: "friends-o",
+  sport: "fire-o",
+  unbox: "gift-o",
+  citywalk: "guide-o",
+  wedding: "diamond-o",
+  clean: "edit",
+  slowlife: "smile-o",
+  festival: "bell",
+  street: "star-o",
+  epic: "video-o",
+  square: "apps-o",
+};
+
+const presetIcon = (tpl: ComposePreset) => PRESET_ICONS[tpl.id.replace("builtin:", "")] || "play-circle-o";
+
+const LOOK_NAMES: Record<string, string> = {
+  none: "原色",
+  warm: "暖调",
+  film: "胶片",
+  vivid: "鲜艳",
+  cool: "冷调",
+};
+
+const lookName = (value?: string) => LOOK_NAMES[String(value || "none")] || "原色";
+
+/** 套用模板：把画幅、转场、调色、节奏、音乐音量一次写好，用户还能继续微调 */
+const applyPreset = (tpl: ComposePreset) => {
+  selectedPresetId.value = tpl.id;
+  if (tpl.ratio) ratio.value = tpl.ratio;
+  if (tpl.transition) transition.value = tpl.transition;
+  if (tpl.look) look.value = tpl.look;
+  if (tpl.segmentSeconds) segmentSeconds.value = Math.min(8, Math.max(2, tpl.segmentSeconds));
+  if (tpl.bgmVolume != null) bgmVolume.value = Math.min(1, Math.max(0, tpl.bgmVolume));
+  showToast(`已套用「${tpl.name}」`);
+};
+
+/** 取消模板：保留当前参数，只是不再带 presetId 请求后端默认风格 */
+const clearPreset = () => {
+  selectedPresetId.value = "";
+};
+
+const loadPresets = async () => {
+  presetsLoading.value = true;
+  try {
+    presets.value = await fetchComposePresets(30);
+  } catch (e: any) {
+    presets.value = [];
+  } finally {
+    presetsLoading.value = false;
+  }
+};
+
+/** 模板的镜头运动序列，按素材顺序循环，缩略图上标出来让用户知道这段会怎么动 */
+const MOTION_NAMES: Record<string, string> = {
+  zoomIn: "推近",
+  zoomOut: "拉远",
+  panLeft: "左移",
+  panRight: "右移",
+  zoomInSlow: "慢推",
+  none: "静止",
+};
+
+const motionAt = (index: number) => {
+  const list = activePreset.value?.motions?.length ? activePreset.value.motions : ["zoomIn", "panRight"];
+  return list[index % list.length];
+};
+
+const motionLabel = (index: number) => MOTION_NAMES[motionAt(index)] || "推近";
+
+/* ------------------------------ 渲染与结果 ------------------------------ */
 const composing = ref(false);
 const elapsed = ref(0);
 const renderTip = ref("");
@@ -346,6 +508,17 @@ const styles = [
   {key: "clean", name: "简约", color: "#9AA4B2", transition: "none", look: "none"},
 ];
 
+/** 当前画面对应的风格芯片，模板套用后也会落到某个芯片上 */
+const activeStyleKey = computed(() => {
+  const hit = styles.find((s) => s.look === look.value && s.transition === transition.value);
+  return hit?.key || "";
+});
+
+const applyStyle = (item: typeof styles[number]) => {
+  look.value = item.look;
+  transition.value = item.transition;
+};
+
 const ratioLabel = computed(() => ratios.find((r) => r.value === ratio.value)?.label || ratio.value);
 
 const estimateSeconds = computed(() => {
@@ -353,7 +526,7 @@ const estimateSeconds = computed(() => {
   const per = clips.value.map((clip) =>
       clip.kind === "image" ? segmentSeconds.value : Math.min(clip.duration || segmentSeconds.value, segmentSeconds.value));
   const sum = per.reduce((a, b) => a + b, 0);
-  const overlap = styleKey.value === "clean" ? 0 : 0.5 * (clips.value.length - 1);
+  const overlap = transition.value === "none" ? 0 : 0.5 * (clips.value.length - 1);
   return Math.max(1, sum - overlap);
 });
 
@@ -391,10 +564,9 @@ const readVideoDuration = (file: File): Promise<number> =>
       el.src = url;
     });
 
-const onPick = async (item: any) => {
-  const items = Array.isArray(item) ? item : [item];
-  for (const entry of items) {
-    const file: File = entry?.file;
+/** 统一入口：上传页带过来的文件、页面里现选的文件都走这里 */
+const addFiles = async (files: File[]) => {
+  for (const file of files) {
     if (!file) continue;
     if (file.size > MAX_SIZE_MB * 1024 * 1024) {
       showToast(`${file.name} 超过 ${MAX_SIZE_MB}MB，已跳过`);
@@ -424,6 +596,11 @@ const onPick = async (item: any) => {
   }
 };
 
+const onPick = async (item: any) => {
+  const items = Array.isArray(item) ? item : [item];
+  await addFiles(items.map((entry: any) => entry?.file).filter(Boolean));
+};
+
 const removeClip = (index: number) => {
   const [clip] = clips.value.splice(index, 1);
   if (clip) URL.revokeObjectURL(clip.url);
@@ -439,7 +616,7 @@ const moveClip = (index: number, delta: number) => {
 const RENDER_TIPS = [
   "正在统一每个素材的画幅…",
   "正在拼接素材并加转场…",
-  "正在给图片加缓慢推拉…",
+  "正在给每段加镜头运动…",
   "正在调色并压片头标题…",
   "正在铺背景音乐…",
   "正在导出 MP4…",
@@ -474,7 +651,6 @@ const onCompose = async () => {
     return;
   }
   if (composing.value) return;
-  const style = styles.find((s) => s.key === styleKey.value) || styles[0];
   composing.value = true;
   showResult.value = false;
   startTimers();
@@ -482,12 +658,13 @@ const onCompose = async () => {
     const res = await useQuickCompose({
       files: clips.value.map((c) => c.file),
       ratio: ratio.value,
-      transition: style.transition,
-      look: style.look,
+      transition: transition.value,
+      look: look.value,
       segmentSeconds: segmentSeconds.value,
       bgmId: selectedBgm.value?.id,
       bgmVolume: bgmVolume.value,
       title: title.value.trim(),
+      presetId: selectedPresetId.value || undefined,
     });
     if (Number(res.code) !== 200 || !res.data?.videoUrl) {
       throw new Error(res.message || "成片失败，请重试");
@@ -597,6 +774,13 @@ const goBack = () => {
 };
 
 onMounted(async () => {
+  // 上传页已经选过素材时直接带进来，用户不用再挑一遍
+  const incoming = takeComposeFiles();
+  if (incoming.length) {
+    await addFiles(incoming);
+    showToast(`已带入 ${incoming.length} 个素材，选个模板就能出片`);
+  }
+  loadPresets();
   await loadAlbums();
   await initDefaultAlbum();
 });
@@ -695,6 +879,128 @@ onBeforeUnmount(() => {
   }
 }
 
+/* 模板卡片：横向滑动，卡片窄一点一屏能看到三张半，方便横向比较 */
+.qc-tpl {
+  display: flex;
+  gap: 0.45rem;
+  overflow-x: auto;
+  padding-bottom: 0.15rem;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  &__item {
+    flex: 0 0 5.1rem;
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.2rem;
+    border-radius: 0.55rem;
+    border: 1px solid transparent;
+
+    &.active {
+      border-color: #ffc9b6;
+      background: #fff7f3;
+    }
+  }
+
+  &__cover {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    border-radius: 0.45rem;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    &--none {
+      color: #b6bdc9;
+      background: #f3f5f8;
+      border: 1px dashed #dde2ea;
+    }
+  }
+
+  &__cover-text {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.12rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #fff;
+    letter-spacing: 0.04rem;
+    text-align: center;
+    padding: 0 0.2rem;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+
+    .van-icon {
+      font-size: 1.05rem;
+    }
+  }
+
+  &__badge {
+    position: absolute;
+    top: 0.2rem;
+    left: 0.2rem;
+    padding: 0 0.25rem;
+    border-radius: 0.35rem;
+    font-size: 0.55rem;
+    line-height: 1rem;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.38);
+  }
+
+  &__check {
+    position: absolute;
+    right: 0.2rem;
+    bottom: 0.2rem;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.62rem;
+    color: #fff;
+    background: #ee5b3f;
+  }
+
+  &__name {
+    font-size: 0.72rem;
+    color: #222;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__tip {
+    font-size: 0.58rem;
+    color: #aab2bf;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  &__loading {
+    flex: 0 0 5.1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
 .qc-clips {
   display: grid;
   /* 用 auto-fill + 固定下限：手机上是 3 列缩略图，宽屏也不会把单块放大到半屏 */
@@ -748,6 +1054,17 @@ onBeforeUnmount(() => {
     font-size: 0.58rem;
     color: #fff;
     background: rgba(0, 0, 0, 0.45);
+  }
+
+  &__motion {
+    position: absolute;
+    left: 0.2rem;
+    bottom: 1.2rem;
+    padding: 0.02rem 0.26rem;
+    border-radius: 0.4rem;
+    font-size: 0.55rem;
+    color: #fff;
+    background: rgba(238, 91, 63, 0.72);
   }
 
   &__del {
@@ -919,6 +1236,14 @@ onBeforeUnmount(() => {
   padding: 0.05rem 0.3rem;
   border-radius: 0.6rem;
   font-size: 0.64rem;
+  color: #ee5b3f;
+  background: #fff1eb;
+}
+
+.qc-bgm-auto {
+  padding: 0.05rem 0.35rem;
+  border-radius: 0.6rem;
+  font-size: 0.68rem;
   color: #ee5b3f;
   background: #fff1eb;
 }
