@@ -28,7 +28,7 @@
       </swiper-slide>
     </swiper>
     <div v-if="!isLastSlide" class="more-listen-next-button" @click="slideNext">
-      <van-icon name="arrow" size="12"/>
+      换一批<van-icon name="arrow" size="10"/>
     </div>
   </div>
 </template>
@@ -99,11 +99,17 @@ const playAlbum = (album: AlbumForRecallResp) => {
   scrollbar-width: thin; /* 对 Firefox 设置窄滚动条 */
   scrollbar-color: rgba(0, 0, 0, 0.2) transparent; /* 滚动条颜色 */
 
-  // 专属推荐统一走低饱和视觉：封面在 mock 中已处理，这里收敛卡片上的强调色
+  // 专属推荐统一走低饱和视觉：外层已经是白卡，内部不再重复描边+投影
   .album-card {
-    background: #fff !important;
-    border: 1px solid #f1efeb;
-    box-shadow: 0 0.1rem 0.3rem rgba(0, 0, 0, 0.03) !important;
+    background: transparent !important;
+    border: none;
+    box-shadow: none !important;
+    border-radius: 0;
+    margin-bottom: 0;
+  }
+
+  .album-card-group .album-card + .album-card {
+    border-top: 1px solid #f4f6f9;
   }
 
   // 即使接了真实封面，也统一降饱和，避免个别图片过艳
@@ -153,20 +159,25 @@ const playAlbum = (album: AlbumForRecallResp) => {
   }
 
   .more-listen-next-button {
+    /* 换一批：放到标题行右侧，避免像原来那样浮在卡片中间盖住简介 */
     position: absolute;
-    right: 0;
-    top: 50%;
-    transform: translateY(-50%);
+    right: 0.7rem;
+    top: 0.55rem;
     z-index: 3;
-    width: 1.2rem;
-    height: 1.2rem;
-    border-radius: 50%;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    justify-content: center;
-    background: rgba(0, 0, 0, 0.45);
-    color: #fff;
+    gap: 0.1rem;
+    padding: 0.12rem 0.4rem;
+    border-radius: 999px;
+    background: #f6f7f9;
+    color: #8d97a6;
+    font-size: 0.64rem;
+    line-height: 1.3;
     cursor: pointer;
+
+    &:active {
+      background: #eef1f6;
+    }
   }
 }
 </style>

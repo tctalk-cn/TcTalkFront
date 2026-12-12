@@ -18,7 +18,17 @@
               width="36"
               height="36"
           />
-          <div v-else class="avatar-placeholder">
+          <div v-else-if="aiMode" class="ai-avatar ai-avatar--lg" aria-label="AI 助手">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 3.4V5.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+              <circle cx="12" cy="2.5" r="1.25" fill="currentColor"/>
+              <rect x="4.6" y="5.4" width="14.8" height="12.2" rx="4" stroke="currentColor" stroke-width="1.7"/>
+              <circle cx="9.3" cy="11.2" r="1.3" fill="currentColor"/>
+              <circle cx="14.7" cy="11.2" r="1.3" fill="currentColor"/>
+              <path d="M9.8 14.4h4.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div v-else class="avatar-placeholder avatar-placeholder--lg">
             <van-icon name="service-o"/>
           </div>
         </div>
@@ -100,6 +110,16 @@
           <div v-else-if="message.senderType === 'AGENT'" class="message-row message-row--agent">
             <div class="message-avatar">
               <van-image v-if="message.senderAvatar" :src="message.senderAvatar" round width="32" height="32"/>
+              <div v-else-if="isAiMessage(message)" class="ai-avatar" aria-label="AI 助手">
+                <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M12 3.4V5.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                  <circle cx="12" cy="2.5" r="1.25" fill="currentColor"/>
+                  <rect x="4.6" y="5.4" width="14.8" height="12.2" rx="4" stroke="currentColor" stroke-width="1.7"/>
+                  <circle cx="9.3" cy="11.2" r="1.3" fill="currentColor"/>
+                  <circle cx="14.7" cy="11.2" r="1.3" fill="currentColor"/>
+                  <path d="M9.8 14.4h4.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                </svg>
+              </div>
               <div v-else class="avatar-placeholder avatar-placeholder--small">
                 <van-icon name="service-o"/>
               </div>
@@ -348,6 +368,19 @@ const canClose = computed(() => !!session.value && session.value.status !== 2)
 /** AI 托管中：头部展示机器人身份，并允许一键转人工 */
 const aiMode = computed(() => Number(session.value?.aiMode) === 1 && !sessionClosed.value)
 const agentAvatar = computed(() => session.value?.agentAvatar || '')
+
+/**
+ * 是否 AI 助手发出的消息：托管回复落库时 senderType=AGENT 但 senderId=0（无坐席）
+ * 人工坐席消息必然带真实 agentId，因此用它区分「AI 头像」与「客服头像」
+ */
+function isAiMessage(message: CsMessage) {
+  if (message.senderType !== 'AGENT') {
+    return false
+  }
+  const senderId = message.senderId
+  const noAgent = senderId === undefined || senderId === null || String(senderId) === '0' || String(senderId) === ''
+  return noAgent
+}
 const headerName = computed(() => {
   if (!session.value) {
     return '在线客服'
@@ -1081,6 +1114,54 @@ function generateClientMsgId() {
     background: #f7f8fa;
   }
 
+  /* 头像底座：顶部与消息气泡共用。原先嵌在 .chat-header 内，气泡行拿不到圆形底色 */
+  .avatar-placeholder {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgba(238, 10, 36, 0.08);
+    color: #ee0a24;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+  }
+
+  .avatar-placeholder--lg {
+    width: 36px;
+    height: 36px;
+    font-size: 20px;
+  }
+
+  /* AI 助手头像：紫蓝渐变圆底 + 机器人线稿，与人工客服头像区分 */
+  .ai-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #7b61ff 0%, #3d8bff 100%);
+    box-shadow: 0 2px 6px rgba(61, 139, 255, 0.3);
+
+    svg {
+      width: 20px;
+      height: 20px;
+      display: block;
+    }
+  }
+
+  .ai-avatar--lg {
+    width: 36px;
+    height: 36px;
+
+    svg {
+      width: 22px;
+      height: 22px;
+    }
+  }
+
   .chat-header {
     display: flex;
     align-items: center;
@@ -1093,24 +1174,6 @@ function generateClientMsgId() {
       width: 36px;
       height: 36px;
       flex: 0 0 36px;
-    }
-
-    .avatar-placeholder {
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      background: rgba(238, 10, 36, 0.08);
-      color: #ee0a24;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 20px;
-    }
-
-    .avatar-placeholder--small {
-      width: 32px;
-      height: 32px;
-      font-size: 17px;
     }
 
     .chat-header__info {

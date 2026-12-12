@@ -1,6 +1,7 @@
 <template>
-  <div class="search-container">
-    <div class="search-header">
+  <div class="search-page">
+    <!-- 顶部搜索栏：与首页保持同一套视觉（白底 + 灰胶囊输入框） -->
+    <header class="search-header">
       <van-search
           v-model="realQuery"
           show-action
@@ -9,85 +10,74 @@
           @cancel="onCancel"
           @search="onSearch"
           @clear="onClear"
-          input-align="center"
+          input-align="left"
           right-icon="audio"
-      />
-    </div>
-    <div class="search-main" v-if="!realQuery">
-      <div class="search-history">
-        <div class="search-title">
-          <div class="title">
-            搜索历史
-          </div>
-          <div class="icons">
-            <van-icon name="delete-o" @click="clearSearchHistory"/>
-          </div>
+      >
+        <template #action>
+          <span class="search-cancel" @click="onCancel">取消</span>
+        </template>
+      </van-search>
+    </header>
+
+    <!-- ① 未输入关键词：历史 / 推荐 / 热搜榜 -->
+    <div class="search-body" v-if="!realQuery">
+      <section class="block" v-if="recentlySearchHistory.length">
+        <div class="block__head">
+          <h2>搜索历史</h2>
+          <van-icon name="delete-o" class="block__action" @click="clearSearchHistory"/>
         </div>
-        <div class="search-list">
-          <van-grid :column-num="3" :border="false">
-            <van-grid-item v-for="(item) in recentlySearchHistory" :key="item"
-                           style="--van-grid-item-content-background: transparent; --van-grid-item-content-padding: 0.4rem;">
-              <van-button
-                  :type="'default'"
-                  round
-                  plain
-                  class="w-full"
-                  size="mini"
-                  @click="handleHistoryClick(item)">
-                {{ item }}
-              </van-button>
-            </van-grid-item>
-          </van-grid>
+        <div class="chips">
+          <span v-for="item in recentlySearchHistory" :key="item" class="chip"
+                @click="handleHistoryClick(item)">{{ item }}</span>
         </div>
-      </div>
-      <div class="search-suggest">
-        <div class="suggest-title">
-          推荐搜索
+      </section>
+
+      <section class="block" v-if="suggestSearchHistory.length">
+        <div class="block__head">
+          <h2>推荐搜索</h2>
+          <span class="block__sub">大家都在搜</span>
         </div>
-        <div class="suggest-list">
-          <van-grid :column-num="3" :border="false">
-            <van-grid-item v-for="(item) in suggestSearchHistory" :key="item"
-                           style="--van-grid-item-content-background: transparent; --van-grid-item-content-padding: 0.4rem;">
-              <van-button
-                  :type="'default'"
-                  plain
-                  round
-                  class="w-full"
-                  size="mini"
-                  @click="handleHistoryClick(item)">
-                {{ item }}
-              </van-button>
-            </van-grid-item>
-          </van-grid>
+        <div class="chips">
+          <span v-for="item in suggestSearchHistory" :key="item" class="chip chip--suggest"
+                @click="handleHistoryClick(item)">{{ item }}</span>
         </div>
-      </div>
-      <div class="hot-search">
-        <van-tabs v-model:active="searchKey" lazy-render @clickTab="onTabClick" animated scrollspy>
-          <van-tab v-for="(item) in searchTab" :key="item.name" :name="item.name">
-            <template #title>
-              <van-icon v-if="item.icon" :name="item.icon"/>
-              <div v-if="!item.icon"> {{ item.label }}</div>
-            </template>
-          </van-tab>
+      </section>
+
+      <section class="block block--board">
+        <div class="block__head">
+          <h2>热门榜单</h2>
+          <span class="block__sub">实时热搜</span>
+        </div>
+        <van-tabs v-model:active="searchKey" class="search-tabs" shrink :border="false"
+                  lazy-render @click-tab="onTabClick">
+          <van-tab v-for="(item) in searchTab" :key="item.name" :name="item.name" :title="item.label"/>
         </van-tabs>
-        <div class="mt-0.5">
-          <RouterView/>
+        <RouterView/>
+      </section>
+    </div>
+
+    <!-- ② 输入中：直接搜索 + 自动补全（补全为空时也能发起搜索，避免一片空白） -->
+    <div class="search-body" v-else-if="!doRealQuery">
+      <div class="suggest-panel">
+        <div class="suggest-row suggest-row--search" @click="onSearch(realQuery)">
+          <van-icon name="search" class="suggest-row__icon"/>
+          <span class="suggest-row__text">搜索「{{ realQuery }}」</span>
+        </div>
+        <div v-for="(item, index) in searchAutoCompleteResult" :key="item.id || index"
+             class="suggest-row" @click="handleHistoryClick(item.name)">
+          <van-icon name="search" class="suggest-row__icon"/>
+          <span class="suggest-row__text">{{ item.name }}</span>
+          <van-icon name="arrow" class="suggest-row__arrow"/>
         </div>
       </div>
     </div>
-    <div class="search-autocomplete" v-else-if="realQuery&&searchAutoCompleteResult.length>0">
-      <div v-for="(item,index) in searchAutoCompleteResult"
-           :key="item.id || index" class="search-item">
-        <van-cell :title="item.name" is-link @click="handleHistoryClick(item.name)"/>
-      </div>
-    </div>
-    <div class="search-result" v-else-if="doRealQuery">
-      <!-- 广告位：搜索结果顶部文字位 -->
+
+    <!-- ③ 结果页 -->
+    <div class="search-body search-body--result" v-else-if="doRealQuery">
       <AdSlot slot-code="search_result_banner" layout="text"/>
       <SearchResult :do-real-query="doRealQuery" title="专辑"></SearchResult>
     </div>
   </div>
-
 </template>
 
 <script setup lang="ts">
@@ -114,19 +104,16 @@ const {addSearchLog} = useProfileStore();
 const route = useRoute();
 const router = useRouter();
 const searchAutoCompleteResult = ref<Album[]>([]);
-const realSearchResult = ref<Album[]>([]);
 const realQuery = ref("");
 const doRealQuery = ref("");
-const onFocus = () => {
 
-}
 // 使用 lodash.debounce 创建一个防抖的搜索函数
 const debouncedSearch = debounce(async () => {
   doRealQuery.value = "";
   searchAutoCompleteResult.value = await searchByKeyword(realQuery.value, "");
 }, 500); // 500ms 延迟
 
-const onInput = async (event) => {
+const onInput = async () => {
   debouncedSearch();
 }
 
@@ -152,7 +139,6 @@ const onClear = () => {
   realQuery.value = "";
   searchAutoCompleteResult.value = [];
   doRealQuery.value = "";
-  realSearchResult.value = [];
   router.replace({path: route.path, query: {...route.query, keyword: undefined}});
 }
 
@@ -170,36 +156,11 @@ const searchHot = ref<SearchHotDetail[]>([])
 
 const searchKey = ref<string>(route.meta.menu as string);
 const searchTab = [
-  {
-    id: 1,
-    label: '热搜',
-    icon: '',
-    name: 'hotSearch',
-  },
-  {
-    id: 2,
-    label: '热点',
-    icon: '',
-    name: 'hotspotSearch',
-  },
-  {
-    id: 3,
-    label: '儿童',
-    icon: '',
-    name: 'childSearch',
-  },
-  {
-    id: 4,
-    label: '有声书',
-    icon: '',
-    name: 'audioBook',
-  },
-  {
-    id: 5,
-    label: '历史',
-    icon: '',
-    name: 'historySearch',
-  },
+  {id: 1, label: '热搜', name: 'hotSearch'},
+  {id: 2, label: '热点', name: 'hotspotSearch'},
+  {id: 3, label: '儿童', name: 'childSearch'},
+  {id: 4, label: '有声书', name: 'audioBook'},
+  {id: 5, label: '历史', name: 'historySearch'},
 ];
 
 watch(
@@ -227,94 +188,252 @@ watch(
     },
     {immediate: true}
 );
-// tab点击切换页面
-const onTabClick = (tab) => {
-  searchKey.value = tab.name;
-  router.push({name: tab.name});
+// tab 点击切换页面：Vant 4 的 click-tab 回参是 { name, title, event, disabled }
+const onTabClick = (tab: any) => {
+  const tabName = typeof tab === 'string' ? tab : tab?.name;
+  if (!tabName || tabName === route.name) return;
+  searchKey.value = tabName;
+  router.push({name: tabName});
 }
 
 onMounted(async () => {
-  searchHot.value = await searchHotDetail("", "");
-  suggestSearchHistory.value = await suggestSearch("", "");
-  recentlySearchHistory.value = await recentlySearchLog();
+  // 三个接口互不影响，任一失败都不应让整页空白
+  const [hot, suggest, recent] = await Promise.all([
+    searchHotDetail("", "").catch(() => [] as SearchHotDetail[]),
+    suggestSearch("", "").catch(() => [] as string[]),
+    recentlySearchLog().catch(() => [] as string[]),
+  ]);
+  searchHot.value = hot || [];
+  // 推荐词为空时用热搜词兜底，避免搜索页出现整块空白
+  const suggestWords = suggest && suggest.length
+      ? suggest
+      : (searchHot.value || []).map((item: SearchHotDetail) => item.keywords).filter(Boolean);
+  suggestSearchHistory.value = suggestWords.slice(0, 6);
+  recentlySearchHistory.value = recent || [];
 });
 </script>
 
 <style lang="scss" scoped>
-.search-container {
+.search-page {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   height: 100vh;
+  background: #f4f5f8;
+}
 
-  .search-header {
+/* 顶部搜索栏：白底吸顶，与首页一致 */
+.search-header {
+  flex: none;
+  padding: 0.2rem 0 0.1rem;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+
+  :deep(.van-search) {
+    padding: 0.3rem 0.6rem;
+    background: transparent;
   }
 
-  .search-main {
-    overflow-y: auto;
-    padding: 0 1rem;
+  :deep(.van-search__content) {
+    background: #f2f3f5;
+    border-radius: 1rem;
+    padding-left: 0.35rem;
+    min-height: 2rem;
+    align-items: center;
+  }
+
+  :deep(.van-field__control) {
+    font-size: 0.78rem;
+    color: #323233;
+  }
+
+  :deep(.van-field__right-icon) {
+    color: #969799;
+    font-size: 1rem;
+    padding: 0 0.4rem 0 0;
+  }
+
+  .search-cancel {
+    padding-left: 0.6rem;
+    font-size: 0.78rem;
+    color: #646566;
+  }
+}
+
+.search-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0.6rem 0.7rem 1.4rem;
+}
+
+.search-body--result {
+  padding-top: 0.2rem;
+}
+
+/* 通用分区卡片 */
+.block {
+  margin-bottom: 0.65rem;
+  padding: 0.7rem 0.8rem 0.8rem;
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(23, 28, 38, 0.04);
+
+  // 榜单：标题 + tabs + 列表同在一张卡里
+  &--board {
+    padding-bottom: 0.35rem;
+  }
+
+  &__head {
     display: flex;
-    flex-direction: column;
-    gap: 1rem;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.55rem;
 
-    .search-history {
-      padding: 0.5rem 0;
-
-      .search-title {
-        display: flex; /* 标题和图标容器 */
-        align-items: center; /* 垂直居中 */
-        justify-content: space-between; /* 使 title 在左，icons 在右 */
-
-        .title {
-          /* 您可以根据需要添加自定义样式 */
-          font-weight: bold;
-          font-family: Helvetica, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', '微软雅黑', Arial, sans-serif;
-          line-height: 1;
-          margin-top: 0.3rem; /* 对应 mt-2 */
-          margin-bottom: 0.6rem; /* 对应 mt-2 */
-        }
-
-        .icons {
-          display: flex;
-        }
-      }
-
-      .search-list {
-
-      }
-    }
-
-    .search-suggest {
-
-      .suggest-title {
-        /* 您可以根据需要添加自定义样式 */
-        font-weight: bold;
-        font-family: Helvetica, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', '微软雅黑', Arial, sans-serif;
-        line-height: 1;
-        margin-top: 0.3rem; /* 对应 mt-2 */
-        margin-bottom: 0.6rem; /* 对应 mt-2 */
-      }
-
-      .suggest-list {
-
-      }
-    }
-
-    .hot-search {
+    h2 {
+      margin: 0;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: #1f2b3d;
+      letter-spacing: 0.01rem;
     }
   }
 
-  .search-autocomplete {
-    padding: 0 1rem;
-
-    .search-item {
-      border-bottom: 1px solid #ebedf0; /* Vant 默认边框颜色 */
-    }
+  &__sub {
+    font-size: 0.64rem;
+    color: #9aa4b2;
   }
 
-  .search-result {
-    padding: 0 1rem;
+  &__action {
+    font-size: 0.95rem;
+    color: #c3cad6;
+    padding: 0.1rem;
+  }
+}
 
-    .search-item {
-      border-bottom: 1px solid #ebedf0; /* Vant 默认边框颜色 */
+/* 标签：历史 / 推荐 */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.chip {
+  max-width: 100%;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid #eef1f6;
+  border-radius: 999px;
+  background: #f8fafc;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  color: #4a5768;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &:active {
+    background: #fff2e8;
+    border-color: #ffd6b8;
+    color: #ff7a1a;
+  }
+
+  &--suggest {
+    border-color: #ffe6d3;
+    background: #fff7f1;
+    color: #d9660e;
+  }
+}
+
+/* 榜单 tabs */
+.search-tabs {
+  :deep(.van-tabs__wrap) {
+    height: 1.9rem;
+    margin-bottom: 0.5rem;
+  }
+
+  :deep(.van-tabs__nav) {
+    padding: 0;
+    gap: 0.9rem;
+    background: transparent;
+  }
+
+  :deep(.van-tab) {
+    flex: none;
+    padding: 0 0.05rem;
+    font-size: 0.74rem;
+    line-height: 1.9rem;
+    color: #9aa4b2;
+  }
+
+  :deep(.van-tab--active) {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #1f2b3d;
+  }
+
+  :deep(.van-tabs__line) {
+    bottom: 3px;
+    width: 1rem;
+    height: 3px;
+    border-radius: 2px;
+    background: linear-gradient(135deg, #ffb27a 0%, #ff7a1a 100%);
+  }
+}
+
+/* 自动补全面板 */
+.suggest-panel {
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(23, 28, 38, 0.04);
+  overflow: hidden;
+}
+
+.suggest-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.75rem 0.85rem;
+  border-bottom: 1px solid #f4f6f9;
+  font-size: 0.78rem;
+  color: #2f3a4b;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &:active {
+    background: #fafbfd;
+  }
+
+  &__icon {
+    flex: none;
+    font-size: 0.86rem;
+    color: #c3cad6;
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__arrow {
+    flex: none;
+    font-size: 0.7rem;
+    color: #d5dbe4;
+  }
+
+  &--search {
+    .suggest-row__text {
+      color: #ff7a1a;
+      font-weight: 600;
+    }
+
+    .suggest-row__icon {
+      color: #ffb27a;
     }
   }
 }

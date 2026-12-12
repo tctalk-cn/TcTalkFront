@@ -19,7 +19,7 @@
           :immediate-check="false"
           @load="loadMore"
       >
-        <div v-if="freeAlbums.length" class="hot-page__grid">
+        <div v-if="freeAlbums.length" class="hot-page__list">
           <AlbumCard
               v-for="(album, index) in freeAlbums"
               :key="album.albumId"
@@ -125,10 +125,22 @@ onMounted(() => {
     border-radius: 0.8rem;
   }
 
-  &__grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.4rem;
+  /* AlbumCard 是横向行卡片，放三列网格会被压成一列竖字，这里改成单列 */
+  &__list {
+    display: flex;
+    flex-direction: column;
+
+    .album-card {
+      box-shadow: none;
+      border-radius: 0;
+      margin-bottom: 0;
+      padding-left: 0.2rem;
+      padding-right: 0.2rem;
+    }
+
+    .album-card + .album-card {
+      border-top: 1px solid #f4f6f9;
+    }
   }
 }
 </style>

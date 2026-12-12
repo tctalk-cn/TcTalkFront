@@ -17,24 +17,21 @@
         <div class="album-card__desc" v-if="album.albumDesc">{{ album.albumDesc }}</div>
         <div class="album-card__stats">
           <!-- VIP 图标 -->
-          <p v-if="album.paid">
-            <IconPark :icon="Vip" theme="filled" :size="12" fill="#8a8a84"/>
+          <p v-if="album.paid" class="album-card__vip">
+            <IconPark :icon="Vip" theme="filled" :size="12" fill="#c08a3e"/>
             <span>VIP</span>
-            <van-icon name="fire-o" color="#8a8a84" />
           </p>
           <!-- 分类标签 -->
           <p v-if="album.categoryLevel1Name" class="album-card__tag">
-            <van-tag plain round color="#f6f5f2" text-color="#7d766c">
-              {{ album.categoryLevel1Name }}
-            </van-tag>
+            {{ album.categoryLevel1Name }}
           </p>
-          <p v-if="showViewsCount" @click="navigateToDetail">
-            <IconPark :icon="Play" theme="filled" :size="12"/>
+          <p v-if="showViewsCount" @click.stop="navigateToDetail">
+            <IconPark :icon="Play" theme="filled" :size="11"/>
             <span>{{ useNumberFormat(Number(album.viewsCount) || 0) }}</span>
           </p>
           <p v-if="showSubscriptionCount">
-            <IconPark :icon="Rss" theme="filled" :size="12"/>
-            <span>{{ album.subscriptionCount }}</span>
+            <IconPark :icon="Rss" theme="filled" :size="11"/>
+            <span>{{ useNumberFormat(Number(album.subscriptionCount) || 0) }}</span>
           </p>
         </div>
       </div>
@@ -119,34 +116,32 @@ const play = () => {
 .album-card {
   display: flex;
   flex-direction: column;
-  border-radius: 0.6rem;
-  box-shadow: 0 0.1rem 0.2rem rgba(0,0,0,0.05);
-  padding: 0.5rem;
-  margin-bottom: 0.5rem;
-  min-height: 8rem; /* 或者比封面高度稍高一点 */
+  border-radius: 0.8rem;
+  box-shadow: 0 0.06rem 0.4rem rgba(23, 28, 38, 0.05);
+  padding: 0.55rem 0.65rem;
+  margin-bottom: 0.55rem;
   background: $fc;
   overflow: hidden;
 
   &__header {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 0.2rem;
+    gap: 0.6rem;
   }
 
   &__cover {
     position: relative;
-    width: 6rem;
-    height: 6rem;
-    box-shadow: 0 0.1rem 0.2rem rgba(0, 0, 0, 0.1);
-    border-radius: 0.3rem;
+    width: 4.4rem;
+    height: 4.4rem;
+    border-radius: 0.55rem;
     flex-shrink: 0; /* 防止 flex 布局压缩封面 */
     overflow: hidden;
-    background: #e7e7e7 url('@/assets/images/tv.png') no-repeat 1.5rem 0 / 4rem 4rem;
+    background: #eef1f6 url('@/assets/images/tv.png') no-repeat center / 2.6rem 2.6rem;
 
     transition: transform 0.2s;
+
     &:hover {
-      transform: scale(1.03);
+      transform: scale(1.02);
     }
   }
 
@@ -156,76 +151,91 @@ const play = () => {
 
   &__play {
     position: absolute;
-    right: 0.3rem;
-    bottom: 0.3rem;
-    width: 1.5rem;
-    height: 1.5rem;
+    right: 0.22rem;
+    bottom: 0.22rem;
+    width: 1.25rem;
+    height: 1.25rem;
     display: flex;
     align-items: center;
     justify-content: center;
+    padding: 0;
     border: 0;
     border-radius: 50%;
-    background: rgba(79, 79, 74, 0.86);
+    background: rgba(23, 28, 38, 0.62);
     color: #fff;
-    box-shadow: 0 0.1rem 0.3rem rgba(0, 0, 0, 0.3);
+    backdrop-filter: blur(2px);
   }
 
-
   &__info {
-    flex-grow: 1;
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    padding-left: 0.5rem;
   }
 
   &__title {
-    margin-left: 0.5rem;
-    font-size: $font-size-mx;
-    font-family: 'Helvetica Neue', Tahoma, Arial, serif;
+    font-size: 0.84rem;
+    line-height: 1.3;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     font-weight: 600;
-    color: #222;
+    color: #1f2b3d;
   }
 
   &__desc {
-    margin-left: 0.5rem;
-    margin-top: 0.2rem;
-    font-size: $font-size-sm;
-    color: #666;
+    margin-top: 0.22rem;
+    font-size: 0.66rem;
+    line-height: 1.45;
+    color: #9aa4b2;
     display: -webkit-box;
     -webkit-line-clamp: 2; /* 限制显示2行 */
     -webkit-box-orient: vertical;
     overflow: hidden;
     text-overflow: ellipsis;
-    line-height: 1.4;
-    max-height: 2.8em; /* 控制两行的总高度 */
   }
 
+  /* 底部标签：一行内排布，超宽直接省略，绝不再换行变高 */
   &__stats {
     display: flex;
-    gap: 0.2rem;
-    font-size: $font-size-xs;
-    color: #999;
-    margin: 0.5rem 0 0.8rem 0.5rem; /* 上方间距增加到0.5rem */
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 0.26rem;
+    margin-top: 0.4rem;
+    overflow: hidden;
+    font-size: 0.6rem;
+    color: #8d97a6;
 
     p {
-      display: flex;
+      flex: none;
+      display: inline-flex;
       align-items: center;
-      margin-right: 0.4rem;
-      background: #f5f5f5;
-      padding: 0.1rem 0.3rem;
-      border-radius: 0.3rem;
-      color: #555;
+      gap: 0.1rem;
+      margin: 0;
+      padding: 0.08rem 0.3rem;
+      border-radius: 0.26rem;
+      background: #f5f6f8;
+      color: #8d97a6;
+      font-size: 0.6rem;
+      line-height: 1.15;
+      white-space: nowrap;
 
       span {
-        margin-left: 0.2rem;
+        white-space: nowrap;
       }
     }
-
   }
 
+  &__vip {
+    background: #fdf6e9 !important;
+    color: #c08a3e !important;
+  }
+
+  &__tag {
+    max-width: 4.4rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 </style>
