@@ -1,18 +1,5 @@
 <template>
-  <!-- 全局迷你播放条：常驻在底部导航之上，切页不中断 -->
-  <div v-if="player.hasTrack && !player.expanded" class="mini-player"
-       :class="{ 'no-tabbar': hideTabBar }" @click="player.toggleExpanded(true)">
-    <div class="mini-progress" :style="{ width: player.progress + '%' }"/>
-    <img class="mini-cover" :src="player.track?.cover" :alt="player.track?.title"/>
-    <div class="mini-info">
-      <div class="mini-title">{{ player.track?.title }}</div>
-      <div class="mini-sub">{{ player.loading ? '加载中…' : (player.track?.creator || '正在播放') }}</div>
-    </div>
-    <button class="mini-control" type="button" :aria-label="player.playing ? '暂停' : '播放'"
-            @click.stop="player.toggle()">
-      <van-icon :name="player.playing ? 'pause-circle' : 'play-circle'" size="1.9rem" color="#ff7a1a"/>
-    </button>
-  </div>
+  <!-- 播放入口统一走底部导航栏中间的「播放」，这里只保留音频引擎与全屏播放页 -->
 
   <!-- 全屏播放页 -->
   <van-popup :show="player.expanded" @update:show="player.toggleExpanded($event)" position="bottom"
@@ -77,13 +64,11 @@
 <script setup lang="ts">
 import {computed, onMounted, onUnmounted, ref, watch} from "vue";
 import Hls from "hls.js";
-import {useRoute} from "vue-router";
 import {useAudioPlayerStore, type AudioTrack} from "@/stores/audio_player_store.ts";
 import {NativeAudio, isNativeShell} from "@/plugins/native_audio";
+import {normalizeMediaSrc} from "@/utils/media_url.ts";
 
 const player = useAudioPlayerStore();
-const route = useRoute();
-const hideTabBar = computed(() => route.matched.some(record => record.meta.showTabBar === false));
 const audioRef = ref<HTMLAudioElement | null>(null);
 const showMore = ref(false);
 const moreActions = [
@@ -92,10 +77,12 @@ const moreActions = [
   {name: '查看专辑详情'},
 ];
 let hls: Hls | null = null;
+let manifestBlobUrl = '';
 let demoTimer: number | undefined;
 let lastProgressReportAt = 0;
 let playReported = false;
 let restoreSeekPending = false;
+let pendingSeekSec = -1;
 const reportedMilestones = new Set<number>();
 
 const progressValue = computed({
@@ -133,6 +120,24 @@ const startDemo = () => {
 const destroyHls = () => {
   hls?.destroy();
   hls = null;
+  if (manifestBlobUrl) {
+    URL.revokeObjectURL(manifestBlobUrl);
+    manifestBlobUrl = '';
+  }
+};
+
+/** 与 axios 一致的鉴权头（网关对媒体接口也校验登录态） */
+const authHeaders = (): Record<string, string> => {
+  const headers: Record<string, string> = {};
+  try {
+    const profile = JSON.parse(localStorage.getItem('userProfile') || '{}');
+    if (profile?.token) headers['Authorization'] = `Bearer ${profile.token}`;
+    const memberId = profile?.memberInfo?.id ?? profile?.id;
+    if (memberId != null && String(memberId) !== '') headers['X-Member-Id'] = String(memberId);
+  } catch {
+    // 读不到登录信息时按匿名请求
+  }
+  return headers;
 };
 
 const doPlay = () => {
@@ -150,19 +155,70 @@ const doPlay = () => {
   });
 };
 
-const setupSource = async (src: string) => {
+const setupSource = async (rawSrc: string, allowRetry = true) => {
   const audio = audioRef.value;
   if (!audio) return;
   destroyHls();
   stopDemo();
+  // 网关直连会触发浏览器 Basic 登录框，统一换成本地同源代理
+  let src = normalizeMediaSrc(rawSrc);
+  // 网关 HLS（/creation_api/hls/**）要登录态，浏览器会弹 Basic 登录框；
+  // 能换到 MinIO 上的原始音频就先换（含 localStorage 里遗留的旧地址）
+  if (allowRetry && /^\/creation_api\/hls\//i.test(src) && player.track?.mediaId) {
+    await player.ensureSource();
+    const fresh = normalizeMediaSrc(player.track?.src || '');
+    if (fresh && fresh !== src) return setupSource(fresh, false);
+  }
   if (!src) {
     player.demo = true;
     player.duration = player.duration || 900;
     if (player.playing) startDemo();
     return;
   }
+  // 记住的进度：换源（刷新恢复 / 播放地址过期重取）后，元数据就绪时补一次 seek
+  restoreSeekPending = player.currentTime > 0;
   if (src.includes('.m3u8') && Hls.isSupported()) {
-    hls = new Hls({enableWorker: true, lowLatencyMode: false});
+    // 清单自己用带鉴权头的 fetch 拉下来，再交给 hls.js：
+    // 网关对 /creation_api/hls/** 要求登录态，直接让 hls/audio 发请求会收到 401 Basic，浏览器弹登录框
+    const fetchManifest = async (url: string): Promise<{text: string; status: number}> => {
+      try {
+        const resp = await fetch(url, {headers: authHeaders(), credentials: 'same-origin', cache: 'no-store'});
+        const text = resp.ok ? await resp.text() : '';
+        return {text, status: resp.status};
+      } catch (e) {
+        return {text: '', status: 0};
+      }
+    };
+
+    let manifest = await fetchManifest(src);
+    // 地址带 expire 签名，过期后网关会直接 401：换一次新地址再试，避免用户看到弹框
+    if (!manifest.text) {
+      await player.ensureSource();
+      const fresh = player.track?.src ? normalizeMediaSrc(player.track.src) : '';
+      if (fresh && fresh !== src) {
+        manifest = await fetchManifest(fresh);
+      }
+    }
+    if (!manifest.text || !manifest.text.includes('#EXTM3U')) {
+      player.error = manifest.status === 401 || manifest.status === 403
+          ? '音源地址已失效，请重新点击播放'
+          : '音源加载失败，请稍后重试';
+      player.playing = false;
+      return;
+    }
+    const manifestText = manifest.text;
+    // 分片地址是绝对网关地址，统一换成本地同源，避免 hls 直连网关
+    const rewritten = manifestText.replace(/https?:\/\/(localhost|127\.0\.0\.1):8000/gi, '');
+    if (manifestBlobUrl) URL.revokeObjectURL(manifestBlobUrl);
+    manifestBlobUrl = URL.createObjectURL(new Blob([rewritten], {type: 'application/vnd.apple.mpegurl'}));
+    hls = new Hls({
+      enableWorker: true,
+      lowLatencyMode: false,
+      xhrSetup: (xhr) => {
+        const headers = authHeaders();
+        Object.entries(headers).forEach(([key, value]) => xhr.setRequestHeader(key, value));
+      },
+    });
     hls.attachMedia(audio);
     hls.on(Hls.Events.MANIFEST_PARSED, () => { if (player.playing) doPlay(); });
     hls.on(Hls.Events.ERROR, (_event, data) => {
@@ -172,7 +228,7 @@ const setupSource = async (src: string) => {
         startDemo();
       }
     });
-    hls.loadSource(src);
+    hls.loadSource(manifestBlobUrl);
   } else {
     audio.src = src;
     audio.load();
@@ -257,6 +313,7 @@ const bindNative = async () => {
 watch(() => player.track, (track) => {
   lastProgressReportAt = 0;
   playReported = false;
+  pendingSeekSec = -1;
   reportedMilestones.clear();
   if (!track) {
     destroyHls();
@@ -302,7 +359,11 @@ watch(() => player.seekRequest, (value) => {
     player.seekRequest = -1;
     return;
   }
-  if (!audioRef.value || !audioRef.value.src) return;
+  if (!audioRef.value || !audioRef.value.src) {
+    // 源还没挂上（HLS 正在解析）：先记下来，元数据就绪时再跳
+    pendingSeekSec = value;
+    return;
+  }
   audioRef.value.currentTime = value;
   player.seekRequest = -1;
 });
@@ -376,6 +437,12 @@ const onMeta = () => {
     if (restoreSeekPending && player.currentTime > 0 && player.currentTime < audioRef.value.duration) {
       audioRef.value.currentTime = player.currentTime;
     }
+    // 源未就绪时挂起的跳转（如从收听历史续播）在这里补上
+    if (pendingSeekSec > 0 && pendingSeekSec < audioRef.value.duration) {
+      audioRef.value.currentTime = pendingSeekSec;
+      player.setTime(pendingSeekSec);
+    }
+    pendingSeekSec = -1;
     restoreSeekPending = false;
   }
 };
@@ -400,87 +467,6 @@ onUnmounted(() => {
 </script>
 
 <style lang="scss" scoped>
-.mini-player {
-  position: fixed;
-  left: 0.5rem;
-  right: 0.5rem;
-  bottom: 5.2rem;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  height: 3.6rem;
-  padding: 0 0.7rem;
-  background: #fff;
-  border: 1px solid #f0f0f0;
-  border-radius: 1.8rem;
-  box-shadow: 0 0.3rem 1rem rgba(0, 0, 0, 0.14);
-  overflow: hidden;
-
-  &.no-tabbar {
-    bottom: 1rem;
-  }
-
-  .mini-progress {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    height: 2px;
-    background: #ff7a1a;
-    transition: width 0.6s linear;
-  }
-
-  .mini-cover {
-    width: 2.7rem;
-    height: 2.7rem;
-    border-radius: 50%;
-    object-fit: cover;
-    flex-shrink: 0;
-  }
-
-  .mini-info {
-    flex: 1;
-    min-width: 0;
-
-    .mini-title {
-      font-size: 0.9rem;
-      font-weight: 600;
-      color: #222;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .mini-sub {
-      font-size: 0.7rem;
-      color: #999;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-  }
-
-  .mini-control {
-    flex: none;
-    width: 2rem;
-    height: 2rem;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    line-height: 1;
-    cursor: pointer;
-
-    :deep(.van-icon) {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-  }
-}
-
 .audio-player-popup {
   background: #2b2b38;
 }

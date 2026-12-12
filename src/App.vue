@@ -5,9 +5,12 @@
   </head>
   <div id="app">
     <RouterView/>
+    <!-- 全局播放器挂在应用根节点，详情页等不在 Root 布局下的路由也能继续播放 -->
+    <GlobalAudioPlayer/>
   </div>
 </template>
 <script setup lang="ts">
+import GlobalAudioPlayer from "@/components/player/GlobalAudioPlayer.vue";
 window.onload = function () {
   document.addEventListener('touchstart', function (event) {
     if (event.touches.length > 1) {

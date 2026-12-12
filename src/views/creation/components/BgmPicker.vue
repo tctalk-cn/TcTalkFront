@@ -11,24 +11,44 @@
     <div class="bgm-picker">
       <div class="bgm-picker__header">
         <span>背景音乐库</span>
+        <span class="bgm-picker__count">{{ tracks.length }} 首</span>
         <van-icon name="cross" @click="emit('update:show', false)"/>
       </div>
       <div class="bgm-picker__tabs">
         <span
-            v-for="mood in moods"
-            :key="mood"
             class="bgm-picker__tab"
-            :class="{active: moodTab === mood}"
-            @click="moodTab = mood"
-        >{{ mood }}</span>
+            :class="{active: channelTab === ''}"
+            @click="switchChannel('')"
+        >全部频道</span>
+        <span
+            v-for="item in channels"
+            :key="item.code"
+            class="bgm-picker__tab"
+            :class="{active: channelTab === item.code}"
+            @click="switchChannel(item.code)"
+        >{{ item.name }}</span>
+      </div>
+      <div class="bgm-picker__tabs bgm-picker__tabs--sub">
+        <span
+            class="bgm-picker__chip"
+            :class="{active: categoryTab === ''}"
+            @click="switchCategory('')"
+        >全部风格</span>
+        <span
+            v-for="item in categories"
+            :key="item.name"
+            class="bgm-picker__chip"
+            :class="{active: categoryTab === item.name}"
+            @click="switchCategory(item.name)"
+        >{{ item.name }}</span>
       </div>
       <div class="bgm-picker__body">
         <div v-if="!tracks.length" class="bgm-picker__loading">
           <van-loading size="1.2rem"/>
-          <span>{{ loading ? '曲库加载中…' : '曲库准备中，稍后重试' }}</span>
+          <span>{{ loading ? '曲库加载中…' : '该筛选下还没有曲子，换个频道试试' }}</span>
         </div>
         <div
-            v-for="track in visibleTracks"
+            v-for="track in tracks"
             :key="track.id"
             class="bgm-picker__item"
             :class="{active: modelValue?.id === track.id, disabled: !track.available}"
@@ -40,11 +60,13 @@
           <div class="bgm-picker__info">
             <div class="bgm-picker__name">
               {{ track.name }}
-              <span class="bgm-picker__mood">{{ track.mood }}</span>
+              <span v-if="track.category" class="bgm-picker__mood">{{ track.category }}</span>
               <van-tag v-if="!track.available" round>准备中</van-tag>
             </div>
-            <div class="bgm-picker__desc">{{ track.description }}</div>
-            <div class="bgm-picker__meta">{{ track.bpm }} BPM · {{ track.durationSec }}s</div>
+            <div class="bgm-picker__desc">{{ track.description || track.channelName }}</div>
+            <div class="bgm-picker__meta">
+              <span v-if="track.bpm > 0">{{ track.bpm }} BPM · </span>{{ durationText(track.durationSec) }}
+            </div>
           </div>
           <van-icon v-if="modelValue?.id === track.id" name="success" class="bgm-picker__check"/>
         </div>
@@ -61,18 +83,21 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onBeforeUnmount, ref, watch} from "vue";
+import {onBeforeUnmount, ref, watch} from "vue";
 import {showToast} from "vant";
-import {type BgmTrack, useListBgm} from "@/api/creation/bgm_api.ts";
+import {type BgmFilters, type BgmTrack, useBgmFilters, useListBgm} from "@/api/creation/bgm_api.ts";
 
 const props = withDefaults(defineProps<{
   show: boolean;
   modelValue?: BgmTrack | null;
   /** 试听音量，跟随页面上的音乐音量 */
   previewVolume?: number;
+  /** 默认频道：audio/video/live/kids/story，空表示全部 */
+  channel?: string;
 }>(), {
   modelValue: null,
   previewVolume: 0.6,
+  channel: "",
 });
 
 const emit = defineEmits<{
@@ -83,29 +108,24 @@ const emit = defineEmits<{
 const tracks = ref<BgmTrack[]>([]);
 const loading = ref(false);
 const fetched = ref(false);
-const moodTab = ref("全部");
+const channels = ref<BgmFilters["channels"]>([]);
+const categories = ref<BgmFilters["categories"]>([]);
+const channelTab = ref(props.channel || "");
+const categoryTab = ref("");
 const playingId = ref("");
 
-const moods = computed(() => {
-  const set = new Set(tracks.value.map((t) => t.mood));
-  return ["全部", ...Array.from(set)];
-});
-
-const visibleTracks = computed(() =>
-    moodTab.value === "全部" ? tracks.value : tracks.value.filter((t) => t.mood === moodTab.value));
-
 /**
- * 拉曲库；刚启动时占位音轨可能还没生成完，标记为「准备中」并稍后自动刷新
+ * 拉曲库；音源还在上传时标记为「准备中」并稍后自动刷新
  */
 const loadTracks = async (silent = false) => {
   if (!silent) loading.value = true;
   try {
-    const res = await useListBgm();
+    const res = await useListBgm(channelTab.value, categoryTab.value);
     if (Number(res.code) === 200) {
       tracks.value = res.data || [];
       fetched.value = true;
       if (tracks.value.some((t) => !t.available)) {
-        setTimeout(() => loadTracks(true), 3000);
+        setTimeout(() => loadTracks(true), 4000);
       }
     }
   } catch (e) {
@@ -113,6 +133,46 @@ const loadTracks = async (silent = false) => {
   } finally {
     loading.value = false;
   }
+};
+
+/**
+ * 拉筛选面板（频道/分类及数量），失败时静默降级为无筛选
+ */
+const loadFilters = async () => {
+  try {
+    const res = await useBgmFilters();
+    if (Number(res.code) === 200 && res.data) {
+      channels.value = res.data.channels || [];
+      categories.value = res.data.categories || [];
+    }
+  } catch (e) {
+    // 忽略
+  }
+};
+
+const switchChannel = (code: string) => {
+  if (channelTab.value === code) {
+    return;
+  }
+  channelTab.value = code;
+  loadTracks();
+};
+
+const switchCategory = (name: string) => {
+  if (categoryTab.value === name) {
+    return;
+  }
+  categoryTab.value = name;
+  loadTracks();
+};
+
+const durationText = (seconds: number) => {
+  if (!seconds || seconds <= 0) {
+    return "时长未知";
+  }
+  const m = Math.floor(seconds / 60);
+  const s = Math.round(seconds % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
 };
 
 let previewAudio: HTMLAudioElement | null = null;
@@ -165,6 +225,7 @@ watch(() => props.show, (visible) => {
     return;
   }
   if (!fetched.value) {
+    loadFilters();
     loadTracks();
   }
 });
@@ -189,6 +250,14 @@ onBeforeUnmount(stopPreview);
     color: #222;
   }
 
+  &__count {
+    flex: 1;
+    margin-left: 0.5rem;
+    font-size: 0.68rem;
+    font-weight: 400;
+    color: #b0b0b0;
+  }
+
   &__tabs {
     display: flex;
     gap: 0.4rem;
@@ -198,6 +267,10 @@ onBeforeUnmount(stopPreview);
 
     &::-webkit-scrollbar {
       display: none;
+    }
+
+    &--sub {
+      padding-bottom: 0.5rem;
     }
   }
 
@@ -212,6 +285,22 @@ onBeforeUnmount(stopPreview);
     &.active {
       color: #fff;
       background: linear-gradient(135deg, #ff8a5c, #ee5b3f);
+    }
+  }
+
+  &__chip {
+    flex-shrink: 0;
+    font-size: 0.66rem;
+    color: #888;
+    padding: 0.15rem 0.5rem;
+    border-radius: 0.6rem;
+    border: 1px solid #eee;
+    background: #fbfbfb;
+
+    &.active {
+      color: #ee5b3f;
+      border-color: #ffd0c0;
+      background: #fff5f1;
     }
   }
 

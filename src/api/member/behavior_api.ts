@@ -20,6 +20,8 @@ export async function reportMemberBehavior(payload: PlaybackBehaviorPayload) {
   return await http.post<{code: number; message: string; data: boolean}>(
       "/member_api/member/behavior/report",
       payload,
+      // 旁路埋点：401 不跳登录页，否则播放中会反复弹登录
+      {skipAuthRedirect: true} as any,
   );
 }
 
@@ -28,5 +30,6 @@ export async function reportMemberBehaviorBatch(payloads: PlaybackBehaviorPayloa
   return await http.post<{code: number; message: string; data: boolean}>(
       "/member_api/member/behavior/reportBatch",
       payloads,
+      {skipAuthRedirect: true} as any,
   );
 }

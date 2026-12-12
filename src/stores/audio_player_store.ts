@@ -2,6 +2,7 @@ import {defineStore} from "pinia";
 import {useListMediaByAlbum, useQueryMediaById} from "@/api/creation/video_api.ts";
 import {reportMemberBehavior} from "@/api/member/behavior_api.ts";
 import {getBehaviorAttribution, type BehaviorAttribution} from "@/utils/behavior_tracking.ts";
+import {normalizeMediaSrc} from "@/utils/media_url.ts";
 
 /** 本地预览时接口可能挂起，短超时后直接模拟播放 */
 const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>
@@ -9,6 +10,48 @@ const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>
     promise,
     new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
   ]);
+
+/** 播放地址带 expire 签名：快过期或已过期时当作失效，重新换取 */
+const isStaleSrc = (src: string): boolean => {
+  const matched = /[?&]expire=(\d+)/.exec(src);
+  if (!matched) return false;
+  return Number(matched[1]) * 1000 <= Date.now() + 60_000;
+};
+
+/**
+ * 取一条真正能播的地址。
+ * 详情接口只回 HLS 网关地址（要登录态，会被浏览器弹 Basic 登录框），
+ * 专辑列表接口则带 MinIO 上的原始音频——所以没 playUrl 时回专辑列表里捞一次。
+ */
+const resolvePlayableSrc = async (
+  creatorMemberId: string,
+  mediaId: string,
+  albumId?: string,
+): Promise<string> => {
+  let playSrc = "";
+  let hlsSrc = "";
+  try {
+    const {data} = await useQueryMediaById(creatorMemberId, mediaId);
+    playSrc = normalizeMediaSrc(data?.playUrl || "");
+    hlsSrc = normalizeMediaSrc(data?.fullHlsUrl || "");
+  } catch {
+    // 详情接口失败时继续尝试专辑列表
+  }
+  if (!playSrc && albumId) {
+    try {
+      const {data} = await useListMediaByAlbum(String(albumId), "0", 50, -1);
+      const item = (data?.list || []).find((m: any) => String(m.id) === String(mediaId));
+      playSrc = normalizeMediaSrc(item?.playUrl || "");
+      if (!hlsSrc) hlsSrc = normalizeMediaSrc(item?.fullHlsUrl || "");
+    } catch {
+      // 列表接口失败时退回 HLS
+    }
+  }
+  return playSrc || hlsSrc;
+};
+
+/** 归一化后指向网关的地址（/creation_api/hls/...）需要登录态，能换 minio 原始音频就别用 */
+const isGatewaySrc = (src: string): boolean => /^\/creation_api\/hls\//i.test(normalizeMediaSrc(src)) || /\.m3u8/i.test(src);
 
 export interface AudioTrack {
   id: string;
@@ -59,11 +102,21 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
       this.native = v;
     },
     async playTrack(track: AudioTrack) {
-      if (this.track?.id === track.id && this.track.src === track.src) {
+      // 同一集：接着上次的位置播放/暂停，不因为传入的 src 变了就从头开始
+      if (this.track
+          && String(this.track.id) === String(track.id)
+          && (!this.track.mediaId || !track.mediaId || String(this.track.mediaId) === String(track.mediaId))) {
+        if (!this.track.src) {
+          await this.ensureSource();
+        }
         this.toggle();
         return;
       }
-      this.track = {...track, attribution: track.attribution || this.track?.attribution || getBehaviorAttribution()};
+      this.track = {
+        ...track,
+        src: track.src ? normalizeMediaSrc(track.src) : track.src,
+        attribution: track.attribution || this.track?.attribution || getBehaviorAttribution(),
+      };
       this.currentTime = 0;
       this.duration = track.duration || 0;
       this.error = "";
@@ -83,13 +136,11 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
         return;
       }
       try {
-        const {data} = await withTimeout(
-          useQueryMediaById(track.creatorMemberId, track.mediaId),
-          import.meta.env.DEV ? 2500 : 20000,
+        const src = await withTimeout(
+          resolvePlayableSrc(track.creatorMemberId, track.mediaId, track.albumId),
+          import.meta.env.DEV ? 4000 : 20000,
         );
-        const src = data?.fullHlsUrl || data?.playUrl || "";
         this.track = {...this.track, src};
-        this.duration = (data?.durationInMs || 0) / 1000 || this.duration;
         if (!src) throw new Error("没有可用的播放地址");
       } catch (e) {
         if (!import.meta.env.DEV) {
@@ -106,6 +157,16 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
     },
     /** 从专辑首条声音开始播放：先给出即时反馈，再尝试拉取真实音频 */
     async playAlbum(payload: {albumId: string, creatorMemberId?: string, title: string, cover: string, creator?: string}) {
+      // 点的是同一个专辑：接着上次的位置放，不要从头开始
+      if (this.track && String(this.track.albumId) === String(payload.albumId) && this.track.mediaId) {
+        if (this.playing) {
+          this.pause();
+          return;
+        }
+        await this.ensureSource();
+        this.playing = true;
+        return;
+      }
       const placeholder: AudioTrack = {
         id: `album-${payload.albumId}`,
         albumId: payload.albumId,
@@ -123,15 +184,19 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
       this.playing = true;
       this.demo = false;
       try {
+        // beginMediaId 必须传 0（空串会让后端 Long 转换 400）；mediaType -1 表示音视频一起取
         const {data} = await withTimeout(
-          useListMediaByAlbum(payload.albumId, "", 1, 1),
+          useListMediaByAlbum(payload.albumId, "0", 20, -1),
           import.meta.env.DEV ? 2500 : 20000,
         );
-        const first = data?.list?.[0];
+        const list = data?.list || [];
+        // 优先音频，专辑里没有音频才退回第一条
+        const first = list.find((m: any) => Number(m.mediaType) === 1) || list[0];
         if (!first) throw new Error("empty album");
         await this.playTrack({
           id: first.id,
           mediaId: first.id,
+          albumId: payload.albumId,
           creatorMemberId: first.creatorMemberId || payload.creatorMemberId,
           title: first.title || payload.title,
           cover: first.coverUrl || payload.cover,
@@ -151,9 +216,32 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
         this.loading = false;
       }
     },
-    toggle() {
+    /** 只把内容装进播放器，不自动播放（详情页进页面时用），保留全局播放器的队列与进度 */
+    loadTrack(track: AudioTrack) {
+      if (this.track && String(this.track.id) === String(track.id)) {
+        if (track.src && !this.track.src) this.track = {...this.track, src: normalizeMediaSrc(track.src)};
+        return;
+      }
+      this.track = {...track, attribution: track.attribution || this.track?.attribution || getBehaviorAttribution()};
+      this.currentTime = 0;
+      this.duration = track.duration || 0;
+      this.playing = false;
+      this.demo = false;
+      this.error = "";
+      this.loading = false;
+    },
+    /** 播放/暂停：按钮永远可点。恢复播放时先清掉上次的错误，必要时重新换取音源地址 */
+    async toggle() {
       if (!this.track) return;
-      this.playing = !this.playing;
+      if (this.playing) {
+        this.playing = false;
+        return;
+      }
+      this.error = "";
+      if (!this.track.src || isStaleSrc(this.track.src) || isGatewaySrc(this.track.src)) {
+        await this.ensureSource();
+      }
+      this.playing = true;
     },
     /**
      * 刷新后从本地缓存恢复的播放地址通常已过期，
@@ -161,13 +249,13 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
      */
     async ensureSource() {
       const track = this.track;
-      if (!track || track.src || !track.mediaId || !track.creatorMemberId) return;
+      if (!track || !track.mediaId || !track.creatorMemberId) return;
+      if (track.src && !isStaleSrc(track.src) && !isGatewaySrc(track.src)) return;
       try {
-        const {data} = await withTimeout(
-          useQueryMediaById(track.creatorMemberId, track.mediaId),
-          import.meta.env.DEV ? 2500 : 20000,
+        const src = await withTimeout(
+          resolvePlayableSrc(track.creatorMemberId, track.mediaId, track.albumId),
+          import.meta.env.DEV ? 4000 : 20000,
         );
-        const src = data?.fullHlsUrl || data?.playUrl || "";
         if (src && this.track?.id === track.id) {
           this.track = {...this.track, src};
         }

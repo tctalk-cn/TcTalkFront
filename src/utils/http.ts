@@ -60,6 +60,10 @@ axios.interceptors.request.use(
 const handleAuthFailure = (error: any) => {
     const status = error?.response?.status;
     const url: string = error?.config?.url || '';
+    // 埋点、轮询这类旁路请求 401 时不跳登录，避免反复弹登录页打断播放
+    if (error?.config?.skipAuthRedirect) {
+        return;
+    }
     if (status !== 401 || url.includes('/login')) {
         return;
     }

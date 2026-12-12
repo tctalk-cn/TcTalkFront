@@ -2,6 +2,7 @@
   <div class="audio-page">
     <HeaderTop go-back="true" :head-title="'声音详情'">
       <template #actions>
+        <van-icon class="head-action" name="arrow-down" @click="handleMinimize"/>
         <van-icon class="head-action" name="share-o" @click="handleShare"/>
       </template>
     </HeaderTop>
@@ -118,7 +119,7 @@
             <van-icon name="play"/>
             <em>15</em>
           </button>
-          <button type="button" class="controls__main" :disabled="!audioSrc" @click="togglePlay">
+          <button type="button" class="controls__main" @click="togglePlay">
             <van-icon :name="playing ? 'pause' : 'play'"/>
           </button>
           <button type="button" class="controls__step" @click="skip(15)">
@@ -130,15 +131,6 @@
             <span>{{ timerText }}</span>
           </button>
         </div>
-
-        <audio
-            ref="audioRef"
-            preload="metadata"
-            @timeupdate="onTimeUpdate"
-            @loadedmetadata="onLoadedMetadata"
-            @ended="onEnded"
-            @error="onError"
-        ></audio>
 
         <p v-if="!audioSrc" class="stage__tip">该作品暂未生成可播放的音源</p>
       </section>
@@ -415,18 +407,19 @@ import {
   TRANSCRIPT_STATUS,
   type MediaTranscript
 } from '@/models/media_transcript.ts'
-import Hls from 'hls.js'
 import type {MediaData} from '@/models/media.ts'
 import type {Album} from '@/models/album.ts'
 import nofaceImage from '@/assets/images/noface.gif'
 import {reportProgress} from '@/api/learn/learn_api.ts'
 import {useLearnStore} from '@/stores/learn_store.ts'
+import {useAudioPlayerStore} from '@/stores/audio_player_store.ts'
 
 const route = useRoute()
 const router = useRouter()
 const videoStore = useVideoStore()
 const albumStore = useAlbumStore()
 const learnStore = useLearnStore()
+const player = useAudioPlayerStore()
 const numberFormat = useNumberFormat
 
 const mediaId = computed(() => String(route.query.mediaId || ''))
@@ -460,7 +453,7 @@ async function reportLearnProgress(finished = 0) {
       itemId: learnItemId.value,
       albumId: Number(albumId.value) || undefined,
       mediaId: Number(mediaId.value) || undefined,
-      positionMs: Math.round((audioRef.value?.currentTime || 0) * 1000),
+      positionMs: Math.round(player.currentTime * 1000),
       listenSec,
       finished,
       replay: learnReplayCount,
@@ -476,15 +469,16 @@ function resetLearnCounters() {
   lastReportAt = Date.now()
 }
 
-function sampleLearnTime(el: HTMLAudioElement) {
-  if (!inLearnMode.value || el.paused) {
-    lastSampleTime = el.currentTime
+function sampleLearnTime() {
+  const position = player.currentTime
+  if (!inLearnMode.value || !player.playing) {
+    lastSampleTime = position
     return
   }
-  const delta = el.currentTime - lastSampleTime
+  const delta = position - lastSampleTime
   // 拖动进度条会产生大跳变，只累计正常播放增量
   if (delta > 0 && delta < 5) listenedSeconds += delta
-  lastSampleTime = el.currentTime
+  lastSampleTime = position
   if (listenStoreReady() && Date.now() - lastReportAt > 30000) {
     reportLearnProgress(0)
   }
@@ -500,18 +494,26 @@ const albumInfo = ref<Album | null>(null)
 const playlist = ref<Partial<MediaData>[]>([])
 const otherAlbums = ref<Album[]>([])
 
-const audioRef = ref<HTMLAudioElement | null>(null)
 const transcriptRef = ref<HTMLElement | null>(null)
-const playing = ref(false)
-const currentTime = ref(0)
-const duration = ref(0)
-const seeking = ref(false)
-const seekValue = ref(0)
 const autoPlayNext = ref(false)
+
+// 播放全部交给全局播放器（跨页面常驻、自带播放列表），本页只做展示与控制
+const isCurrentTrack = computed(() => {
+  const id = String(mediaId.value || '')
+  const currentId = String(player.track?.mediaId || player.track?.id || '')
+  return !!id && id === currentId
+})
+const playing = computed(() => isCurrentTrack.value && player.playing)
+const currentTime = computed(() => (isCurrentTrack.value ? player.currentTime : 0))
+const duration = computed(() => {
+  if (isCurrentTrack.value && player.duration > 0) return player.duration
+  return (media.value?.durationInMs || 0) / 1000
+})
+const seekValue = computed(() => (duration.value > 0 ? Math.round((currentTime.value / duration.value) * 1000) : 0))
 
 // 播放器设置
 const speeds = [0.75, 1, 1.25, 1.5, 2]
-const currentSpeed = ref(1)
+const currentSpeed = computed(() => player.speed)
 const showSpeed = ref(false)
 const speedLabel = computed(() => `${currentSpeed.value}x`)
 const showTranscript = ref(true)
@@ -561,43 +563,43 @@ const feeLabel = computed(() => {
   return 'VIP专享'
 })
 
-const audioSrc = computed(() => media.value?.playUrl || media.value?.fullHlsUrl || '')
+// 下载/可用性判断也走真实音频（详情接口只回网关 HLS，直接拿去下载会弹登录框）
+const audioSrc = computed(() => {
+  const trackSrc = currentTrack().src
+  return trackSrc || media.value?.playUrl || media.value?.fullHlsUrl || ''
+})
 const coverUrl = computed(() => media.value?.coverUrl || albumInfo.value?.coverUrl || nofaceImage)
 
-// HLS 播放实例：网关的 HLS 代理需要 JWT，audio 标签无法带请求头，改用 hls.js + 带鉴权头的 XHR
-let hls: Hls | null = null
-let hlsBlobUrl = ''
-let pendingPlay = false
+/** 把列表项转换成全局播放器的曲目结构 */
+const buildTrack = (item: Partial<MediaData>) => ({
+  id: String(item.id || ''),
+  mediaId: String(item.id || ''),
+  albumId: String(item.albumId || albumId.value || ''),
+  creatorMemberId: String(item.creatorMemberId || creatorMemberId.value),
+  title: item.title || '',
+  cover: item.coverUrl || '',
+  creator: item.creatorNickname || '',
+  duration: (item.durationInMs || 0) / 1000,
+  // 优先用 MinIO 上的原始音频，HLS 只作为兜底（网关直连会弹登录框）
+  src: item.playUrl || item.fullHlsUrl || '',
+})
 
-const getAuthHeaders = (): Record<string, string> => {
-  const headers: Record<string, string> = {}
-  try {
-    const profile = JSON.parse(localStorage.getItem('userProfile') || '{}')
-    if (profile?.token) headers['Authorization'] = `Bearer ${profile.token}`
-    const memberId = profile?.memberInfo?.id ?? profile?.id
-    if (memberId != null && String(memberId) !== '') headers['X-Member-Id'] = String(memberId)
-  } catch (e) {
-    // 读不到登录信息时按匿名处理
-  }
-  return headers
+/** 当前这一集：优先用专辑列表里的数据（带 MinIO 原始音频），详情接口只回网关 HLS */
+const currentTrack = () => {
+  const item = playlist.value.find(x => String(x.id) === String(mediaId.value))
+  return buildTrack((item || media.value) as Partial<MediaData>)
 }
 
-const destroyHls = () => {
-  if (hls) {
-    hls.destroy()
-    hls = null
-  }
-  if (hlsBlobUrl) {
-    URL.revokeObjectURL(hlsBlobUrl)
-    hlsBlobUrl = ''
-  }
-  pendingPlay = false
+/** 本专辑的全部曲目同步到全局播放列表，上一集/下一集、列表弹层都基于它 */
+const syncPlayerQueue = () => {
+  if (!playlist.value.length) return
+  player.setPlaylist(playlist.value.map(buildTrack))
 }
 
-// 刚发布的作品 HLS 还在后台生成，直接起播必然 404。
-// 这里不报错，改为短轮询详情，转码完成后再自动建立播放源（必要时自动续播）。
+// 刚发布的作品音源还在转码，先记下播放意图，转码完成后自动起播。
 let sourceRetryTimer: number | undefined
 let sourceRetryCount = 0
+const pendingPlay = ref(false)
 const SOURCE_RETRY_LIMIT = 100
 const SOURCE_RETRY_INTERVAL = 3000
 
@@ -627,18 +629,18 @@ const refreshMediaAndSource = async () => {
     const latest = await videoStore.queryMediaById(creatorMemberId.value, mediaId.value)
     if (latest) {
       media.value = latest
-      duration.value = (latest.durationInMs || 0) / 1000
     }
   } catch (e) {
     // 网络抖动不打断轮询
   }
   if (media.value?.playUrl || media.value?.fullHlsUrl) {
-    const shouldPlay = pendingPlay
+    const shouldPlay = pendingPlay.value
     sourceRetryCount = 0
-    await prepareSource()
+    syncPlayerQueue()
+    player.loadTrack(currentTrack())
     if (shouldPlay) {
-      pendingPlay = true
-      audioRef.value?.play().then(() => (playing.value = true)).catch(() => undefined)
+      pendingPlay.value = false
+      player.setPlaying(true)
     }
     return
   }
@@ -649,95 +651,6 @@ const refreshMediaAndSource = async () => {
   scheduleSourceRetry()
 }
 
-/**
- * 建立播放源：
- * 1. 有原始音源（mp3/mp4）直接给 audio.src，最省事也最稳；
- * 2. 只有 HLS 时先把 m3u8 用带 token 的 fetch 拉下来，把分片域名换成本地代理域名，
- *    交给 hls.js 播放，避免 <audio> 触发网关的 Basic 认证弹窗。
- */
-const prepareSource = async () => {
-  const el = audioRef.value
-  if (!el) return
-  const wantPlay = pendingPlay
-  destroyHls()
-  pendingPlay = wantPlay
-  el.removeAttribute('src')
-  el.load()
-
-  const playUrl = media.value?.playUrl || ''
-  const hlsUrl = media.value?.fullHlsUrl || ''
-  const transcodeStatus = Number(media.value?.transcodeStatus)
-
-  if (playUrl) {
-    // 极少数历史数据把播放地址写成了网关地址，统一换成本地代理，避免触发 Basic 认证弹窗
-    el.src = playUrl.replace(/^https?:\/\/(localhost|127\.0\.0\.1):8000/, '')
-    el.load()
-    sourceRetryCount = 0
-    return
-  }
-  // 播放地址带短时效签名（?memberId=&expire=&sign=），不能直接用 endsWith('.m3u8') 判断
-  if (!hlsUrl || !/\.m3u8(\?|$)/i.test(hlsUrl)) {
-    if (transcodeStatus === 3) {
-      showToast('音源处理失败，请稍后重试')
-    } else if (transcodeStatus === 0 || transcodeStatus === 1) {
-      scheduleSourceRetry('音源正在转码，完成后自动播放')
-    }
-    return
-  }
-
-  if (!Hls.isSupported()) {
-    // Safari 等原生支持 HLS 的浏览器，直接交给 audio
-    el.src = hlsUrl
-    return
-  }
-
-  try {
-    const sameOriginUrl = hlsUrl.replace(/^https?:\/\/[^/]+/, '')
-    const headers = getAuthHeaders()
-    const resp = await fetch(sameOriginUrl, {headers})
-    if (resp.status === 404) {
-      // 后台刚写完地址但清单还没传完，等下一轮
-      scheduleSourceRetry('音源正在生成，稍后自动播放')
-      return
-    }
-    if (!resp.ok) throw new Error(`m3u8 ${resp.status}`)
-    const manifest = (await resp.text()).replace(/https?:\/\/(localhost|127\.0\.0\.1):8000/g, window.location.origin)
-    if (!manifest.includes('#EXTM3U')) throw new Error('invalid m3u8')
-    sourceRetryCount = 0
-
-    hlsBlobUrl = URL.createObjectURL(new Blob([manifest], {type: 'application/vnd.apple.mpegurl'}))
-    hls = new Hls({
-      xhrSetup: (xhr) => {
-        Object.entries(headers).forEach(([key, value]) => xhr.setRequestHeader(key, value))
-      },
-    })
-    hls.on(Hls.Events.MANIFEST_PARSED, () => {
-      if (pendingPlay) {
-        pendingPlay = false
-        el.play().then(() => (playing.value = true)).catch(() => undefined)
-      }
-    })
-    hls.on(Hls.Events.ERROR, (_event, data) => {
-      if (data?.fatal) {
-        playing.value = false
-        if (data.response?.code === 404) {
-          scheduleSourceRetry('音源正在生成，稍后自动播放')
-        } else {
-          showToast('音源加载失败')
-        }
-      }
-    })
-    hls.loadSource(hlsBlobUrl)
-    hls.attachMedia(el)
-  } catch (e) {
-    console.error('加载 HLS 失败', e)
-    if (String((e as Error)?.message || '').includes('404')) {
-      scheduleSourceRetry('音源正在生成，稍后自动播放')
-    } else {
-      showToast('音源加载失败')
-    }
-  }
-}
 
 const formatTime = (seconds: number) => {
   const total = Math.max(0, Math.floor(seconds || 0))
@@ -844,98 +757,72 @@ const episodeIndexLabel = computed(() => {
   return index >= 0 ? `第 ${index + 1} 集 / 共 ${playlist.value.length} 集` : '单集'
 })
 
-const onLoadedMetadata = () => {
-  const el = audioRef.value
-  duration.value = el?.duration || (media.value?.durationInMs || 0) / 1000
-  // 课程断点续播：只在首次进入时恢复一次
-  if (el && inLearnMode.value && !learnResumed && learnStartAtMs.value > 8000) {
-    learnResumed = true
-    const target = Math.min(learnStartAtMs.value / 1000, (el.duration || Infinity) - 1)
-    if (target > 0) {
-      el.currentTime = target
-      currentTime.value = target
-      showToast('已从上次听到的位置继续')
-    }
+// 课程断点续播：进入页面时恢复一次进度
+const resumeLearnPosition = () => {
+  if (!inLearnMode.value || learnResumed || !isCurrentTrack.value) return
+  if (learnStartAtMs.value <= 8000) return
+  learnResumed = true
+  const target = Math.min(learnStartAtMs.value / 1000, (duration.value || Infinity) - 1)
+  if (target > 0) {
+    player.seek(target)
+    showToast('已从上次听到的位置继续')
   }
-  lastSampleTime = el?.currentTime || 0
+  lastSampleTime = player.currentTime
   lastReportAt = Date.now()
 }
 
-const onTimeUpdate = () => {
-  const el = audioRef.value
-  if (!el || seeking.value) return
-  currentTime.value = el.currentTime
-  seekValue.value = el.duration ? Math.round((el.currentTime / el.duration) * 1000) : 0
-  sampleLearnTime(el)
-}
-
 const onSeek = (event: Event) => {
-  const el = audioRef.value
-  if (!el) return
   const value = Number((event.target as HTMLInputElement).value)
-  seeking.value = true
-  seekValue.value = value
-  const target = el.duration ? (value / 1000) * el.duration : 0
-  el.currentTime = target
-  currentTime.value = target
-  seeking.value = false
+  if (!duration.value || !isCurrentTrack.value) return
+  player.seek((value / 1000) * duration.value)
 }
 
-const seekTo = (seconds: number) => {
-  const el = audioRef.value
-  if (!el) return
-  el.currentTime = seconds
-  currentTime.value = seconds
-  if (el.paused) {
-    el.play().then(() => (playing.value = true)).catch(() => undefined)
+const seekTo = async (seconds: number) => {
+  if (!isCurrentTrack.value) {
+    await player.playTrack(currentTrack())
+  }
+  player.seek(seconds)
+  if (!player.playing) {
+    await player.ensureSource()
+    player.setPlaying(true)
   }
 }
 
-const skip = (seconds: number) => {
-  const el = audioRef.value
-  if (!el) return
-  el.currentTime = Math.min(Math.max(0, el.currentTime + seconds), el.duration || 0)
-  currentTime.value = el.currentTime
+const skip = async (seconds: number) => {
+  if (!isCurrentTrack.value) {
+    await player.playTrack(currentTrack())
+  }
+  player.seek(Math.min(Math.max(0, currentTime.value + seconds), duration.value || 0))
   showToast(seconds > 0 ? '快进 15 秒' : '快退 15 秒')
 }
 
 const togglePlay = async () => {
-  const el = audioRef.value
-  if (!el) return
   if (!audioSrc.value) {
     // 音源还没准备好（刚发布仍在转码），先记下播放意图，就绪后自动播
     if (Number(media.value?.transcodeStatus) === 3) {
       showToast('音源处理失败，请稍后重试')
       return
     }
-    pendingPlay = true
+    pendingPlay.value = true
     scheduleSourceRetry('音源正在转码，完成后自动播放')
     return
   }
-  try {
-    if (el.paused) {
-      await el.play()
-      playing.value = true
-    } else {
-      el.pause()
-      playing.value = false
-    }
-  } catch (e) {
-    // HLS 清单还没解析完时先占位，解析完成后自动开播
-    if (hls) {
-      pendingPlay = true
-      showToast('正在缓冲，稍后自动播放')
-      return
-    }
-    showToast('播放失败，请稍后重试')
+  if (!isCurrentTrack.value) {
+    syncPlayerQueue()
+    await player.playTrack(currentTrack())
+    resumeLearnPosition()
+    return
   }
+  if (player.playing) {
+    player.pause()
+    return
+  }
+  await player.ensureSource()
+  player.setPlaying(true)
 }
 
 const setSpeed = (speed: number) => {
-  currentSpeed.value = speed
-  if (audioRef.value) {
-    audioRef.value.playbackRate = speed
-  }
+  player.speed = speed
   showSpeed.value = false
 }
 
@@ -943,21 +830,15 @@ const toggleTranscript = () => {
   showTranscript.value = !showTranscript.value
 }
 
-const onEnded = () => {
-  playing.value = false
-  // 课程课时播完：上报完成，供周报统计
-  reportLearnProgress(1)
-  // 播放列表顺序播放下一集
-  const index = playlist.value.findIndex(item => String(item.id) === mediaId.value)
-  if (index >= 0 && index < playlist.value.length - 1) {
-    autoPlayNext.value = true
-    switchMedia(playlist.value[index + 1])
+const handleMinimize = () => {
+  // 向下箭头 = 收起详情页，播放交给全局播放器继续
+  showToast(player.playing ? '已收起，继续后台播放' : '已收起')
+  const hasInAppBack = !!(window.history.state && window.history.state.back)
+  if (hasInAppBack) {
+    router.back()
+  } else {
+    router.push('/')
   }
-}
-
-const onError = () => {
-  playing.value = false
-  showToast('音源加载失败')
 }
 
 const handleDownload = () => {
@@ -1139,8 +1020,7 @@ const setTimer = (minutes: number) => {
     if (timerRemain.value <= 0) {
       clearTimer()
       timerMinutes.value = 0
-      audioRef.value?.pause()
-      playing.value = false
+      player.pause()
       showToast('定时结束，已暂停播放')
     }
   }, 1000)
@@ -1165,7 +1045,6 @@ const loadDetail = async () => {
   loadTranscript()
   try {
     media.value = (await videoStore.queryMediaById(creatorMemberId.value, mediaId.value)) || {}
-    duration.value = (media.value.durationInMs || 0) / 1000
   } catch (e) {
     showToast('作品加载失败')
   } finally {
@@ -1184,13 +1063,16 @@ const loadDetail = async () => {
         })
         .catch(() => undefined)
     // 专辑里可能混排视频，这里只保留音频类（非 0）做播放列表
-    albumStore.listMediaByAlbum(currentAlbumId, '0', 30, -1)
-        .then((data: any) => {
-          const all: Partial<MediaData>[] = data?.list || []
-          const audios = all.filter(item => Number(item.mediaType) !== 0)
-          playlist.value = audios.length ? audios : all
-        })
-        .catch(() => undefined)
+    try {
+      const data: any = await albumStore.listMediaByAlbum(currentAlbumId, '0', 30, -1)
+      const all: Partial<MediaData>[] = data?.list || []
+      const audios = all.filter(item => Number(item.mediaType) !== 0)
+      playlist.value = audios.length ? audios : all
+    } catch (e) {
+      playlist.value = []
+    }
+    // 列表同步给全局播放器：上一集/下一集、播放列表弹层、跨页面续播都靠它
+    syncPlayerQueue()
   }
 
   albumStore.listStreamerOtherAlbums(albumCreatorId, currentAlbumId)
@@ -1206,34 +1088,55 @@ const loadDetail = async () => {
 onMounted(async () => {
   if (inLearnMode.value) learnStore.loadChildren().catch(() => undefined)
   await loadDetail()
-  const el = audioRef.value
-  if (!el) return
-  el.playbackRate = currentSpeed.value
-  if (autoPlayNext.value) {
-    pendingPlay = true
-    el.play().then(() => (playing.value = true)).catch(() => undefined)
-    autoPlayNext.value = false
+  // 只装载曲目，不自动播放；播放交给用户点按（与原来一致）
+  if (!isCurrentTrack.value) {
+    player.loadTrack(currentTrack())
   }
-  await prepareSource()
-  el.playbackRate = currentSpeed.value
+  if (autoPlayNext.value) {
+    autoPlayNext.value = false
+    await player.playTrack(currentTrack())
+  }
+  resumeLearnPosition()
 })
 
-// 切换集数：重新拉数据，并保持当前倍速
+// 切换集数：重新拉数据，并保持播放状态
 watch(() => route.query.mediaId, async (newId, oldId) => {
   if (!newId || newId === oldId) return
-  const shouldPlay = playing.value || autoPlayNext.value
+  const shouldPlay = player.playing || autoPlayNext.value
   await loadDetail()
-  const el = audioRef.value
-  if (!el) return
-  currentTime.value = 0
-  seekValue.value = 0
-  duration.value = (media.value?.durationInMs || 0) / 1000
-  await prepareSource()
-  el.playbackRate = currentSpeed.value
-  if (shouldPlay) {
-    pendingPlay = true
-    el.play().then(() => (playing.value = true)).catch(() => undefined)
+  // 播放器已经在这一集（自动连播切过来的）就不要重复 playTrack，否则会被当成"再点一次"而暂停
+  const sameAsPlayer = String(player.track?.id || '') === String(media.value?.id || '')
+  if (sameAsPlayer) {
+    autoPlayNext.value = false
+    return
   }
+  if (shouldPlay) {
+    autoPlayNext.value = false
+    await player.playTrack(currentTrack())
+  } else {
+    player.loadTrack(currentTrack())
+  }
+})
+
+// 播放进度驱动学习时长累计
+watch(() => player.currentTime, () => {
+  if (isCurrentTrack.value) sampleLearnTime()
+})
+
+// 播完/切集：课程模式上报完成
+watch(() => player.track?.id, (id, oldId) => {
+  if (oldId && String(oldId) === String(mediaId.value) && inLearnMode.value) {
+    reportLearnProgress(1)
+  }
+})
+
+// 播放器切到别的集（上一集/下一集、自动连播）：页面跟着切，保持所见即所播
+watch(() => player.track?.id, (id) => {
+  if (!id || String(id) === String(mediaId.value)) return
+  const item = playlist.value.find(x => String(x.id) === String(id))
+  if (!item) return
+  autoPlayNext.value = player.playing
+  switchMedia(item)
 })
 
 // 文字稿自动跟随当前句：只滚动文字稿内部容器，并把当前句放在中间
@@ -1259,11 +1162,10 @@ watch(showTranscript, (open) => {
 
 onBeforeUnmount(() => {
   reportLearnProgress(0)
-  audioRef.value?.pause()
   clearSourceRetry()
-  destroyHls()
   clearTimer()
   clearTranscriptTimer()
+  // 注意：这里不暂停播放。播放由全局播放器接管，退出/收起页面后继续播
 })
 </script>
 
@@ -1802,10 +1704,38 @@ onBeforeUnmount(() => {
   flex-direction: column;
   height: 100%;
 
+  /* 评论组件默认是「挤在文档流里 + sticky 输入框」，弹层里改成
+     列表区独立滚动、输入框固定在底部，避免空态把输入框顶出可视区 */
   :deep(.comment-list-container) {
     position: relative;
-    height: auto;
+    height: 100%;
     margin-bottom: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  :deep(.van-pull-refresh) {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  :deep(.van-list) {
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  :deep(.van-empty) {
+    margin: auto 0;
+    padding: 1rem 0;
+  }
+
+  :deep(.comment-input-container) {
+    position: static;
+    flex: none;
+    padding: 0.5rem 0.8rem 0.7rem;
+    box-shadow: 0 -4px 10px rgba(23, 28, 38, 0.06);
   }
 
   &__head {
@@ -1827,7 +1757,9 @@ onBeforeUnmount(() => {
   &__body {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
   }
 }
 

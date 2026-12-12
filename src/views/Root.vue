@@ -14,8 +14,7 @@
         <component :is="Component"/>
       </router-view>
     </div>
-    <!-- 全局听书播放器：跨页面常驻 -->
-    <GlobalAudioPlayer/>
+    <!-- 全局听书播放器已在 App.vue 挂载（详情页等非布局路由也需要常驻播放） -->
     <!-- 底部导航栏可根据路由 meta 动态控制显示 -->
     <div id="footer" class="footer" v-if="showTabBar">
       <van-tabbar v-model="currentIndex">
@@ -50,12 +49,14 @@
 import {onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import {showToast} from "vant";
-import GlobalAudioPlayer from "@/components/player/GlobalAudioPlayer.vue";
 import {useAudioPlayerStore} from "@/stores/audio_player_store.ts";
+import {useRecommendStore} from "@/stores/recommend_store.ts";
+import {useListMediaByAlbum} from "@/api/creation/video_api.ts";
 
 const route = useRoute();
 const router = useRouter();
 const player = useAudioPlayerStore();
+const recommendStore = useRecommendStore();
 const currentIndex = ref(0);
 const showTabBar = ref(true);
 const coverFailed = ref(false);
@@ -67,19 +68,74 @@ const tabBars = ref([
   {name: "member", title: "我的", icon: "manager-o", info: 10}
 ]);
 
-// 中间「播放」：没有播放记录时引导去首页挑内容，有记录时直接播放/暂停
-const handlePlayerTab = async () => {
-  if (!player.track) {
-    showToast("还没有播放记录，去首页挑一个专辑吧");
-    router.push({name: "home"});
-    return;
+// 中间「播放」：没有播放记录时先按服务端收听历史恢复上次那一集和进度，再没有才引导去首页
+const resumeFromHistory = async () => {
+  try {
+    const histories = await recommendStore.listListenHistory("0", 3);
+    for (const h of histories || []) {
+      if (!h?.albumId) continue;
+      // beginMediaId 传空串后端 Long 转换会 400，首屏固定传 0；mediaType -1 表示音视频都要
+      const {data} = await useListMediaByAlbum(String(h.albumId), "0", 20, -1);
+      const list = data?.list || [];
+      if (!list.length) continue;
+      const tracks = list.map((m: any) => ({
+        id: String(m.id),
+        mediaId: String(m.id),
+        albumId: String(h.albumId),
+        creatorMemberId: m.creatorMemberId,
+        title: m.title,
+        cover: m.coverUrl,
+        creator: m.creatorNickname || "",
+        duration: (m.durationInMs || 0) / 1000,
+      }));
+      const target = tracks.find(t => t.id === String(h.mediaId)) || tracks[0];
+      player.setPlaylist(tracks);
+      await player.playTrack(target);
+      const posSec = (h.mediaListenTo || 0) / 1000;
+      if (posSec > 0) {
+        window.setTimeout(() => player.seek(posSec), 400);
+      }
+      return true;
+    }
+  } catch {
+    // 未登录或接口不可用时静默失败
   }
-  if (player.playing) {
+  return false;
+};
+
+/** 进入当前曲目的播放详情页（播放不中断） */
+const goPlayerDetail = () => {
+  const track = player.track;
+  if (!track?.mediaId || !track?.albumId) return false;
+  const query: Record<string, string> = {
+    albumId: String(track.albumId),
+    mediaId: String(track.mediaId),
+  };
+  if (track.creatorMemberId) query.creatorMemberId = String(track.creatorMemberId);
+  router.push({path: "/sound/audioDetail", query});
+  return true;
+};
+
+// 中间「播放」：正在播放时点一下就地暂停；暂停时点一下进播放详情页并开始播放
+const handlePlayerTab = async () => {
+  if (player.track && player.playing) {
     player.pause();
     return;
   }
+  if (!player.track) {
+    // 没有本地记录时先按服务端收听历史恢复上次那一集和进度
+    if (!(await resumeFromHistory())) {
+      showToast("还没有播放记录，去首页挑一个专辑吧");
+      router.push({name: "home"});
+      return;
+    }
+  }
   await player.ensureSource();
   player.setPlaying(true);
+  // 缺 albumId 的演示数据没法进详情页，就地兜底
+  if (!goPlayerDetail()) {
+    player.toggleExpanded(true);
+  }
 };
 
 // tab点击切换页面
@@ -251,6 +307,20 @@ watch(() => player.track?.cover, () => {
 
   &.is-playing {
     animation: tab-player-pulse 1.6s ease-in-out infinite;
+
+    // 播放中封面缓慢旋转，作为“正在播放”的标识
+    .tab-player__cover {
+      animation: tab-player-rotate 8s linear infinite;
+    }
+  }
+}
+
+@keyframes tab-player-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
   }
 }
 

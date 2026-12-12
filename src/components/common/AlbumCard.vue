@@ -48,11 +48,13 @@ import { Play, Rss, Vip} from '@icon-park/vue-next'
 import IconPark from '@/components/common/IconPark.vue'
 import {useNumberFormat} from '@/utils/number.ts'
 import {useRouter} from 'vue-router'
-import {defineProps, onBeforeUnmount, onMounted, ref} from "vue";
+import {defineProps, getCurrentInstance, onBeforeUnmount, onMounted, ref} from "vue";
 import {AlbumForRecallResp} from "@/models/album.ts";
 import {observeExposure, trackClick} from "@/utils/behavior_tracking.ts";
+import {useAudioPlayerStore} from "@/stores/audio_player_store.ts";
 
 const router = useRouter()
+const player = useAudioPlayerStore()
 
 const props = defineProps<{
   album: AlbumForRecallResp,
@@ -100,6 +102,15 @@ const navigateToDetail = () => {
 const play = () => {
   reportClick();
   emit('play', props.album);
+  // 父组件没有监听 play 时（首页探索位、频道页等），直接交给全局播放器，避免点了没反应
+  if (!getCurrentInstance()?.vnode.props?.onPlay) {
+    void player.playAlbum({
+      albumId: String(props.album.albumId),
+      creatorMemberId: props.album.creatorMemberId,
+      title: props.album.albumTitle,
+      cover: props.album.coverUrl,
+    });
+  }
 }
 </script>
 

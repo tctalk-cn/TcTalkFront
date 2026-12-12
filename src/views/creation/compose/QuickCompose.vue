@@ -172,7 +172,7 @@
     </div>
 
     <!-- 曲库 -->
-    <BgmPicker v-model:show="showBgmPicker" v-model="selectedBgm" :preview-volume="bgmVolume"/>
+    <BgmPicker v-model:show="showBgmPicker" v-model="selectedBgm" :preview-volume="bgmVolume" channel="video"/>
 
     <!-- 渲染中 -->
     <div v-if="composing" class="qc-mask">

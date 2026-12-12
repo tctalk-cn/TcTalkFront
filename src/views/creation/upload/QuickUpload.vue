@@ -54,6 +54,7 @@
         <div class="qu-card__row">
           <div class="qu-bgm__head">
             <span class="qu-card__title qu-card__title--inline">试听</span>
+            <van-tag v-if="previewMixUrl" round plain type="warning">合成试听 · 未上传</van-tag>
             <span class="qu-bgm__hint">{{ uploading ? '本地预览' : '点击播放' }}</span>
           </div>
           <span class="qu-player__duration" v-if="audioTotal > 0">{{ formatDuration(audioTotal * 1000) }}</span>
@@ -185,6 +186,18 @@
               <span class="qu-card__label">保留原声</span>
               <van-switch v-model="keepOriginal" size="16px" active-color="#ee5b3f"/>
             </div>
+            <div v-if="isAudio" class="qu-bgm__preview">
+              <van-button
+                  size="small"
+                  type="primary"
+                  plain
+                  round
+                  :loading="previewing"
+                  :disabled="!sourceFile"
+                  @click="previewMerge"
+              >{{ previewMixUrl ? '重新试听' : '试听合成效果' }}</van-button>
+              <span class="qu-bgm__preview-tip">{{ previewHint }}</span>
+            </div>
             <p class="qu-bgm__tip">
               {{ keepOriginal ? '原声与音乐混音输出' : '只保留背景音乐，原声会被替换' }}；音乐自动循环到作品结束。
             </p>
@@ -283,7 +296,7 @@
     </van-form>
 
     <!-- 背景音乐库（上传页与一键成片共用同一组件） -->
-    <BgmPicker v-model:show="showBgmPicker" v-model="selectedBgm" :preview-volume="bgmVolume"/>
+    <BgmPicker v-model:show="showBgmPicker" v-model="selectedBgm" :preview-volume="bgmVolume" channel="audio"/>
 
     <!-- 取帧用的隐藏 video：客户端 canvas 截帧，不额外占用服务端资源 -->
     <video
@@ -375,13 +388,13 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, ref} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import {showToast} from "vant";
 import type {Album} from "@/models/album.ts";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useVideoStore} from "@/stores/video_store.ts";
-import {type BgmTrack} from "@/api/creation/bgm_api.ts";
+import {type BgmTrack, usePreviewWithBgm} from "@/api/creation/bgm_api.ts";
 import {type TranscriptPreview, usePreviewTranscript} from "@/api/creation/transcript_api.ts";
 import BgmPicker from "@/views/creation/components/BgmPicker.vue";
 
@@ -426,6 +439,23 @@ const applyingBgm = ref(false);
 /** 当前 playUrl 已经合成进去的音乐，用来在状态行展示 */
 const mergedBgmId = ref("");
 const mergedBgmName = ref("");
+/** 合成试听地址：只生成不入库，用来在上传前确认合并效果 */
+const previewMixUrl = ref("");
+const previewing = ref(false);
+
+const previewHint = computed(() => {
+  if (!sourceFile.value) return "先选好要上传的音频，再试听";
+  if (previewing.value) return "正在合成，大约几秒…";
+  if (previewMixUrl.value) return "已切到合成试听，点上方播放键试听";
+  return "先听一遍合并效果，再决定是否上传";
+});
+
+/** 换了音乐、改了音量或重新选了文件，试听结果就失效 */
+const resetPreviewMix = () => {
+  if (previewMixUrl.value) {
+    previewMixUrl.value = "";
+  }
+};
 
 /* ------------------------------ 音频试听 ------------------------------ */
 const audioRef = ref<HTMLAudioElement | null>(null);
@@ -435,8 +465,9 @@ const audioPlaying = ref(false);
 const audioProgress = ref(0);
 const audioCurrent = ref(0);
 const audioTotal = ref(0);
-/** 上传中先听本地文件；上传完成后优先听线上成品（可能已混入背景音乐） */
-const audioSrc = computed(() => (playUrl.value && !uploading.value ? playUrl.value : audioPreviewUrl.value));
+/** 上传中先听本地文件；有合成试听时优先听试听；上传完成后听线上成品（可能已混入背景音乐） */
+const audioSrc = computed(() => previewMixUrl.value
+    || (playUrl.value && !uploading.value ? playUrl.value : audioPreviewUrl.value));
 
 const releaseAudioUrl = () => {
   if (audioPreviewUrl.value) {
@@ -675,6 +706,7 @@ const afterRead = async (item: any) => {
   releaseVideoUrl();
   releaseAudioUrl();
   resetAudioPlayer();
+  resetPreviewMix();
   resetSubtitles();
   if (!isAudio.value) {
     videoObjectUrl.value = URL.createObjectURL(file);
@@ -692,6 +724,7 @@ const runUpload = async (file: File) => {
   playUrl.value = "";
   mergedBgmId.value = "";
   mergedBgmName.value = "";
+  resetPreviewMix();
   try {
     const localDuration = await readDuration(file);
     if (withBgm && selectedBgm.value) {
@@ -739,12 +772,58 @@ const remix = async () => {
   await runUpload(sourceFile.value);
 };
 
+/**
+ * 试听合成效果：服务端真混一遍，返回试听地址直接播，方便上传前确认音量与循环是否合适
+ * 走的是 previewWithBgm 接口，不入作品库、不计使用次数
+ */
+const previewMerge = async () => {
+  if (!sourceFile.value) {
+    showToast("请先选择要上传的音频文件");
+    return;
+  }
+  const track = selectedBgm.value;
+  if (!track) {
+    showToast("请先选择背景音乐");
+    return;
+  }
+  previewing.value = true;
+  try {
+    const res = await usePreviewWithBgm(
+        sourceFile.value,
+        track.id,
+        bgmVolume.value,
+        keepOriginal.value ? 1 : 0,
+        keepOriginal.value ? "mix" : "replace",
+    );
+    if (!res?.videoUrl) {
+      throw new Error("试听生成失败");
+    }
+    const el = audioRef.value;
+    if (el && !el.paused) {
+      el.pause();
+    }
+    previewMixUrl.value = res.videoUrl;
+    await nextTick();
+    resetAudioPlayer();
+    showToast(`已按「${track.name}」合成试听，点播放键试听`);
+  } catch (e: any) {
+    showToast(e?.message || "试听生成失败，请稍后重试");
+  } finally {
+    previewing.value = false;
+  }
+};
+
+watch([selectedBgm, bgmVolume, keepOriginal], () => {
+  resetPreviewMix();
+});
+
 const onRemoveFile = () => {
   playUrl.value = "";
   sizeInBytes.value = 0;
   durationInMs.value = 0;
   mergedBgmId.value = "";
   mergedBgmName.value = "";
+  resetPreviewMix();
   sourceFile.value = null;
   releaseVideoUrl();
   releaseAudioUrl();
@@ -1390,6 +1469,20 @@ onBeforeUnmount(() => {
     color: #888;
     width: 2rem;
     text-align: right;
+  }
+
+  &__preview {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.1rem 0 0.3rem;
+  }
+
+  &__preview-tip {
+    flex: 1;
+    font-size: 0.66rem;
+    color: #a2a2a2;
+    line-height: 1.35;
   }
 
   &__tip {
