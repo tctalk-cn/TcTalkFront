@@ -20,6 +20,7 @@
                   :description="item.description"
                   :cover-url="item.coverUrl"
                   :media-type="item.mediaType ?? 0"
+                  :pay-auth-type="item.payAuthType"
                   :duration-in-ms="item.durationInMs"
                   :play-count="item.playCount"
                   :comment-count="item.commentCount"

@@ -1,6 +1,6 @@
 <template>
   <div class="audio-page">
-    <HeaderTop go-back="true" :head-title="'声音详情'">
+    <HeaderTop go-back="true" variant="dark" :head-title="'声音详情'">
       <template #actions>
         <van-icon class="head-action" name="arrow-down" @click="handleMinimize"/>
         <van-icon class="head-action" name="share-o" @click="handleShare"/>
@@ -109,6 +109,15 @@
           <span class="progress__time">{{ formatTime(duration) }}</span>
         </div>
 
+        <!-- 付费提示：未解锁时把「为什么听不了、怎么解锁」说清楚，而不是只给一个空播放器 -->
+        <div v-if="paywallNotice" class="paywall-tip" :class="{'paywall-tip--trial': trialMode}">
+          <van-icon :name="trialMode ? 'volume-o' : 'lock'"/>
+          <span class="paywall-tip__text">{{ paywallNotice }}</span>
+          <button type="button" class="paywall-tip__btn" @click="showPaywall = true">
+            {{ trialMode ? '开通会员' : '解锁收听' }}
+          </button>
+        </div>
+
         <!-- 控制行：播放列表 / 快退 / 播放 / 快进 / 定时 -->
         <div class="controls">
           <button type="button" class="controls__mini" @click="openPlaylist">
@@ -119,8 +128,8 @@
             <van-icon name="play"/>
             <em>15</em>
           </button>
-          <button type="button" class="controls__main" @click="togglePlay">
-            <van-icon :name="playing ? 'pause' : 'play'"/>
+          <button type="button" class="controls__main" :class="{'controls__main--locked': isLocked}" @click="togglePlay">
+            <van-icon :name="isLocked ? 'lock' : (playing ? 'pause' : 'play')"/>
           </button>
           <button type="button" class="controls__step" @click="skip(15)">
             <van-icon name="play"/>
@@ -132,7 +141,7 @@
           </button>
         </div>
 
-        <p v-if="!audioSrc" class="stage__tip">该作品暂未生成可播放的音源</p>
+        <p v-if="!audioSrc && !isLocked" class="stage__tip">该作品暂未生成可播放的音源</p>
       </section>
 
       <!-- ② 作者与收益：专辑入口 + 收藏 / 投票 / 打赏 -->
@@ -375,6 +384,20 @@
         <p class="sheet__note" v-if="timerRemain > 0">将在 {{ formatTime(timerRemain) }} 后停止播放</p>
       </div>
     </van-popup>
+
+    <!-- 付费墙：会员畅听为主，单张购买仅作补充说明 -->
+    <AlbumPaywallSheet
+        v-model:show="showPaywall"
+        :album-name="albumInfo?.name"
+        :cover-url="albumInfo?.coverUrl"
+        :album-id="albumId"
+        :creator-member-id="creatorMemberId"
+        :fee-type="paywallFeeType"
+        :price="paywallPrice"
+        :reason="paywallReason"
+        :episode-label="episodeIndexLabel"
+        @purchased="onAlbumPurchased"
+    />
   </div>
 </template>
 
@@ -389,6 +412,8 @@ import {useAlbumStore} from '@/stores/album_store.ts'
 import {useNumberFormat} from '@/utils/number.ts'
 import {formatDate} from '@/utils/date.ts'
 import {useQueryAlbum} from '@/api/creation/album_api.ts'
+import AlbumPaywallSheet from '@/components/paywall/AlbumPaywallSheet.vue'
+import type {AlbumPlayAuth} from '@/models/charge.ts'
 import {
   useCancelAlbumSubscription,
   useCreateAlbumSubscription,
@@ -563,8 +588,63 @@ const feeLabel = computed(() => {
   return 'VIP专享'
 })
 
+// ------------------------------ 付费内容鉴权 ------------------------------
+// 后端 /album/charge/playAuth 给出 FULL / TRAIL / DENY：
+// FULL 正常播放；TRAIL 只给试听片段；DENY 一律不给音源。前端据此决定提示与付费墙。
+const playAuth = ref<AlbumPlayAuth | null>(null)
+const showPaywall = ref(false)
+
+const loadPlayAuth = async (albumIdValue: string) => {
+  playAuth.value = null
+  if (!albumIdValue || !mediaId.value) return
+  try {
+    playAuth.value = await albumStore.playAuth(albumIdValue, mediaId.value)
+  } catch (e) {
+    // 鉴权失败按未限制处理，避免把免费内容也挡掉；真正的拦截在播放器换源时兜底
+    playAuth.value = null
+  }
+}
+
+/** 播放器换源时确认的拦截（TRAIL 之外的 DENY 会回填到这里） */
+const blockedPaywall = computed(() => {
+  const p = player.paywall
+  return p && String(p.mediaId) === mediaId.value ? p : null
+})
+
+/** 单独购买成功后清掉拦截态并重新鉴权，让本集立即解锁 */
+const onAlbumPurchased = async () => {
+  showPaywall.value = false
+  player.paywall = null
+  await loadPlayAuth(albumId.value)
+}
+
+const isLocked = computed(() => playAuth.value?.authType === 'DENY' || Boolean(blockedPaywall.value))
+const trialMode = computed(() => !isLocked.value && playAuth.value?.authType === 'TRAIL')
+
+const paywallFeeType = computed(() => blockedPaywall.value?.feeType || playAuth.value?.feeType || albumInfo.value?.feeType || 'VIP')
+const paywallPrice = computed(() => Number(blockedPaywall.value?.price || playAuth.value?.price || 0))
+const paywallReason = computed(() => {
+  const reason = blockedPaywall.value?.reason || playAuth.value?.reason || ''
+  if (reason) return reason
+  const episodeCount = playAuth.value?.trialEpisodeCount || 0
+  if (trialMode.value) {
+    return episodeCount > 0 ? `前 ${episodeCount} 集可免费试听，开通会员畅听完整专辑` : '本集为试听片段，开通会员畅听完整内容'
+  }
+  return '本集为会员专享内容，开通会员即可畅听'
+})
+
+/** 播放按钮上方的说明条：试听靠提示引导，锁定靠拦截说明 */
+const paywallNotice = computed(() => {
+  if (isLocked.value) {
+    return paywallFeeType.value === 'PAID' ? '本集为付费内容，开通会员可畅听' : '本集为 VIP 会员专享内容'
+  }
+  if (trialMode.value) return '试听中 · 开通会员畅听完整专辑'
+  return ''
+})
+
 // 下载/可用性判断也走真实音频（详情接口只回网关 HLS，直接拿去下载会弹登录框）
 const audioSrc = computed(() => {
+  if (isLocked.value) return ''
   const trackSrc = currentTrack().src
   return trackSrc || media.value?.playUrl || media.value?.fullHlsUrl || ''
 })
@@ -797,6 +877,12 @@ const skip = async (seconds: number) => {
 }
 
 const togglePlay = async () => {
+  // 未解锁：不做"转码中"的重试，直接把用户引到付费墙
+  if (isLocked.value) {
+    player.pause()
+    showPaywall.value = true
+    return
+  }
   if (!audioSrc.value) {
     // 音源还没准备好（刚发布仍在转码），先记下播放意图，就绪后自动播
     if (Number(media.value?.transcodeStatus) === 3) {
@@ -842,6 +928,10 @@ const handleMinimize = () => {
 }
 
 const handleDownload = () => {
+  if (isLocked.value) {
+    showPaywall.value = true
+    return
+  }
   if (!audioSrc.value) {
     showToast('暂无可下载的音源')
     return
@@ -1040,6 +1130,7 @@ const loadDetail = async () => {
   playlist.value = []
   otherAlbums.value = []
   subscribed.value = false
+  showPaywall.value = false
   // 文字稿与作品详情并行拉取，转写中会自动轮询
   transcriptData.value = null
   loadTranscript()
@@ -1054,6 +1145,9 @@ const loadDetail = async () => {
   // 专辑、播放列表、主播其他专辑互不影响
   const currentAlbumId = String(media.value.albumId || albumId.value || '')
   const albumCreatorId = String(media.value.creatorMemberId || creatorMemberId.value)
+
+  // 先鉴权再放行：付费专辑/会员专享专辑的音源只认 playAuth 的结果
+  await loadPlayAuth(currentAlbumId)
 
   if (currentAlbumId) {
     useQueryAlbum(albumCreatorId, currentAlbumId)
@@ -1139,6 +1233,14 @@ watch(() => player.track?.id, (id) => {
   switchMedia(item)
 })
 
+// 播放器换源时被付费墙拦住（会员到期、没买过、或从别处点进来）：暂停并弹层引导
+watch(() => player.paywall, (paywall) => {
+  if (paywall && String(paywall.mediaId) === mediaId.value) {
+    player.pause()
+    showPaywall.value = true
+  }
+})
+
 // 文字稿自动跟随当前句：只滚动文字稿内部容器，并把当前句放在中间
 const scrollToActiveLine = (behavior: ScrollBehavior = 'smooth') => {
   const container = transcriptRef.value?.querySelector<HTMLElement>('.transcript__body')
@@ -1178,7 +1280,7 @@ onBeforeUnmount(() => {
 
 .head-action {
   font-size: 1.05rem;
-  color: #1f2b3d;
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .audio-loading {
@@ -1187,12 +1289,12 @@ onBeforeUnmount(() => {
   padding: 3rem 0;
 }
 
-/* ① 播放区 */
+/* ① 播放区：与深色顶栏连成一片，顶栏不再是压在暗色舞台上的蓝色横条 */
 .stage {
-  margin: 0.55rem 0.7rem 0.85rem;
-  padding: 1.15rem 0.95rem 1rem;
-  border-radius: 1.2rem;
-  background: linear-gradient(160deg, #2f3644 0%, #1d222c 100%);
+  margin: 0 0 0.85rem;
+  padding: 0.95rem 0.95rem 1rem;
+  border-radius: 0 0 1.2rem 1.2rem;
+  background: linear-gradient(160deg, #2a3140 0%, #1d222c 100%);
   box-shadow: 0 10px 26px rgba(23, 28, 38, 0.28);
   color: #fff;
 
@@ -1506,6 +1608,49 @@ onBeforeUnmount(() => {
       background: rgba(255, 255, 255, 0.4);
       box-shadow: none;
     }
+  }
+
+  /* 未解锁时把播放键换成锁，避免用户以为点一下就能听 */
+  &__main--locked {
+    color: #6b5524;
+    background: linear-gradient(135deg, #ffe9bd, #ffd08a);
+  }
+}
+
+/* 付费提示条：说明「为什么听不了 / 怎么解锁」 */
+.paywall-tip {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0.7rem 0.55rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.6rem;
+  background: rgba(255, 233, 189, 0.16);
+  border: 1px solid rgba(255, 208, 138, 0.45);
+  color: #ffe0ad;
+  font-size: 0.72rem;
+
+  &--trial {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.18);
+    color: rgba(255, 255, 255, 0.85);
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.35;
+  }
+
+  &__btn {
+    flex: 0 0 auto;
+    padding: 0.18rem 0.55rem;
+    border: none;
+    border-radius: 0.6rem;
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #4a3b1a;
+    background: linear-gradient(135deg, #ffe9bd, #ffd08a);
   }
 }
 

@@ -11,6 +11,33 @@ export class CreateVipOrderParams {
 }
 
 
+export class OrderDiscountDTO {
+    /**
+     * 优惠类型：COUPON 优惠券 / PROMOTION 促销活动 / POINTS 积分抵扣 / MEMBER 会员权益 / BUNDLE 组合优惠
+     */
+    discountType: string;
+
+    /**
+     * 优惠类型展示名
+     */
+    discountTypeName: string;
+
+    /**
+     * 券编码 / 活动ID
+     */
+    discountCode: string;
+
+    /**
+     * 优惠金额
+     */
+    discountAmount: string;
+
+    /**
+     * 优惠说明
+     */
+    description: string;
+}
+
 export class OrderDTO {
     /**
      * 订单ID
@@ -71,6 +98,26 @@ export class OrderDTO {
      * 优惠券抵扣
      */
     couponAmount: string;
+
+    /**
+     * 促销立减（平台补贴/活动折扣）
+     */
+    promotionAmount: string;
+
+    /**
+     * 最终应付金额
+     */
+    amountPayable: string;
+
+    /**
+     * 下单时间
+     */
+    createTime: string;
+
+    /**
+     * 订单参加的优惠明细
+     */
+    discounts?: OrderDiscountDTO[];
 
     /**
      * 订单状态：创建、待支付、支付中、支付成功、支付失败、取消
@@ -353,6 +400,16 @@ export class VipOrderDTO {
      * 优惠券抵扣
      */
     couponAmount: string;
+
+    /**
+     * 促销立减（平台补贴/活动折扣）
+     */
+    promotionAmount: string;
+
+    /**
+     * 订单参加的优惠明细
+     */
+    discounts?: OrderDiscountDTO[];
 
     /**
      * 订单状态：创建、待支付、支付中、支付成功、支付失败、取消

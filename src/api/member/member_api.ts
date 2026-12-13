@@ -144,6 +144,20 @@ export async function useMemberById(memberId: string) {
     }>("/member_api/member/queryMemberById", {memberId: memberId});
 }
 
+/**
+ * 按会员 UID 查询会员（创作团队添加成员用）。
+ * 后端返回 BasicResult({code,message,result})，与 CommonResult(data) 字段名不同，这里统一成 UmsMember。
+ */
+export async function useMemberByUid(uid: string): Promise<UmsMember | null> {
+    const body = await http.get<{
+        code: number,
+        message: string,
+        result?: UmsMember,
+        data?: UmsMember,
+    }>(`/member_api/member/queryMemberByUid/${encodeURIComponent(uid)}`);
+    return (body?.result ?? body?.data ?? null) as UmsMember | null;
+}
+
 export async function useMemberStatisticsInfoById(memberId: string) {
     return await http.get<{
         code: number,

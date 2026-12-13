@@ -22,7 +22,22 @@
     <section class="qc-card">
       <div class="qc-card__head">
         <span class="qc-card__title">成片模板</span>
-        <span class="qc-card__hint">{{ presetsLoading ? '加载中…' : `${presets.length} 个模板` }}</span>
+        <span class="qc-card__hint">{{ presetsLoading ? '加载中…' : `${filteredPresets.length} 个模板` }}</span>
+      </div>
+      <!-- 模板按适用分类过滤：运营给模板配了分类，这里就能按分类挑 -->
+      <div v-if="presetCategories.length" class="qc-tpl__cats">
+        <span
+            class="qc-tpl__cat"
+            :class="{active: !activeCategory}"
+            @click="activeCategory = ''"
+        >全部</span>
+        <span
+            v-for="cat in presetCategories"
+            :key="cat"
+            class="qc-tpl__cat"
+            :class="{active: activeCategory === cat}"
+            @click="activeCategory = cat"
+        >{{ cat }}</span>
       </div>
       <div class="qc-tpl">
         <div
@@ -37,7 +52,7 @@
           <span class="qc-tpl__tip">手动调</span>
         </div>
         <div
-            v-for="tpl in presets"
+            v-for="tpl in filteredPresets"
             :key="tpl.id"
             class="qc-tpl__item"
             :class="{active: selectedPresetId === tpl.id}"
@@ -834,6 +849,9 @@ const LOOK_NAMES: Record<string, string> = {
   film: "胶片",
   vivid: "鲜艳",
   cool: "冷调",
+  diary: "日记",
+  filmroll: "胶卷",
+  oldmovie: "老电影",
 };
 
 const lookName = (value?: string) => LOOK_NAMES[String(value || "none")] || "原色";
@@ -857,13 +875,43 @@ const clearPreset = () => {
 const loadPresets = async () => {
   presetsLoading.value = true;
   try {
-    presets.value = await fetchComposePresets(30);
+    presets.value = await fetchComposePresets(60);
   } catch (e: any) {
     presets.value = [];
   } finally {
     presetsLoading.value = false;
   }
 };
+
+/** 当前选中的适用分类，空串=全部 */
+const activeCategory = ref("");
+
+/** 分类筛选项：从模板自带的适用分类里聚合，不用额外再请求分类接口 */
+const presetCategories = computed(() => {
+  const set = new Set<string>();
+  presets.value.forEach((tpl) => {
+    (tpl.applyCategoryNames || "")
+        .split(/[,，]/)
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .forEach((item) => set.add(item));
+  });
+  return Array.from(set);
+});
+
+/** 过滤后的模板：选了分类时保留"适用于该分类"和"没配分类(通用)"的模板 */
+const filteredPresets = computed(() => {
+  if (!activeCategory.value) {
+    return presets.value;
+  }
+  return presets.value.filter((tpl) => {
+    const names = (tpl.applyCategoryNames || "")
+        .split(/[,，]/)
+        .map((item) => item.trim())
+        .filter(Boolean);
+    return names.length === 0 || names.includes(activeCategory.value);
+  });
+});
 
 /** 模板的镜头运动序列，按素材顺序循环，缩略图上标出来让用户知道这段会怎么动 */
 const MOTION_NAMES: Record<string, string> = {
@@ -917,6 +965,9 @@ const styles = [
   {key: "fresh", name: "清新", color: "#34B3A0", transition: "dissolve", look: "warm"},
   {key: "film", name: "电影", color: "#6C7BFF", transition: "fadeblack", look: "film"},
   {key: "beat", name: "燃向", color: "#FF5A5F", transition: "zoomin", look: "vivid"},
+  {key: "diary", name: "日记", color: "#FFB86B", transition: "dissolve", look: "diary"},
+  {key: "filmroll", name: "胶卷", color: "#A97C50", transition: "slideup", look: "filmroll"},
+  {key: "oldmovie", name: "老电影", color: "#B79A5B", transition: "fadeblack", look: "oldmovie"},
   {key: "clean", name: "简约", color: "#9AA4B2", transition: "none", look: "none"},
 ];
 
@@ -1309,6 +1360,34 @@ onBeforeUnmount(() => {
     max-width: 72%;
     font-size: 0.8rem;
     color: #333;
+  }
+}
+
+/* 模板分类筛选条：横向滑动的小胶囊 */
+.qc-tpl__cats {
+  display: flex;
+  gap: 0.3rem;
+  overflow-x: auto;
+  padding: 0.15rem 0 0.3rem;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.qc-tpl__cat {
+  flex: 0 0 auto;
+  padding: 0.12rem 0.42rem;
+  border-radius: 0.3rem;
+  background: #f4f6f9;
+  font-size: 0.62rem;
+  color: #7a838f;
+  white-space: nowrap;
+
+  &.active {
+    background: #fff1ea;
+    color: #ee5b3f;
+    font-weight: 600;
   }
 }
 

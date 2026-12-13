@@ -22,9 +22,27 @@
       </div>
     </section>
 
+    <!-- VIP 值在哪：会员价值展示 -->
+    <section class="block block--value">
+      <div class="sec-head">
+        <span class="sec-head__title">{{ vip.vip ? '你的 VIP 值在哪' : 'VIP 值在哪' }}</span>
+        <span class="sec-head__sub">{{ vip.vip ? `会员期还剩 ${vip.remainDays} 天` : '一次开通，全站畅听' }}</span>
+      </div>
+      <div class="value-grid">
+        <div v-for="item in valuePoints" :key="item.title" class="value-item">
+          <span class="value-item__icon">{{ item.icon }}</span>
+          <p class="value-item__title">{{ item.title }}</p>
+          <p class="value-item__desc">{{ item.desc }}</p>
+        </div>
+      </div>
+    </section>
+
     <!-- 会员套餐 -->
     <section class="block">
-      <div class="block__title">会员套餐</div>
+      <div class="sec-head">
+        <span class="sec-head__title">会员套餐</span>
+        <span v-if="activeCategoryLabel" class="sec-head__sub">{{ activeCategoryLabel }}</span>
+      </div>
 
       <div v-if="categories.length" class="cats">
         <button
@@ -82,23 +100,50 @@
       <MemberBenefitsCompare :memberPlans="plans" :activeIndex="activeIndex"/>
     </section>
 
-    <!-- 会员专享推荐：仅对非会员展示（已购会员不再展示专享专辑列表）；filterType=1 即 NovelFilterType.MEMBER -->
-    <section v-if="!loadingVip && !vip.vip" class="block">
-      <div class="block__title">会员专享</div>
+    <!-- 会员专享：付费专辑（会员与非会员都展示，非会员点击去详情页试听） filterType=1 即 NovelFilterType.MEMBER -->
+    <section class="block">
+      <div class="sec-head">
+        <span class="sec-head__title">会员专享 · 付费专辑</span>
+        <span class="sec-head__sub">{{ vip.vip ? '会员期内全部畅听' : '开通后即可畅听' }}</span>
+      </div>
       <div v-if="loadingVipAlbums" class="state">
         <van-loading size="20px">加载中…</van-loading>
       </div>
-      <div v-else-if="vipAlbums.length" class="vip-albums">
-        <div v-for="album in vipAlbums" :key="album.id" class="vip-album" @click="goAlbum(album)">
-          <div class="vip-album__cover">
-            <van-image :src="album.coverUrl" :alt="album.name" fit="cover" class="vip-album__img"/>
-            <span class="vip-album__badge">VIP</span>
+      <div v-else-if="vipAlbums.length" class="album-row">
+        <div v-for="album in vipAlbums" :key="album.id" class="album" @click="goAlbum(album)">
+          <div class="album__cover">
+            <van-image :src="album.coverUrl" :alt="album.name" fit="cover" class="album__img"/>
+            <span class="album__badge">{{ vip.vip ? 'VIP 已解锁' : 'VIP' }}</span>
           </div>
-          <p class="vip-album__name">{{ album.name }}</p>
-          <p class="vip-album__meta">{{ album.creatorNickname }}</p>
+          <p class="album__name">{{ album.name }}</p>
+          <p class="album__meta">{{ album.creatorNickname || album.categoryLevel2Name || '' }}</p>
+          <p class="album__btn">{{ vip.vip ? '去收听' : '试听 / 解锁' }}</p>
         </div>
       </div>
       <van-empty v-else description="暂无会员专享内容"/>
+    </section>
+
+    <!-- 抢先听：最新上架 -->
+    <section class="block">
+      <div class="sec-head">
+        <span class="sec-head__title">全新上架 · 抢先听</span>
+        <span class="sec-head__sub">{{ vip.vip ? '会员优先收听' : 'VIP 抢先解锁' }}</span>
+      </div>
+      <div v-if="loadingLatestAlbums" class="state">
+        <van-loading size="20px">加载中…</van-loading>
+      </div>
+      <div v-else-if="latestAlbums.length" class="album-row">
+        <div v-for="album in latestAlbums" :key="album.id" class="album" @click="goAlbum(album)">
+          <div class="album__cover">
+            <van-image :src="album.coverUrl" :alt="album.name" fit="cover" class="album__img"/>
+            <span class="album__badge album__badge--new">{{ newLabel(album) }}</span>
+          </div>
+          <p class="album__name">{{ album.name }}</p>
+          <p class="album__meta">{{ album.creatorNickname || album.categoryLevel2Name || '' }}</p>
+          <p class="album__btn">{{ album.paid ? (vip.vip ? '去收听' : '付费 · 会员免费') : '免费收听' }}</p>
+        </div>
+      </div>
+      <van-empty v-else description="暂无新上架内容"/>
     </section>
 
     <!-- 底部开通栏 -->
@@ -131,7 +176,10 @@ import {showToast} from 'vant';
 import {useProfileStore} from '@/stores/member_store.ts';
 import {useOrderStore} from '@/stores/order_store.ts';
 import {useMemberVipCurrent} from '@/api/member/member_api.ts';
-import {useGuessYouLikeChildrenRecommendAlbums} from '@/api/recommend/recommend_api.ts';
+import {
+  useGuessYouLikeChildrenRecommendAlbums,
+  useLatestHotRecommendAlbums,
+} from '@/api/recommend/recommend_api.ts';
 import MemberBenefitsCompare from '@/views/member/plans/MemberBenefitsCompare.vue';
 import defaultAvatarUrl from '@/assets/images/avatar_default.png';
 import {Pages} from '@/router/pages.ts';
@@ -156,6 +204,8 @@ const checkedAgreement = ref(false);
 const submitting = ref(false);
 const vipAlbums = ref<Album[]>([]);
 const loadingVipAlbums = ref(false);
+const latestAlbums = ref<Album[]>([]);
+const loadingLatestAlbums = ref(false);
 
 const vip = reactive<MemberVipCurrent>({vip: false, remainDays: 0, autoRenew: false});
 
@@ -179,6 +229,37 @@ const tierName = computed(() => {
   return '会员';
 });
 
+const activeCategoryLabel = computed(() => {
+  const cat = categories.value.find((c) => c.categoryCode === activeCategoryCode.value);
+  return cat?.categoryName || '';
+});
+
+// 会员价值点：全部对应当前系统真实能力，不写无法兑现的承诺
+const valuePoints = computed(() => {
+  return [
+    {
+      icon: '🎧',
+      title: '付费专辑畅听',
+      desc: '全站付费专辑 0 元听，无需单张购买',
+    },
+    {
+      icon: '🚀',
+      title: '新专辑抢先听',
+      desc: '新上架内容会员优先解锁',
+    },
+    {
+      icon: '💰',
+      title: '会员专属价格',
+      desc: plans.value.length ? '套餐含专属续费价与优惠' : '专属续费价，越续越省',
+    },
+    {
+      icon: vip.vip ? '⏳' : '🔓',
+      title: vip.vip ? '权益生效中' : '一次开通全站生效',
+      desc: vip.vip ? `剩余 ${vip.remainDays} 天，到期前可续费` : '开通即生效，无需逐张购买',
+    },
+  ];
+});
+
 // 兼容后端时间可能是 ISO 字符串或时间戳(number)
 const toDate = (v?: string | number | null): Date | null => {
   if (v === null || v === undefined || v === '') return null;
@@ -189,6 +270,12 @@ const endDateText = computed(() => {
   const d = toDate(vip.endTime);
   return d ? format(d, 'yyyy-MM-dd') : '';
 });
+
+// 新专辑标记：取 createTime，缺失时给通用文案
+const newLabel = (album: Album) => {
+  const d = toDate((album as any)?.createTime);
+  return d ? `${format(d, 'MM-dd')} 上新` : '新上架';
+};
 
 const selectedPlan = computed(() => plans.value[activeIndex.value]);
 const selectedPlanName = computed(() => selectedPlan.value?.memberPlan?.planName || '会员');
@@ -274,19 +361,36 @@ const goAlbum = (album: Album) => {
   });
 };
 
-// 会员专享推荐：filterType=1 即 NovelFilterType.MEMBER，后端按 paid=true 过滤。
+// 会员专享：filterType=1 即 NovelFilterType.MEMBER，后端按 paid=true 过滤。
 // 不传 channelId 表示跨全站筛选——之前传的是 URL 上的 channelId=0，
 // 那是历史遗留的 magic id，后端不认（实测恒返回空）。
 const loadVipAlbums = async () => {
   loadingVipAlbums.value = true;
   try {
-    const {data} = await useGuessYouLikeChildrenRecommendAlbums(undefined, 1, 6, 0, 1, 0, 0, 0, 0, 0);
+    const {data} = await useGuessYouLikeChildrenRecommendAlbums(undefined, 1, 10, 0, 1, 0, 0, 0, 0, 0);
     vipAlbums.value = data?.list || [];
   } catch (e) {
     console.info(e);
     vipAlbums.value = [];
   } finally {
     loadingVipAlbums.value = false;
+  }
+};
+
+// 抢先听：最新上架（channelId 传空表示不限频道）
+const loadLatestAlbums = async () => {
+  loadingLatestAlbums.value = true;
+  try {
+    const {data} = await useLatestHotRecommendAlbums(undefined as any, 1, 10);
+    latestAlbums.value = (data?.list || []).filter((a) => {
+      // 与本页"会员专享"区块避免重复展示
+      return !vipAlbums.value.some((v) => String(v.id) === String(a.id));
+    }).slice(0, 8);
+  } catch (e) {
+    console.info(e);
+    latestAlbums.value = [];
+  } finally {
+    loadingLatestAlbums.value = false;
   }
 };
 
@@ -328,10 +432,8 @@ const onSubscribe = async () => {
 
 onMounted(async () => {
   await loadVip();
-  // 已购会员不展示"会员专享"，因此也不必请求
-  if (!vip.vip) {
-    loadVipAlbums();
-  }
+  // 会员专享与抢先听对会员/非会员都展示（会员看"已解锁"，非会员看"解锁入口"）
+  loadVipAlbums().then(() => loadLatestAlbums());
   await loadCategories();
 });
 </script>
@@ -438,11 +540,69 @@ onMounted(async () => {
     box-shadow: none;
   }
 
+  &--value {
+    background: linear-gradient(160deg, #fffaf0 0%, #ffffff 62%);
+    border: 1px solid #f3e4c6;
+  }
+
   &__title {
     font-size: 0.86rem;
     font-weight: 700;
     color: #222;
     margin-bottom: 10px;
+  }
+}
+
+/* 区块标题 */
+.sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+
+  &__title {
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: #24190c;
+  }
+
+  &__sub {
+    flex: none;
+    font-size: 0.6rem;
+    color: #a08a63;
+  }
+}
+
+/* VIP 值在哪 */
+.value-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.value-item {
+  padding: 10px 10px 9px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid #f6ecda;
+
+  &__icon {
+    font-size: 0.9rem;
+  }
+
+  &__title {
+    margin-top: 4px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #2c1f0f;
+  }
+
+  &__desc {
+    margin-top: 2px;
+    font-size: 0.6rem;
+    line-height: 1.4;
+    color: #8b7c63;
   }
 }
 
@@ -626,8 +786,8 @@ onMounted(async () => {
   }
 }
 
-/* 会员专享推荐 */
-.vip-albums {
+/* 专辑横滑区（会员专享 / 抢先听 共用） */
+.album-row {
   display: flex;
   gap: 10px;
   overflow-x: auto;
@@ -638,7 +798,7 @@ onMounted(async () => {
   }
 }
 
-.vip-album {
+.album {
   flex: none;
   width: 6.2rem;
   cursor: pointer;
@@ -663,11 +823,16 @@ onMounted(async () => {
     top: 6px;
     left: 6px;
     padding: 1px 6px;
-    font-size: 0.56rem;
+    font-size: 0.54rem;
     font-weight: 700;
     color: #2b2013;
     background: linear-gradient(120deg, #f8e7bf, #dcbd84);
     border-radius: 8px;
+
+    &--new {
+      color: #fff;
+      background: linear-gradient(120deg, #ff8a5c, #ee5b3f);
+    }
   }
 
   &__name {
@@ -689,6 +854,18 @@ onMounted(async () => {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  &__btn {
+    display: inline-block;
+    margin-top: 5px;
+    padding: 1px 8px;
+    font-size: 0.58rem;
+    font-weight: 600;
+    color: #7a5c22;
+    border: 1px solid #e9d5ad;
+    border-radius: 9px;
+    background: #fffaf0;
   }
 }
 

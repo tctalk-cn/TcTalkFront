@@ -48,6 +48,16 @@ export interface ComposePreset {
     sort?: number;
     /** builtin 内置 / custom 后台发布 */
     source?: string;
+    /** 适用分类ID，逗号分隔；空表示通用 */
+    applyCategoryIds?: string;
+    /** 适用分类名称，逗号分隔 */
+    applyCategoryNames?: string;
+    /** 生效开始时间，空表示立即生效 */
+    effectiveStart?: string;
+    /** 生效结束时间，空表示长期有效 */
+    effectiveEnd?: string;
+    /** 当前线上版本号 */
+    currentVersion?: number;
 }
 
 /** 字幕可选字体 */
@@ -101,11 +111,11 @@ export interface ComposeParams {
     fontKey?: string;
 }
 
-/** 成片模板列表：内置官方方案 + 后台发布方案 */
-export async function fetchComposePresets(limit = 30): Promise<ComposePreset[]> {
+/** 成片模板列表：内置官方方案 + 后台发布方案；传 categoryId 时只取通用 + 该分类可用的方案 */
+export async function fetchComposePresets(limit = 30, categoryId?: number): Promise<ComposePreset[]> {
     const res = await axios.get<{ code: number, message: string, data: ComposePreset[] }>(
         "/creation_api/media/compose/presets",
-        {params: {limit}},
+        {params: {limit, categoryId}},
     );
     if (Number(res.data?.code) !== 200) {
         throw new Error(res.data?.message || "成片模板加载失败");

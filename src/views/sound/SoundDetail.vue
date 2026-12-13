@@ -1,6 +1,6 @@
 <template>
   <div class="sound-detail-container" :class="{'is-immersive': immersive}">
-    <HeaderTop v-if="!immersive" go-back="true" head-title="作品详情">
+    <HeaderTop v-if="!immersive" go-back="true" variant="dark" head-title="作品详情">
       <template #actions>
         <van-icon class="action-button" name="expand-o" @click="showPlayer"/>
         <van-icon class="action-button" name="share-o" @click="handleShare"/>
@@ -30,6 +30,13 @@
             @handle-share="handleShare"
             @played="onPlayed"
         />
+
+        <!-- 未解锁：盖住播放器并给出去开通的入口，避免出现一个"点了没反应"的黑屏 -->
+        <div v-if="isLocked" class="locked-mask">
+          <van-icon name="lock" size="26"/>
+          <p class="locked-mask__text">{{ lockedText }}</p>
+          <button type="button" class="locked-mask__btn" @click="showPaywall = true">去开通</button>
+        </div>
 
         <!-- 详情态：播放器上常驻「评论」按钮，点开直接写评论，不用滑到底部 -->
         <button
@@ -180,12 +187,27 @@
         :comment-count="mediaData?.commentCount"
         @success="onCommentPosted"
     />
+
+    <AlbumPaywallSheet
+        v-model:show="showPaywall"
+        album-name="本专辑"
+        :cover-url="mediaData?.coverUrl"
+        :album-id="albumId"
+        :creator-member-id="creatorMemberId"
+        :fee-type="playAuth?.feeType || 'VIP'"
+        :price="Number(playAuth?.price || 0)"
+        :reason="playAuth?.reason"
+        @purchased="onAlbumPurchased"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import VideoPlayer from "@/views/sound/VideoPlayer.vue";
+import AlbumPaywallSheet from "@/components/paywall/AlbumPaywallSheet.vue";
+import {usePlayAuth} from "@/api/creation/charge_api.ts";
+import type {AlbumPlayAuth} from "@/models/charge.ts";
 import AdSlot from "@/components/ad/AdSlot.vue";
 import {useVideoStore} from "@/stores/video_store.ts";
 import {useProfileStore} from "@/stores/member_store.ts";
@@ -244,6 +266,31 @@ const currentActivityTab = ref<string>('mediaComments');
 const tabCardRef = ref<HTMLElement | null>(null);
 // 默认全屏沉浸播放，评论/简介为次级入口
 const immersive = ref(true);
+// 付费内容鉴权：DENY 时播放器层盖一层遮挡并引导开通，TRAIL 只给试听地址
+const playAuth = ref<AlbumPlayAuth | null>(null)
+const showPaywall = ref(false)
+const isLocked = computed(() => playAuth.value?.authType === 'DENY')
+const lockedText = computed(() => (playAuth.value?.feeType === 'PAID'
+    ? '本视频为付费内容，开通会员或购买本专辑后可观看'
+    : '本视频为会员专享内容，开通会员后可观看'))
+
+const loadPlayAuth = async (id: string) => {
+  playAuth.value = null
+  if (!id || !mediaId.value) return
+  try {
+    const {data} = await usePlayAuth(id, mediaId.value)
+    playAuth.value = data || null
+  } catch (e) {
+    playAuth.value = null
+  }
+}
+
+/** 单独购买成功后重新鉴权，解锁当前视频 */
+const onAlbumPurchased = async () => {
+  showPaywall.value = false
+  await loadPlayAuth(albumId.value)
+}
+
 const playerVideo = computed(() => ({
   albumId: albumId.value,
   mediaId: mediaId.value,
@@ -251,8 +298,9 @@ const playerVideo = computed(() => ({
   title: mediaData.value?.title,
   cover: mediaData.value?.coverUrl,
   duration: (mediaData.value?.durationInMs || 0) / 1000,
-  playUrl: mediaData.value?.playUrl,
-  hlsUrl: mediaData.value?.fullHlsUrl,
+  // 未解锁不下发地址，避免播放器拿着原始链接绕过付费墙
+  playUrl: isLocked.value ? undefined : mediaData.value?.playUrl,
+  hlsUrl: isLocked.value ? undefined : mediaData.value?.fullHlsUrl,
   commentCount: mediaData.value?.commentCount,
   shareCount: mediaData.value?.shareCount,
   playCount: mediaData.value?.playCount,
@@ -311,6 +359,9 @@ const loadDetail = async () => {
     return;
   }
 
+  // 付费专辑/会员专享：先鉴权，再决定播放器能不能拿到地址
+  await loadPlayAuth(String(mediaData.value?.albumId || albumId.value || ''))
+
   const results = await Promise.allSettled([
     queryMemberById(creatorMemberId.value),
     getMemberStatisticsById(creatorMemberId.value),
@@ -359,6 +410,8 @@ const stopHlsPoll = () => {
 
 const pollVideoPlayable = () => {
   stopHlsPoll();
+  // 未解锁的作品本来就没有地址，不用再轮询转码状态
+  if (isLocked.value) return;
   const media: any = mediaData.value;
   if (!media || Number(media.mediaType) !== 0) return;
   if (media.fullHlsUrl) return;
@@ -769,6 +822,39 @@ const goBackToAlbum = () => {
 /* 播放器 */
 .player-shell {
   position: relative;
+}
+
+/* 付费内容遮罩：说明为什么看不了，并给出开通入口 */
+.locked-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0 1.2rem;
+  text-align: center;
+  color: #ffe0ad;
+  background: linear-gradient(160deg, rgba(24, 26, 34, 0.94), rgba(48, 38, 18, 0.96));
+
+  &__text {
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.86);
+  }
+
+  &__btn {
+    margin-top: 0.2rem;
+    padding: 0.3rem 1.1rem;
+    border: none;
+    border-radius: 1rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #4a3b1a;
+    background: linear-gradient(135deg, #ffe9bd, #ffd08a);
+  }
 }
 
 /* 详情态播放器右上角的常驻评论按钮 */

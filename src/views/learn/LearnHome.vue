@@ -1,6 +1,6 @@
 <template>
   <div class="learn-page">
-    <HeaderTop go-back="true" head-title="儿童学习" go-back-url="/home/recommend">
+    <HeaderTop go-back="true" variant="light" head-title="儿童学习" go-back-url="/home/recommend">
       <template #actions>
         <van-icon name="notes-o" @click="goRecords"/>
         <van-icon name="coupon-o" @click="goEntitlements"/>

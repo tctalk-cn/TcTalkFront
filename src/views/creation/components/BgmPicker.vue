@@ -137,10 +137,11 @@ const loadTracks = async (silent = false) => {
 
 /**
  * 拉筛选面板（频道/分类及数量），失败时静默降级为无筛选
+ * 分类跟着频道走：传了频道后端只返回该频道下的风格，避免出现点了必然空列表的风格
  */
 const loadFilters = async () => {
   try {
-    const res = await useBgmFilters();
+    const res = await useBgmFilters(channelTab.value || undefined);
     if (Number(res.code) === 200 && res.data) {
       channels.value = res.data.channels || [];
       categories.value = res.data.categories || [];
@@ -155,6 +156,9 @@ const switchChannel = (code: string) => {
     return;
   }
   channelTab.value = code;
+  // 分类是按频道统计的，换频道时清掉当前风格，否则会带着上一个频道的风格查出空列表
+  categoryTab.value = "";
+  loadFilters();
   loadTracks();
 };
 

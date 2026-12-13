@@ -1,6 +1,6 @@
 <template>
   <div class="curriculum-page">
-    <HeaderTop go-back="true" head-title="课程详情" go-back-url="/learn">
+    <HeaderTop go-back="true" variant="light" head-title="课程详情" go-back-url="/learn">
       <template #actions>
         <van-icon
             :name="favorite ? 'star' : 'star-o'"
@@ -262,10 +262,18 @@ const resolveCreator = async (item: LessonItem): Promise<string> => {
   if (item.creatorMemberId) return String(item.creatorMemberId)
   if (!item.albumId) return ''
   try {
-    const page: any = await albumStore.listMediaByAlbum(String(item.albumId), '0', 50, -1)
-    const list: any[] = page?.list ?? []
-    const hit = list.find(m => String(m.id) === String(item.mediaId))
-    return hit?.creatorMemberId ? String(hit.creatorMemberId) : ''
+    // 游标分页逐页查找：专辑内容较多时目标媒体可能不在第一页，不能只取 50 条
+    const pageSize = 50
+    let beginMediaId = '0'
+    for (let guard = 0; guard < 50; guard++) {
+      const page: any = await albumStore.listMediaByAlbum(String(item.albumId), beginMediaId, pageSize, -1)
+      const list: any[] = page?.list ?? []
+      const hit = list.find(m => String(m.id) === String(item.mediaId))
+      if (hit?.creatorMemberId) return String(hit.creatorMemberId)
+      if (list.length < pageSize) return ''
+      beginMediaId = String(list[list.length - 1].id)
+    }
+    return ''
   } catch (e) {
     return ''
   }

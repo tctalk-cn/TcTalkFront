@@ -39,6 +39,9 @@
 
       <div class="show-card__meta">
         <span v-if="pin2Top" class="chip chip--pin">置顶</span>
+        <span v-if="payBadge" class="chip" :class="payBadge.cls">
+          <van-icon :name="payBadge.icon"/>{{ payBadge.text }}
+        </span>
         <span class="chip">{{ isVideo ? '视频' : '音频' }}</span>
         <span v-if="showPlayCount" class="meta-item">
           <van-icon name="play-circle-o"/>
@@ -96,12 +99,25 @@ const props = defineProps<{
   // row=左图右文（默认），card=封面在上，list=序号清单
   layout?: 'row' | 'card' | 'list';
   index?: number;
+  // 播放鉴权结果：FULL / TRAIL / DENY，用于展示「锁 / 试听」角标
+  payAuthType?: string;
 }>();
 
 const showMoreDialog = ref(false);
 const coverFailed = ref(false);
 
 const isVideo = computed(() => props.mediaType === 0);
+
+// 付费标识：DENY 显示锁，TRAIL 显示试听
+const payBadge = computed(() => {
+  if (props.payAuthType === 'DENY') {
+    return {text: '付费', icon: 'lock', cls: 'chip--pay'};
+  }
+  if (props.payAuthType === 'TRAIL') {
+    return {text: '试听', icon: 'volume-o', cls: 'chip--trial'};
+  }
+  return null;
+});
 
 const durationText = computed(() => useFormatDuring((props.durationInMs || 0) / 1000));
 
@@ -292,6 +308,24 @@ const handleDelete = () => {
   &--pin {
     background: #fff1ea;
     color: #ee5b3f;
+  }
+
+  /* 付费专享：锁标识 */
+  &--pay {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.08rem;
+    background: #fff4e6;
+    color: #d9822b;
+  }
+
+  /* 可试听：试听标识 */
+  &--trial {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.08rem;
+    background: #eaf5ff;
+    color: #2f7fd8;
   }
 }
 

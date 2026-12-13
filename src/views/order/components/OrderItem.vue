@@ -1,6 +1,6 @@
 <template>
-  <div class="order-item">
-    <!-- 订单头 -->
+  <div class="order-item" :class="statusTone">
+    <!-- 订单头：订单号 + 状态 -->
     <div class="order-header">
       <div class="header-top">
         <span class="order-no">
@@ -9,13 +9,12 @@
         </span>
         <span class="order-status" :class="statusTone">{{ statusText }}</span>
       </div>
-
-      <!-- 倒计时 / 时间展示 -->
-      <span v-if="statusTimeText" class="order-time"
-            :class="{warning: isWarning && !isOrderCompleted, flashing: flashing && !isOrderCompleted}">
-        <van-icon name="clock-o"/>
-        {{ statusTimeText }}
-      </span>
+      <div class="header-meta">
+        <span v-if="createTimeText" class="meta-item">
+          <van-icon name="underway-o"/>{{ createTimeText }}
+        </span>
+        <span v-if="paymentMethodText" class="meta-item">{{ paymentMethodText }}</span>
+      </div>
     </div>
 
     <!-- 商品列表 -->
@@ -26,22 +25,84 @@
         </div>
         <div class="sku-info">
           <div class="sku-name">{{ item.skuName }}</div>
+          <div v-if="itemSaving(item) > 0" class="sku-tag">
+            限时优惠 立减 ¥{{ money(itemSaving(item)) }}
+          </div>
           <div class="sku-meta">
+            <span class="sku-price">
+              ¥{{ money(item.price) }}
+              <em v-if="Number(item.originalPrice) > Number(item.price)" class="sku-origin">¥{{ money(item.originalPrice) }}</em>
+            </span>
             <span class="sku-quantity">x{{ item.quantity }}</span>
-            <span class="sku-price">¥{{ item.price }}</span>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- 底部栏 -->
-    <div class="order-footer">
-      <span class="order-summary">
-        共 {{ order.items.length }} 件商品，合计
-        <span class="order-amount">¥{{ order.amountTotal }}</span>
-      </span>
+    <!-- 优惠信息：这一单参加了什么优惠 -->
+    <div v-if="discountRows.length" class="discount-box">
+      <div class="discount-head" @click="discountExpanded = !discountExpanded">
+        <span class="discount-title">
+          <van-icon name="coupon-o"/>
+          已优惠 <b>¥{{ money(discountTotal) }}</b>
+        </span>
+        <span class="discount-more">
+          {{ discountRows.length }}项优惠
+          <van-icon :name="discountExpanded ? 'arrow-up' : 'arrow-down'"/>
+        </span>
+      </div>
+      <div v-show="discountExpanded" class="discount-list">
+        <div v-for="(row, index) in discountRows" :key="index" class="discount-row">
+          <span class="discount-name">
+            <em class="discount-type">{{ row.typeName }}</em>{{ row.description }}
+          </span>
+          <span class="discount-amount">-¥{{ money(row.amount) }}</span>
+        </div>
+      </div>
+    </div>
 
+    <!-- 金额汇总 -->
+    <div class="amount-box">
+      <div class="amount-detail">
+        <span>共 {{ totalQuantity }} 件</span>
+        <span>商品总额 ¥{{ money(order.amountTotal) }}</span>
+        <span v-if="Number(discountTotal) > 0" class="discount">优惠 -¥{{ money(discountTotal) }}</span>
+      </div>
+      <div class="amount-pay">
+        实付 <b>¥{{ money(paidAmount) }}</b>
+      </div>
+    </div>
+
+    <!-- 待支付倒计时：超时自动关闭 -->
+    <div v-if="isWaitPay && !expired" class="countdown-bar" :class="{urgent: flashing, warning: isWarning && !flashing}">
+      <van-icon name="clock-o"/>
+      <span class="countdown-text">剩余支付时间 <b>{{ countdownText }}</b></span>
+      <span class="countdown-tip">超时订单将自动关闭</span>
+    </div>
+    <div v-else-if="expired" class="countdown-bar closed">
+      <van-icon name="close"/>
+      <span class="countdown-text">订单已超时关闭</span>
+      <span class="countdown-tip">优惠已释放，可重新下单</span>
+    </div>
+    <div v-else-if="showRefundTip" class="countdown-bar refunding">
+      <van-icon name="revoke"/>
+      <span class="countdown-text">{{ statusTimeText }}</span>
+    </div>
+    <div v-else-if="statusTimeText" class="order-time">
+      <van-icon name="clock-o"/>{{ statusTimeText }}
+    </div>
+
+    <!-- 操作栏 -->
+    <div class="order-footer">
       <div class="actions">
+        <van-button
+            v-if="showCancelBtn"
+            size="small"
+            type="default"
+            round
+            @click="$emit('cancel', order)"
+        >取消订单
+        </van-button>
         <van-button
             v-if="showPayBtn && showPay !== false"
             size="small"
@@ -59,7 +120,6 @@
             @click="$emit('refund', order)"
         >申请退款
         </van-button>
-
         <van-button
             v-if="showAfterSaleBtn"
             size="small"
@@ -69,7 +129,6 @@
             @click="$emit('aftersale', order)"
         >售后详情
         </van-button>
-
         <van-button
             v-if="showDetailBtn && showDetail !== false"
             size="small"
@@ -78,7 +137,6 @@
             @click="$emit('detail', order)"
         >查看详情
         </van-button>
-
         <van-button
             v-if="showCommentBtn"
             size="small"
@@ -87,13 +145,11 @@
             @click="$emit('comment', order)"
         >{{ order.commentStatus === 0 ? '立即评价' : '追加评价' }}
         </van-button>
-
       </div>
     </div>
 
     <!-- 评论星级区域 -->
-    <div class="comment-preview" v-if="showCommentStar">
-      <!-- 已评价 -->
+    <div v-if="showCommentStar" class="comment-preview">
       <template v-if="order.commentStatus === 1 || order.commentStatus === 2">
         <div class="comment-stars">
           <van-rate
@@ -109,8 +165,6 @@
           <span class="commented-text">已评价</span>
         </div>
       </template>
-
-      <!-- 未评价 -->
       <template v-else>
         <div class="comment-stars placeholder" @click="$emit('comment', order)">
           <span class="comment-placeholder-text">商品好不好，评价一下吧</span>
@@ -132,8 +186,8 @@
 
 <script setup lang="ts">
 import defaultCover from "@/assets/images/vip.png";
-import type {OrderDTO} from "@/models/order.ts";
-import {computed} from "vue";
+import type {OrderDTO, OrderItemDTO} from "@/models/order.ts";
+import {computed, ref, watch} from "vue";
 import {useOrderCountdown} from "@/views/order/components/useOrderCountdown.ts";
 
 const props = defineProps<{
@@ -144,17 +198,33 @@ const props = defineProps<{
   showRefund?: boolean;
   showAfterSale?: boolean;
 }>();
-const emit = defineEmits(["pay", "comment", "detail", "refund", "aftersale"]);
+const emit = defineEmits(["pay", "comment", "detail", "refund", "aftersale", "cancel", "expired"]);
+
+const discountExpanded = ref(false);
+
+// ================== 工具 ===================
+const money = (value: string | number | undefined | null) => {
+  const num = Number(value ?? 0);
+  return Number.isFinite(num) ? num.toFixed(2) : "0.00";
+};
+
+const formatDateTime = (value?: string) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
 
 // ================== 状态文案 ===================
 const OrderStatusMap: Record<number, string> = {
-  0: "创建",
+  0: "待提交",
   1: "待支付",
   2: "支付中",
   3: "支付成功",
   4: "支付失败",
-  5: "取消",
-  6: "关闭",
+  5: "已取消",
+  6: "已关闭",
   7: "已退款",
   8: "交易完结",
 };
@@ -170,8 +240,23 @@ const PaymentStatusMap: Record<number, string> = {
   50: "手动处理流程",
 };
 
+const PaymentMethodMap: Record<string, string> = {
+  WECHAT: "微信支付",
+  ALIPAY: "支付宝",
+  BALANCE: "余额支付",
+  APPLE: "Apple 支付",
+  MOCK: "模拟支付",
+};
+
 // ================== 倒计时 ===================
-const {countdownText, flashing, isWarning} = useOrderCountdown(props.order);
+const {countdownText, flashing, isWarning, expired} = useOrderCountdown(props.order);
+
+// 倒计时归零：通知列表同步一次后端状态（后端定时任务会兜底关单）
+watch(expired, (value) => {
+  if (value) {
+    emit("expired", props.order);
+  }
+});
 
 // ================== 订单完成态 ===================
 const isOrderCompleted = computed(() => {
@@ -185,7 +270,6 @@ const REFUND_STATUS_REFUNDING = 1;
 const REFUND_STATUS_REFUNDED = 2;
 const REFUND_STATUS_FAILED = 3;
 
-// 后端未返回 refundStatus 时，已退款订单（orderStatus=7）兜底为已退款
 const refundStatus = computed(() => {
   if (props.order.refundStatus !== undefined && props.order.refundStatus !== null) {
     return props.order.refundStatus;
@@ -196,6 +280,7 @@ const refundStatus = computed(() => {
 // ================== 状态文本 ===================
 const statusText = computed(() => {
   const {paymentStatus, orderStatus} = props.order;
+  if (expired.value && [0, 1].includes(orderStatus)) return "已关闭";
   if (refundStatus.value === REFUND_STATUS_REFUNDING) return "退款中";
   if (refundStatus.value === REFUND_STATUS_FAILED) return "退款失败";
   if (refundStatus.value === REFUND_STATUS_REFUNDED) return "已退款";
@@ -206,40 +291,106 @@ const statusText = computed(() => {
 // 状态配色：待支付/处理中/已完成/已关闭
 const statusTone = computed(() => {
   const {paymentStatus, orderStatus} = props.order;
-  if (refundStatus.value === REFUND_STATUS_REFUNDING) return 'processing';
-  if (refundStatus.value === REFUND_STATUS_REFUNDED) return 'closed';
-  if (refundStatus.value === REFUND_STATUS_FAILED) return 'failed';
-  if (paymentStatus === 2 || [3, 8].includes(orderStatus)) return 'success';
-  if ([5, 6, 7].includes(orderStatus) || [3, 4].includes(paymentStatus)) return 'closed';
-  if ([10, 11, 20, 50].includes(paymentStatus)) return 'processing';
-  return 'pending';
+  if (expired.value && [0, 1].includes(orderStatus)) return "closed";
+  if (refundStatus.value === REFUND_STATUS_REFUNDING) return "processing";
+  if (refundStatus.value === REFUND_STATUS_REFUNDED) return "closed";
+  if (refundStatus.value === REFUND_STATUS_FAILED) return "failed";
+  if (paymentStatus === 2 || [3, 8].includes(orderStatus)) return "success";
+  if ([5, 6, 7].includes(orderStatus) || [3, 4].includes(paymentStatus)) return "closed";
+  if ([10, 11, 20, 50].includes(paymentStatus)) return "processing";
+  return "pending";
+});
+
+// ================== 基础信息 ===================
+const createTimeText = computed(() => {
+  const value = formatDateTime(props.order.createTime);
+  return value ? `下单 ${value}` : "";
+});
+
+const paymentMethodText = computed(() => {
+  const method = props.order.paymentMethod;
+  if (!method) return "";
+  return PaymentMethodMap[method.toUpperCase()] || method;
+});
+
+const totalQuantity = computed(() => {
+  return (props.order.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+});
+
+const isWaitPay = computed(() => [0, 1].includes(props.order.orderStatus));
+
+const paidAmount = computed(() => {
+  const {paymentStatus, orderStatus, amountPaid, amountPayable, amountTotal} = props.order;
+  if (paymentStatus === 2 || [3, 8].includes(orderStatus)) {
+    return amountPaid || amountPayable || amountTotal;
+  }
+  return amountPayable || amountTotal;
+});
+
+const itemSaving = (item: OrderItemDTO) => {
+  const origin = Number(item.originalPrice || 0);
+  const price = Number(item.price || 0);
+  const diff = origin - price;
+  return diff > 0 ? diff : 0;
+};
+
+// ================== 优惠明细 ===================
+interface DiscountRow {
+  typeName: string;
+  description: string;
+  amount: string;
+}
+
+const discountTotal = computed(() => {
+  const total = Number(props.order.amountDiscount || 0);
+  if (total > 0) return total;
+  return Number(props.order.couponAmount || 0) + Number(props.order.promotionAmount || 0);
+});
+
+const discountRows = computed<DiscountRow[]>(() => {
+  const rows: DiscountRow[] = [];
+  const details = props.order.discounts || [];
+  details.forEach((discount) => {
+    rows.push({
+      typeName: discount.discountTypeName || "优惠",
+      description: discount.description || discount.discountCode || "优惠抵扣",
+      amount: discount.discountAmount,
+    });
+  });
+  if (rows.length) return rows;
+
+  // 后端没有明细时，用订单汇总字段兜底，避免「有优惠但不展示」
+  if (Number(props.order.promotionAmount || 0) > 0) {
+    rows.push({typeName: "促销活动", description: "活动立减", amount: props.order.promotionAmount});
+  }
+  if (Number(props.order.couponAmount || 0) > 0) {
+    rows.push({typeName: "优惠券", description: "优惠券抵扣", amount: props.order.couponAmount});
+  }
+  return rows;
 });
 
 // ================== 时间文案 ===================
+const showRefundTip = computed(() => [
+  REFUND_STATUS_REFUNDING,
+  REFUND_STATUS_REFUNDED,
+  REFUND_STATUS_FAILED,
+].includes(refundStatus.value));
+
 const statusTimeText = computed(() => {
-  const {orderStatus, paymentStatus, paymentTime, updateTime, expireTime} = props.order;
-  const now = new Date();
+  const {orderStatus, paymentStatus, paymentTime, updateTime} = props.order;
 
   if (refundStatus.value === REFUND_STATUS_REFUNDING) return "退款申请已提交，等待商家处理";
   if (refundStatus.value === REFUND_STATUS_FAILED) return "退款处理失败，请联系客服";
   if (refundStatus.value === REFUND_STATUS_REFUNDED) return "退款已按原路退回";
 
   if (paymentStatus === 2 || orderStatus === 3) {
-    return paymentTime ? `支付时间：${new Date(paymentTime).toLocaleString()}` : "";
+    return paymentTime ? `支付时间：${formatDateTime(paymentTime)}` : "";
   }
 
   if (orderStatus === 8) return "交易已完成";
 
   if ([5, 6].includes(orderStatus)) {
-    return updateTime ? `关闭时间：${new Date(updateTime).toLocaleString()}` : "";
-  }
-
-  if ([0, 1].includes(orderStatus) && expireTime && new Date(expireTime) > now) {
-    return `剩余支付时间 ${countdownText.value}`;
-  }
-
-  if (orderStatus === 1 && expireTime && new Date(expireTime) < now) {
-    return "订单已过期";
+    return updateTime ? `关闭时间：${formatDateTime(updateTime)} · 优惠已释放` : "优惠已释放，可重新下单";
   }
 
   return "";
@@ -248,8 +399,16 @@ const statusTimeText = computed(() => {
 // ================== 按钮逻辑 ===================
 const showPayBtn = computed(() => {
   const {orderStatus, paymentStatus, expireTime} = props.order;
+  if (expired.value) return false;
   const notExpired = expireTime && new Date(expireTime) > new Date();
   return [0, 1, 4].includes(orderStatus) && [0, 3].includes(paymentStatus) && notExpired;
+});
+
+// 待支付订单可主动取消：取消后立即释放优惠名额
+const showCancelBtn = computed(() => {
+  const {orderStatus, paymentStatus} = props.order;
+  if (expired.value) return false;
+  return [0, 1].includes(orderStatus) && [0, 3].includes(paymentStatus);
 });
 
 const showCommentBtn = computed(() => {
@@ -287,187 +446,46 @@ const showAfterSaleBtn = computed(() => {
 // ================== 评论星级显示 ===================
 const showCommentStar = computed(() => {
   const {commentStatus} = props.order;
-  return (commentStatus === 0 || commentStatus == 1 )&& props.showComment;
+  return (commentStatus === 0 || commentStatus === 1) && props.showComment;
 });
 </script>
 
 <style scoped lang="scss">
 .order-item {
-  background: #fff;
-  border-radius: 12px;
-  padding: 0.8rem;
-  margin-bottom: 1rem;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.08);
-
-  .order-header {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    margin-bottom: 0.7rem;
-
-    .header-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .order-status {
-      color: #ff5722;
-      font-weight: 600;
-      background: rgba(255, 87, 34, 0.1);
-      padding: 0.1rem 0.4rem;
-      border-radius: 12px;
-      font-size: 0.75rem;
-      white-space: nowrap;
-    }
-
-    .order-time {
-      font-size: 0.7rem;
-      color: #666;
-      white-space: nowrap;
-
-      &.warning {
-        color: #ff9800;
-        font-weight: 600;
-      }
-
-      &.flashing {
-        color: red;
-        animation: flash 1s infinite;
-        font-weight: bold;
-      }
-    }
-
-    @keyframes flash {
-      50% {
-        opacity: 0.2;
-      }
-    }
-  }
-
-  .order-body {
-    display: flex;
-    flex-direction: column;
-
-    .sku-item {
-      display: flex;
-      align-items: center;
-      padding: 0.4rem 0;
-      border-bottom: 1px solid #f2f2f2;
-
-      &:last-child {
-        border-bottom: none;
-      }
-
-      img {
-        width: 2.6rem;
-        height: 2.6rem;
-        border-radius: 6px;
-        object-fit: cover;
-        margin-right: 0.6rem;
-      }
-
-      .sku-info {
-        flex: 1;
-
-        .sku-name {
-          font-size: 0.88rem;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-
-        .sku-meta {
-          display: flex;
-          justify-content: space-between;
-          margin-top: 0.2rem;
-          font-size: 0.75rem;
-
-          .sku-price {
-            color: #333;
-            font-weight: 600;
-          }
-        }
-      }
-    }
-  }
-
-  .order-footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    margin-top: 0.7rem;
-
-    .order-summary {
-      font-size: 0.78rem;
-      margin-bottom: 0.4rem;
-    }
-
-    .actions {
-      display: flex;
-      gap: 0.6rem;
-
-      .van-button {
-        padding: 0 0.7rem;
-        font-size: 0.78rem;
-      }
-    }
-  }
-
-  .comment-preview {
-    margin-top: 0.8rem;
-    padding: 0.6rem 0.8rem;
-    background: #fdf7f0;
-    border-radius: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-
-    .comment-stars {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-
-      &.placeholder {
-        cursor: pointer;
-        transition: background 0.2s;
-
-        &:hover {
-          background: rgba(255, 215, 30, 0.1);
-          border-radius: 8px;
-        }
-
-        .comment-placeholder-text {
-          font-size: 0.82rem;
-          color: #ff9800;
-        }
-      }
-
-      .commented-text {
-        font-size: 0.78rem;
-        color: #999;
-      }
-    }
-  }
-
-}
-/* ---------- 列表卡片视觉优化（后置覆盖） ---------- */
-.order-item {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
   padding: 14px 16px;
   margin-bottom: 12px;
-  border-radius: 16px;
+  overflow: hidden;
+  background: #fff;
   border: 1px solid #f0f0f0;
+  border-radius: 16px;
   box-shadow: 0 2px 10px rgba(17, 17, 17, 0.04);
 
+  /* 已关闭订单整体降权，但保留可读性 */
+  &.closed {
+    background: #fbfbfc;
+
+    .sku-name,
+    .sku-price {
+      color: #8a8f99;
+    }
+
+    .amount-pay b {
+      color: #8a8f99;
+    }
+  }
+
   .order-header {
-    padding-bottom: 12px;
-    margin-bottom: 0;
+    padding-bottom: 10px;
     border-bottom: 1px dashed #f2f2f2;
 
     .header-top {
-      gap: 8px;
+      display: flex;
       align-items: center;
+      justify-content: space-between;
+      gap: 8px;
     }
 
     .order-no {
@@ -489,6 +507,8 @@ const showCommentStar = computed(() => {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        letter-spacing: 0.2px;
       }
     }
 
@@ -522,39 +542,29 @@ const showCommentStar = computed(() => {
       }
     }
 
-    .order-time {
+    .header-meta {
       display: flex;
       align-items: center;
-      gap: 4px;
+      gap: 10px;
       margin-top: 8px;
-      font-size: 12px;
-      line-height: 1.4;
-      color: #999;
+      font-size: 11px;
+      color: #a0a6b0;
 
-      .van-icon {
-        font-size: 12px;
-        flex: none;
-      }
-
-      &.warning {
-        color: #ff9800;
-        font-weight: 600;
-      }
-
-      &.flashing {
-        color: #ff4444;
-        font-weight: 600;
+      .meta-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
       }
     }
   }
 
   .order-body {
-    padding: 4px 0;
+    padding: 2px 0;
 
     .sku-item {
+      display: flex;
       align-items: center;
       padding: 10px 0;
-      border-bottom: none;
 
       & + .sku-item {
         border-top: 1px solid #f7f7f7;
@@ -573,72 +583,265 @@ const showCommentStar = computed(() => {
           display: block;
           width: 100%;
           height: 100%;
-          margin-right: 0;
-          border-radius: 0;
           object-fit: cover;
         }
       }
 
       .sku-info {
+        flex: 1;
         min-width: 0;
 
         .sku-name {
-          display: -webkit-box;
-          -webkit-line-clamp: 2;
-          -webkit-box-orient: vertical;
-          overflow: hidden;
           font-size: 14px;
           font-weight: 500;
           line-height: 1.4;
           color: #1a1a1a;
-          white-space: normal;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+        }
+
+        .sku-tag {
+          display: inline-block;
+          margin-top: 4px;
+          padding: 1px 6px;
+          font-size: 10px;
+          color: #f04438;
+          background: rgba(240, 68, 56, 0.08);
+          border: 1px solid rgba(240, 68, 56, 0.25);
+          border-radius: 4px;
         }
 
         .sku-meta {
-          margin-top: 6px;
+          display: flex;
           align-items: center;
+          justify-content: space-between;
+          margin-top: 6px;
+
+          .sku-price {
+            display: inline-flex;
+            align-items: baseline;
+            gap: 6px;
+            font-size: 15px;
+            font-weight: 600;
+            color: #1a1a1a;
+
+            .sku-origin {
+              font-size: 11px;
+              font-weight: 400;
+              font-style: normal;
+              color: #b0b4bd;
+              text-decoration: line-through;
+            }
+          }
 
           .sku-quantity {
             font-size: 12px;
             color: #999;
-          }
-
-          .sku-price {
-            font-size: 15px;
-            font-weight: 600;
-            color: #1a1a1a;
           }
         }
       }
     }
   }
 
-  .order-footer {
+  /* 优惠明细 */
+  .discount-box {
+    margin-top: 6px;
+    padding: 8px 10px;
+    background: linear-gradient(180deg, #fff8f6 0%, #fffdfc 100%);
+    border: 1px solid #ffe4dd;
+    border-radius: 12px;
+
+    .discount-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+
+      .discount-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 12px;
+        color: #8a5a4a;
+
+        .van-icon {
+          color: #ff6b45;
+        }
+
+        b {
+          font-size: 14px;
+          color: #f04438;
+        }
+      }
+
+      .discount-more {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        font-size: 11px;
+        color: #b98a7a;
+      }
+    }
+
+    .discount-list {
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed #ffdcd2;
+
+      .discount-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 3px 0;
+        font-size: 12px;
+        color: #6b5b55;
+
+        .discount-name {
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          padding-right: 8px;
+
+          .discount-type {
+            margin-right: 5px;
+            padding: 0 4px;
+            font-style: normal;
+            font-size: 10px;
+            color: #ff6b45;
+            background: rgba(255, 107, 69, 0.1);
+            border-radius: 3px;
+          }
+        }
+
+        .discount-amount {
+          flex: none;
+          font-weight: 600;
+          color: #f04438;
+        }
+      }
+    }
+  }
+
+  /* 金额汇总 */
+  .amount-box {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 4px;
-    padding-top: 12px;
-    border-top: 1px dashed #f2f2f2;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    margin-top: 10px;
 
-    .order-summary {
-      margin-bottom: 0;
+    .amount-detail {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
       font-size: 12px;
-      color: #999;
+      color: #9aa0aa;
 
-      .order-amount {
-        margin-left: 2px;
+      .discount {
+        color: #f04438;
+      }
+    }
+
+    .amount-pay {
+      font-size: 12px;
+      color: #666;
+
+      b {
         font-size: 17px;
         font-weight: 700;
         color: #ff4444;
       }
     }
+  }
+
+  /* 倒计时 / 时间提示 */
+  .countdown-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    font-size: 12px;
+    color: #ff8f1f;
+    background: rgba(255, 143, 31, 0.08);
+
+    .countdown-text {
+      flex: none;
+
+      b {
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+        letter-spacing: 0.3px;
+      }
+    }
+
+    .countdown-tip {
+      flex: 1;
+      text-align: right;
+      font-size: 11px;
+      color: #b9906a;
+    }
+
+    &.warning {
+      color: #ff6b00;
+      background: rgba(255, 107, 0, 0.1);
+    }
+
+    &.urgent {
+      color: #f04438;
+      background: rgba(240, 68, 56, 0.1);
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+
+    &.closed {
+      color: #8a8f99;
+      background: #f4f5f7;
+    }
+
+    &.refunding {
+      color: #1677ff;
+      background: rgba(22, 119, 255, 0.08);
+    }
+  }
+
+  .order-time {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 8px;
+    font-size: 12px;
+    color: #999;
+
+    .van-icon {
+      font-size: 12px;
+    }
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.75;
+    }
+  }
+
+  .order-footer {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed #f2f2f2;
 
     .actions {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
+      justify-content: flex-end;
       gap: 8px;
 
       .van-button {
@@ -666,11 +869,17 @@ const showCommentStar = computed(() => {
     background: #fdf8f2;
 
     .comment-stars {
+      display: flex;
+      align-items: center;
       gap: 8px;
 
-      .comment-placeholder-text {
-        font-size: 12px;
-        color: #f08c00;
+      &.placeholder {
+        cursor: pointer;
+
+        .comment-placeholder-text {
+          font-size: 12px;
+          color: #f08c00;
+        }
       }
 
       .commented-text {

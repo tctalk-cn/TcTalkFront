@@ -1,6 +1,6 @@
 <template>
   <div class="report-page">
-    <HeaderTop go-back="true" head-title="学习报告" go-back-url="/learn">
+    <HeaderTop go-back="true" variant="light" head-title="学习报告" go-back-url="/learn">
       <template #actions>
         <van-icon name="notes-o" @click="goRecords"/>
       </template>

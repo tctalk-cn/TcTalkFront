@@ -46,8 +46,24 @@
         </div>
       </div>
 
+      <!-- 专辑上下文：专辑详情/播放页进线，展示专辑而不是订单卡 -->
+      <div v-if="isAlbumContext" class="album-context">
+        <van-image
+            v-if="productImgUrl"
+            :src="absoluteUrl(productImgUrl)"
+            round
+            width="36"
+            height="36"
+            class="album-context__cover"
+        />
+        <div class="album-context__info">
+          <p class="album-context__name">{{ productName || '专辑咨询' }}</p>
+          <p class="album-context__sub">专辑运营专席 · 上架、收益、播放与广告数据</p>
+        </div>
+      </div>
+
       <!-- 订单上下文：整卡可点击，支持查看详情 / 售后 / 权益 -->
-      <div v-if="orderNo || productName" class="order-context">
+      <div v-else-if="orderNo || productName" class="order-context">
         <CustomerOrderCard
             compact
             :order-id="orderId"
@@ -67,7 +83,9 @@
         <div ref="messageListBodyRef" class="message-list__body">
         <div v-if="loading" class="list-tip">正在接入客服…</div>
         <div v-else-if="!messages.length" class="list-tip">
-          已为您建立会话，请描述遇到的问题，客服会尽快回复
+          {{ isAlbumContext
+            ? '已接入专辑运营专席，可以问专辑的上架审核、付费收益分成、播放量，或广告曝光与点击率'
+            : '已为您建立会话，请描述遇到的问题，客服会尽快回复' }}
         </div>
 
         <template v-for="(message, index) in messages" :key="messageKey(message, index)">
@@ -138,6 +156,12 @@
                 :refund-status="refundStatus"
                 :pay-amount="payAmount"
                 @navigate="handleVisibleChange(false)"
+            />
+            <!-- 专辑卡片消息：AI 查完档案后补发的结构化卡片 -->
+            <CustomerAlbumCard
+                v-else-if="message.msgType === 'ALBUM'"
+                :content="message.content"
+                :ext-json="message.extJson"
             />
             <div v-else class="bubble bubble--agent" :class="{ 'bubble--streaming': message.streaming }" v-html="renderMessage(message)"></div>
           </div>
@@ -247,6 +271,7 @@ import {
 import type { CsMessage, CsSession, CustomerSessionDetail } from '@/models/customer.ts'
 import { CustomerWsClient, type CustomerWsStatus } from '@/utils/customer_ws.ts'
 import CustomerOrderCard from '@/views/order/components/CustomerOrderCard.vue'
+import CustomerAlbumCard from '@/views/order/components/CustomerAlbumCard.vue'
 
 const props = defineProps<{
   show: boolean
@@ -258,6 +283,8 @@ const props = defineProps<{
   orderStatus?: number | string
   refundStatus?: number | string
   payAmount?: string
+  /** 进线来源：order_detail 订单 / album_detail 专辑详情 / album_play 专辑播放页 */
+  entrySource?: string
 }>()
 
 const emit = defineEmits<{
@@ -297,6 +324,14 @@ const FALLBACK_TIP = '客服当前接待较多，正在为您加急接入，您�
 
 /** 兜底提示附带的常见问题，点击即发送 */
 const QUICK_REPLIES = ['退款什么时候能到账？', '帮我催一下退款进度', '怎么修改收货地址？']
+
+/** 专辑进线时替换为专辑运营常见问题，直接命中专辑专席意图 */
+const ALBUM_QUICK_REPLIES = [
+  '这张付费专辑的收益分成怎么算？',
+  '专辑上架审核要多久？',
+  '这张专辑最近播放量怎么样？',
+  '专辑页广告的曝光和点击率如何？',
+]
 
 /** 客服已接入但暂时没回复时的通用话术 */
 const WAITING_TIP = '客服已收到您的消息，正在为您处理，请稍候片刻～如需补充信息可直接继续发送。'
@@ -367,6 +402,14 @@ const sessionClosed = computed(() => session.value?.status === 2)
 const canClose = computed(() => !!session.value && session.value.status !== 2)
 /** AI 托管中：头部展示机器人身份，并允许一键转人工 */
 const aiMode = computed(() => Number(session.value?.aiMode) === 1 && !sessionClosed.value)
+
+/**
+ * 专辑语境：专辑详情/播放页进线，头部与空态用专辑运营专席口径，不展示订单卡
+ */
+const isAlbumContext = computed(() =>
+    props.orderType === 'ALBUM' || props.entrySource === 'album_detail' || props.entrySource === 'album_play'
+)
+const activeQuickReplies = computed(() => (isAlbumContext.value ? ALBUM_QUICK_REPLIES : QUICK_REPLIES))
 const agentAvatar = computed(() => session.value?.agentAvatar || '')
 
 /**
@@ -386,7 +429,7 @@ const headerName = computed(() => {
     return '在线客服'
   }
   if (aiMode.value) {
-    return 'AI 助手'
+    return isAlbumContext.value ? 'AI 专辑运营专席' : 'AI 助手'
   }
   if (session.value.agentId && session.value.agentId !== '0') {
     return session.value.agentName || '在线客服'
@@ -456,7 +499,7 @@ async function initSession() {
       orderType: props.orderType,
       productName: props.productName,
       productImgUrl: absoluteUrl(props.productImgUrl),
-      entrySource: 'order_detail',
+      entrySource: props.entrySource || 'order_detail',
       nickname: profileStore.getNickname,
       avatar: absoluteUrl(profileStore.getAvatarUrl),
     })
@@ -735,7 +778,7 @@ function scheduleFallback() {
     if (!isManualMode()) {
       return
     }
-    pushLocalTip(isAgentPending() ? FALLBACK_TIP : WAITING_TIP, QUICK_REPLIES)
+    pushLocalTip(isAgentPending() ? FALLBACK_TIP : WAITING_TIP, activeQuickReplies.value)
   }, FALLBACK_DELAY)
 }
 
@@ -1306,6 +1349,47 @@ function generateClientMsgId() {
     border-radius: 12px;
     background: #fff;
     overflow: hidden;
+  }
+
+  .album-context {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 10px 12px 0;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: linear-gradient(90deg, #eef7ff 0%, #f7fbff 100%);
+    border: 1px solid rgba(64, 158, 255, 0.18);
+
+    &__cover {
+      flex: 0 0 auto;
+      overflow: hidden;
+      border-radius: 8px;
+    }
+
+    &__info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    &__name {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: #1f2733;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    &__sub {
+      margin: 2px 0 0;
+      font-size: 11px;
+      color: #6b7c93;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
 
   .message-list {

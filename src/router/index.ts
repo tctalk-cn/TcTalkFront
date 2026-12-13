@@ -453,6 +453,18 @@ const router = createRouter({
                         name: Pages.favorites,
                         component: () => import("@/views/favorites/FavoritesPage.vue"),
                     },
+                    // 消息中心（站内信）
+                    {
+                        path: '/messageCenter',
+                        name: Pages.messageCenter,
+                        component: () => import("@/views/member/MessageCenter.vue"),
+                    },
+                    // 团队邀请（待处理/全部）
+                    {
+                        path: '/teamInvitations',
+                        name: Pages.teamInvitations,
+                        component: () => import("@/views/member/TeamInvitations.vue"),
+                    },
                     // 我的-会员卡
                     {
                         path: '/vipcard',

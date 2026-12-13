@@ -60,8 +60,8 @@
       </div>
       <div class="service-contact__actions">
         <button type="button" class="service-contact__btn" @click="onCallHotline">复制热线</button>
-        <button type="button" class="service-contact__btn service-contact__btn--primary" @click="openFeedback">
-          意见反馈
+        <button type="button" class="service-contact__btn service-contact__btn--primary" @click="openChat">
+          在线客服
         </button>
       </div>
     </section>
@@ -96,6 +96,9 @@
         </div>
       </div>
     </van-popup>
+
+    <!-- 在线客服：服务中心进线不带商品/订单上下文，由 AI 先应答，需要时转人工 -->
+    <CustomerChatPopup v-model:show="showChat" entry-source="service_center"/>
   </div>
 </template>
 
@@ -103,6 +106,7 @@
 import {computed, reactive, ref} from 'vue'
 import {Collapse as VanCollapse, CollapseItem as VanCollapseItem, showToast} from 'vant'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
+import CustomerChatPopup from '@/views/order/components/CustomerChatPopup.vue'
 import {SERVICE_CONTACT, SERVICE_FAQ, SERVICE_FAQ_CATEGORIES} from '@/mocks/service_center_mock.ts'
 
 type EntryAction = 'chat' | 'feedback' | 'hotline' | 'account' | 'vip' | 'pay' | 'creation' | 'faq'
@@ -112,6 +116,8 @@ const activeCategory = ref('common')
 const activeFaq = ref<number | null>(null)
 const faqRef = ref<HTMLElement | null>(null)
 const showFeedback = ref(false)
+// 在线客服对话（服务中心入口，无订单上下文）
+const showChat = ref(false)
 
 const feedback = reactive({content: '', contact: ''})
 
@@ -141,7 +147,7 @@ const scrollToFaq = () => {
 const onEntryClick = (action: EntryAction) => {
     switch (action) {
         case 'chat':
-            showToast('在线客服正在接入中，可先拨打客服热线')
+            openChat()
             break
         case 'feedback':
             openFeedback()
@@ -163,6 +169,11 @@ const onEntryClick = (action: EntryAction) => {
 
 const openFeedback = () => {
     showFeedback.value = true
+}
+
+// 打开在线客服：与订单/专辑入口共用同一个对话组件，便于后端统一接待
+const openChat = () => {
+    showChat.value = true
 }
 
 const onCallHotline = async () => {

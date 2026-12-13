@@ -1,6 +1,6 @@
 <template>
   <div class="child-form-page">
-    <HeaderTop go-back="true" :head-title="isEdit ? '编辑档案' : '新建档案'" go-back-url="/learn"/>
+    <HeaderTop go-back="true" variant="light" :head-title="isEdit ? '编辑档案' : '新建档案'" go-back-url="/learn"/>
 
     <section class="form-card">
       <div class="row">

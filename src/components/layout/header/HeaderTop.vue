@@ -1,9 +1,9 @@
 <template>
-  <header id="head_top" ref="headerRef">
+  <header id="head_top" ref="headerRef" :class="headerClass" :style="headerStyle">
     <!-- 左侧：返回 + logo -->
     <section class="head-left">
       <section class="head_goback" v-if="goBack">
-        <van-icon name="arrow-left" size="20px" color="#fff" @click="backHome"/>
+        <van-icon name="arrow-left" @click="backHome"/>
       </section>
       <slot name="logo"></slot>
     </section>
@@ -35,24 +35,70 @@
 import {useProfileStore} from "@/stores/member_store.ts";
 import {useRouter} from "vue-router";
 import {storeToRefs} from "pinia";
-import {onMounted, ref} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref} from "vue";
 
 const props = defineProps<{
   signinUp?: string;
   headTitle?: string;
   goBack?: string;
   goBackUrl?: string;
+  /**
+   * 顶栏样式，默认 solid（沿用原来的蓝色实底），不同页面按内容气质挑选：
+   * - solid    蓝色实底，管理型/工具型页面默认值
+   * - brand    跟随页面主色实底（如分类页的类目色）
+   * - gradient 主色渐变（儿童学习这类轻盈场景）
+   * - light    白底毛玻璃 + 深色文字（内容页，让下方彩色卡片当主角）
+   * - dark     深色底（播放详情等暗色舞台）
+   * - glass    透明悬浮，滚动后自动变成深色毛玻璃（沉浸式）
+   */
+  variant?: 'solid' | 'brand' | 'gradient' | 'light' | 'dark' | 'glass';
+  /** brand / gradient 的主色，不传则回落到品牌蓝 */
+  accent?: string;
+  /** gradient 的结束色 */
+  accentTo?: string;
 }>();
 
 const {memberInfo} = storeToRefs(useProfileStore());
 const router = useRouter();
 const headerRef = ref<HTMLElement | null>(null);
 const headerHeight = ref(0);
+const scrolled = ref(false);
+
+const headerClass = computed(() => [
+  `head--${props.variant || 'solid'}`,
+  {'head--scrolled': scrolled.value},
+]);
+
+const headerStyle = computed(() => {
+  const style: Record<string, string> = {};
+  if (props.accent) style['--hd-accent'] = props.accent;
+  if (props.accentTo) style['--hd-accent-2'] = props.accentTo;
+  return style;
+});
+
+// 站内滚动容器不一定是 window（部分布局用 <main> 内部滚动），
+// 所以用捕获阶段监听所有滚动事件，取真正滚动那个元素的偏移量
+const onScroll = (ev?: Event) => {
+  const target = ev?.target as HTMLElement | Document | undefined;
+  const y = target && target !== document && 'scrollTop' in (target as HTMLElement)
+    ? (target as HTMLElement).scrollTop
+    : window.scrollY;
+  scrolled.value = (y || 0) > 8;
+};
 
 onMounted(() => {
   if (headerRef.value) {
     headerHeight.value = headerRef.value.offsetHeight;
+    // 吸顶的二级栏（分类筛选、tab 等）用 top: var(--header-h) 对齐，换样式时不用逐页改数值
+    document.documentElement.style.setProperty('--header-h', `${headerHeight.value}px`);
   }
+  // glass 变体需要在滚动后补上毛玻璃底，否则白字压在白底内容上看不清
+  document.addEventListener('scroll', onScroll, {passive: true, capture: true});
+  onScroll();
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('scroll', onScroll, {capture: true});
 });
 
 function backHome() {
@@ -70,20 +116,70 @@ function backHome() {
 }
 
 // 暴露 headerHeight 供父组件 Tabs offset-top 使用
-defineExpose({ headerHeight });
+defineExpose({headerHeight});
 </script>
 
 <style lang="scss" scoped>
 #head_top {
+  /* 高度与前景色都走变量：页面里的吸顶栏直接 top: var(--header-h) 即可对齐 */
+  --hd-h: 1.95rem;
+  --hd-fg: #fff;
+  --hd-icon-bg: rgba(255, 255, 255, 0.15);
+  --hd-icon-active: rgba(255, 255, 255, 0.28);
+
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background-color: $blue;
-  height: 1.95rem;
+  height: var(--hd-h);
   padding: 0 0.5rem;
+  background-color: $blue;
+  color: var(--hd-fg);
   position: sticky;
   top: 0;
   z-index: 100;
+  transition: background-color 0.25s ease, box-shadow 0.25s ease, backdrop-filter 0.25s ease;
+
+  /* ---------- 变体 ---------- */
+  &.head--brand {
+    background-color: var(--hd-accent, #{$blue});
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0.06));
+  }
+
+  &.head--gradient {
+    background-color: var(--hd-accent, #{$blue});
+    background-image: linear-gradient(120deg, var(--hd-accent, #{$blue}) 0%, var(--hd-accent-2, #{$blue}) 100%);
+  }
+
+  &.head--light {
+    --hd-fg: #1f2430;
+    --hd-icon-bg: rgba(31, 36, 48, 0.06);
+    --hd-icon-active: rgba(31, 36, 48, 0.13);
+    background-color: rgba(255, 255, 255, 0.92);
+    backdrop-filter: saturate(180%) blur(12px);
+    box-shadow: 0 1px 0 rgba(31, 36, 48, 0.07);
+  }
+
+  &.head--dark {
+    background-color: #2a3140;
+    background-image: linear-gradient(180deg, #2f3644 0%, #2a3140 100%);
+    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  &.head--glass {
+    background-color: transparent;
+    box-shadow: none;
+
+    &.head--scrolled {
+      background-color: rgba(20, 24, 32, 0.74);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+  }
+
+  /* 实底变体滚动时补一层很淡的投影，内容从下面穿过去也不会和标题糊在一起 */
+  &.head--scrolled:not(.head--glass):not(.head--light) {
+    box-shadow: 0 2px 12px rgba(20, 26, 38, 0.1);
+  }
 
   .head-left, .head-center, .head-right {
     display: flex;
@@ -99,9 +195,10 @@ defineExpose({ headerHeight });
     max-width: 35%;
     justify-content: center;
     .title_text {
-      color: #fff;
-      font-weight: bold;
+      color: var(--hd-fg);
+      font-weight: 600;
       font-size: 0.8rem;
+      letter-spacing: 0.02rem;
       max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -121,15 +218,15 @@ defineExpose({ headerHeight });
       width: 1.2rem;
       height: 1.2rem;
       border-radius: 50%;
-      background: rgba(255,255,255,0.15);
+      background: var(--hd-icon-bg);
       backdrop-filter: blur(2px);
       cursor: pointer;
 
-      &:active { background: rgba(255,255,255,0.25); }
+      &:active { background: var(--hd-icon-active); }
 
       :deep(.van-icon) {
         font-size: 16px;
-        color: #fff;
+        color: var(--hd-fg);
       }
     }
 
@@ -148,13 +245,13 @@ defineExpose({ headerHeight });
         width: 1.2rem;
         height: 1.2rem;
         border-radius: 50%;
-        background: rgba(255,255,255,0.15);
+        background: var(--hd-icon-bg);
         backdrop-filter: blur(2px);
         font-size: 16px;
-        color: #fff;
+        color: var(--hd-fg);
         cursor: pointer;
 
-        &:active { background: rgba(255,255,255,0.25); }
+        &:active { background: var(--hd-icon-active); }
       }
     }
 
@@ -162,25 +259,30 @@ defineExpose({ headerHeight });
       display: flex;
       align-items: center;
       flex: none;
-      color: #fff;
+      color: var(--hd-fg);
 
       .user_avatar {
-        fill: #fff;
+        fill: var(--hd-fg);
         width: 0.7rem;
         height: 0.7rem;
       }
 
       .login_span {
-        color: #fff;
+        color: var(--hd-fg);
         font-size: 0.65rem;
       }
     }
   }
 
   .head_goback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     margin-right: 0.3rem;
-    van-icon {
+
+    :deep(.van-icon) {
       font-size: 18px;
+      color: var(--hd-fg);
     }
   }
 }

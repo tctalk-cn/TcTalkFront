@@ -7,7 +7,8 @@ import {
     useLoadOrders,
     useFindVipOrderDetail,
     useCloseOrderBy,
-    useLoadCommentOrders
+    useLoadCommentOrders,
+    useOrderStatusSummary
 } from "@/api/order/order_api.ts";
 import {useApplyRefund, useFindRefundDetail} from "@/api/order/refund_api.ts";
 
@@ -30,8 +31,13 @@ export const useOrderStore = defineStore(
             },
 
             // 分页查询用户订单
-            async loadOrders(beginOrderId: string, pageSize: number, orderStatuses: number[]) {
-                return await useLoadOrders(beginOrderId, pageSize, orderStatuses);
+            async loadOrders(beginOrderId: string, pageSize: number, orderStatuses: number[], options?: { keyword?: string; startTime?: number; endTime?: number }) {
+                return await useLoadOrders(beginOrderId, pageSize, orderStatuses, options);
+            },
+
+            // 订单中心状态数量统计
+            async loadOrderStatusSummary() {
+                return await useOrderStatusSummary();
             },
 
             // 分页查询用户订单

@@ -42,6 +42,12 @@
             </van-tag>
           </div>
         </footer>
+        <!-- 常驻专辑客服入口：创作者查收益/上架/播放/广告数据不必再找客服中心 -->
+        <button type="button" class="album-service-pill" @click="showCustomerChat = true">
+          <van-icon name="service-o"/>
+          <span class="album-service-pill__label">专辑客服</span>
+          <span class="album-service-pill__desc">收益 · 上架 · 播放 · 广告</span>
+        </button>
       </div>
     </header>
     <div class="album-detail-content">
@@ -115,6 +121,15 @@
         :options="shareOptions"
         @select="onAlbumShareSelect"
     />
+
+    <!-- 创作中心进线：带专辑上下文，由专辑运营专席承接收益/上架/播放/广告类问题 -->
+    <CustomerChatPopup
+        v-model:show="showCustomerChat"
+        order-type="ALBUM"
+        entry-source="creator_center"
+        :product-name="albumInfo.name || ''"
+        :product-img-url="albumInfo.coverUrl || ''"
+    />
   </div>
 </template>
 <script setup lang="ts">
@@ -128,10 +143,13 @@ import {useProfileStore} from "@/stores/member_store.ts";
 import {useVideoStore} from "@/stores/video_store.ts";
 import {MemberListenHistory} from "@/models/member_listen_history.ts";
 import defaultAvatarUrl from "@/assets/images/avatar_default.png";
+import CustomerChatPopup from "@/views/order/components/CustomerChatPopup.vue";
 
 const headerTitle = ref("专辑详情");
 // 是否展示专辑的分享面板
 const showAlbumShare = ref(false);
+// 专辑客服对话：创作中心进线，默认由专辑运营专席接待
+const showCustomerChat = ref(false);
 const {albumInfo, isSubscribed} = toRefs(useAlbumStore());
 const {queryMemberById} = useProfileStore();
 const {
@@ -464,6 +482,39 @@ const onAlbumShareSelect = (option) => {
         @include fj;
         margin-top: 0.8rem;
         padding-right: 1rem;
+      }
+
+      // 专辑客服常驻入口：浅色胶囊，弱化于播放按钮但不隐藏
+      .album-service-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.12rem;
+        margin-top: 0.4rem;
+        padding: 0.14rem 0.34rem;
+        border: 1px solid rgba(160, 200, 255, 0.35);
+        border-radius: 999px;
+        background: rgba(120, 175, 255, 0.14);
+        color: #cfe2ff;
+        line-height: 1.2;
+        cursor: pointer;
+
+        &:active {
+          background: rgba(120, 175, 255, 0.26);
+        }
+
+        .van-icon {
+          font-size: 0.5rem;
+          color: #9fc7ff;
+        }
+
+        &__label {
+          @include sc(0.46rem, #e6f0ff);
+          font-weight: 600;
+        }
+
+        &__desc {
+          @include sc(0.38rem, #93b3dd);
+        }
       }
     }
   }

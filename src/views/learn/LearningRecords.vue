@@ -1,6 +1,6 @@
 <template>
   <div class="records-page">
-    <HeaderTop go-back="true" head-title="学习记录" go-back-url="/learn">
+    <HeaderTop go-back="true" variant="light" head-title="学习记录" go-back-url="/learn">
       <template #actions>
         <van-icon name="chart-o" @click="goReport"/>
       </template>
@@ -339,3 +339,4 @@ watch(currentChildId, () => load())
   color: #a3adbb;
 }
 </style>
+

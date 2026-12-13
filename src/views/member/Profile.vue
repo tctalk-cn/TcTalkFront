@@ -3,6 +3,9 @@
     <HeaderTop :head-title="profileTitle">
       <!-- 其他插槽内容... -->
       <template #actions>
+        <van-badge :content="unreadCount" :show-zero="false" class="action-badge">
+          <van-icon class="action-button" name="bell" @click="goMessageCenter"/>
+        </van-badge>
         <van-icon class="action-button" name="tv-o"/>
         <van-icon class="action-button" name="setting-o"/>
         <van-icon class="action-button" name="scan"/>
@@ -42,6 +45,22 @@
         </ul>
       </section>
 
+      <!-- 消息与团队入口 -->
+      <section class="msg-team">
+        <div class="msg-team__item" @click="goMessageCenter">
+          <span class="msg-team__icon"><van-icon name="bell"/></span>
+          <span class="msg-team__label">我的消息</span>
+          <van-badge v-if="unreadCount > 0" :content="unreadCount" class="msg-team__badge"/>
+          <van-icon name="arrow" class="msg-team__arrow"/>
+        </div>
+        <div class="msg-team__item" @click="goTeamInvitations">
+          <span class="msg-team__icon"><van-icon name="friends-o"/></span>
+          <span class="msg-team__label">团队邀请</span>
+          <van-badge v-if="teamInviteCount > 0" :content="teamInviteCount" class="msg-team__badge"/>
+          <van-icon name="arrow" class="msg-team__arrow"/>
+        </div>
+      </section>
+
       <!-- 常用服务 -->
       <ServiceSection title="常用服务" :items="navItems" :length="navItems.length"
                       @item-click="handleRecentlyUseClick"/>
@@ -75,10 +94,35 @@ import ActionList from "@/views/member/components/ActionList.vue";
 import PlanCategorySection from "@/views/member/components/PlanCategorySection.vue";
 import VipStatusCard from "@/views/member/components/VipStatusCard.vue";
 import defaultAvatarUrl from "@/assets/images/avatar_default.png";
+import {useUnreadCount} from "@/api/member/member_message_api.ts";
+import {useTeamInvitePendingCount} from "@/api/creation/creator_team_api.ts";
 
 const {getMemberStatistics} = useProfileStore();
 const {memberInfo, memberStatisticsInfo} = storeToRefs(useProfileStore());
 const profileTitle = ref('我的');
+
+// 消息中心未读数（红点角标）
+const unreadCount = ref(0);
+// 待处理团队邀请数
+const teamInviteCount = ref(0);
+const goMessageCenter = () => router.push('/messageCenter');
+const goTeamInvitations = () => router.push('/teamInvitations');
+const loadUnread = async () => {
+  try {
+    const {data} = await useUnreadCount();
+    unreadCount.value = Number(data || 0);
+  } catch (e) {
+    unreadCount.value = 0;
+  }
+};
+const loadTeamInviteCount = async () => {
+  try {
+    const {data} = await useTeamInvitePendingCount();
+    teamInviteCount.value = Number(data || 0);
+  } catch (e) {
+    teamInviteCount.value = 0;
+  }
+};
 
 // 头像：用户未设置或图片加载失败时，统一回退到默认头像
 const avatarFailed = ref(false);
@@ -255,10 +299,68 @@ const handleRecentlyUseClick = (to) => {
 
 onMounted(async () => {
   getMemberStatistics();
+  loadUnread();
+  loadTeamInviteCount();
 });
 
 </script>
 <style lang="scss" scoped>
+.action-badge {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.msg-team {
+  display: flex;
+  gap: 0.3rem;
+  margin: 0.25rem 0.25rem 0;
+  background: #fff;
+  border-radius: 0.4rem;
+  overflow: hidden;
+
+  &__item {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.24rem;
+    padding: 0.5rem 0.5rem;
+    position: relative;
+
+    &:active {
+      background: #f7f8fa;
+    }
+  }
+
+  &__icon {
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #eef4ff;
+    color: $blue;
+    font-size: 0.85rem;
+    flex: none;
+  }
+
+  &__label {
+    @include sc(0.68rem, #333);
+    font-weight: 500;
+  }
+
+  &__badge {
+    margin-left: auto;
+  }
+
+  &__arrow {
+    color: #c8c9cc;
+    font-size: 0.7rem;
+    margin-left: 0.1rem;
+  }
+}
+
 .profile-page {
   width: 100%;
   overflow-x: hidden; /* 隐藏水平滚动条 */

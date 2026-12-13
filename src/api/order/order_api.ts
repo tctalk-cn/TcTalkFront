@@ -25,14 +25,49 @@ export async function useFindPendingVipOrderDetail(orderId: string, orderNo: str
 }
 
 /**
+ * 订单列表附加筛选条件
+ */
+export interface OrderQueryOptions {
+    /** 关键字：订单号 / 商品名称 */
+    keyword?: string;
+    /** 下单时间起（时间戳，毫秒） */
+    startTime?: number;
+    /** 下单时间止（时间戳，毫秒） */
+    endTime?: number;
+}
+
+/**
  * 查询用户订单
  */
-export async function useLoadOrders(beginOrderId: string, pageSize: number,orderStatuses:number[]){
+export async function useLoadOrders(beginOrderId: string, pageSize: number, orderStatuses: number[], options: OrderQueryOptions = {}) {
     return await http.get<{
         code: string,
         message: string,
         data: OrderDTO[],
-    }>("/oms_api/order/loadOrders", {beginOrderId, pageSize,orderStatuses});
+    }>("/oms_api/order/loadOrders", {
+        beginOrderId,
+        pageSize,
+        orderStatuses,
+        keyword: options.keyword || undefined,
+        startTime: options.startTime,
+        endTime: options.endTime,
+    });
+}
+
+/**
+ * 订单中心顶部状态数量
+ */
+export async function useOrderStatusSummary() {
+    return await http.get<{
+        code: string,
+        message: string,
+        data: {
+            waitPayCount: number,
+            paidCount: number,
+            closedCount: number,
+            totalCount: number,
+        },
+    }>("/oms_api/order/statusSummary", {});
 }
 
 /**
@@ -66,6 +101,39 @@ export async function useLoadCommentOrders(beginOrderId: string, pageSize: numbe
         message: string,
         data: OrderDTO[],
     }>("/oms_api/order/loadCommentOrders", {beginOrderId, pageSize});
+}
+
+/**
+ * 查询（必要时初始化）专辑单张购买的 SKU
+ * 价格由后端按专辑收费配置返回，前端不传价
+ */
+export async function useAlbumSku(albumId: string | number, creatorMemberId: string | number, albumName?: string) {
+    return await http.get<{
+        code: string,
+        message: string,
+        data: {
+            albumId: string,
+            creatorMemberId: string,
+            skuId: string,
+            productId: string,
+            productName: string,
+            skuName: string,
+            originPrice: number,
+            price: number,
+            feeType: string,
+        }
+    }>("/oms_api/order/album/sku", {albumId, creatorMemberId, albumName});
+}
+
+/**
+ * 创建专辑购买订单
+ */
+export async function useCreateAlbumOrder(params: { orderType: string, skuId: string, orderSource?: string }) {
+    return await http.post<{
+        code: string,
+        message: string,
+        data: OrderDTO,
+    }>("/oms_api/order/create/", params);
 }
 
 

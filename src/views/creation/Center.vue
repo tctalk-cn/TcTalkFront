@@ -3,6 +3,9 @@
     <HeaderTop go-back="true" :head-title="profileTitle" go-back-url="/member">
       <!-- 其他插槽内容... -->
       <template #actions>
+        <van-badge :content="teamPendingCount" :show-zero="false">
+          <van-icon class="action-button" name="friends-o" @click="goTeamInvitations"/>
+        </van-badge>
         <van-icon class="action-button" name="newspaper-o"/>
       </template>
     </HeaderTop>
@@ -65,13 +68,14 @@
 </template>
 <script setup lang="ts">
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
-import {ref, watch} from "vue";
+import {onMounted, ref, watch} from "vue";
 import {storeToRefs} from "pinia";
 import {showToast} from "vant";
 import {useProfileStore} from "@/stores/member_store.ts";
 import {useRoute, useRouter} from "vue-router";
 import {Pages} from "@/router/pages";
 import UploadPopup from "@/views/creation/components/UploadPopup.vue";
+import {useTeamInvitePendingCount} from "@/api/creation/creator_team_api.ts";
 
 const profileTitle = ref("创作中心");
 
@@ -105,6 +109,19 @@ const profileTabs: CenterTab[] = [
   {id: 8, label: '更多', name: 'more', icon: 'more-o'},
 ];
 const showUpload = ref(false);
+
+// 团队邀请待处理数（角标）
+const teamPendingCount = ref(0);
+const goTeamInvitations = () => router.push('/teamInvitations');
+const loadTeamPending = async () => {
+  try {
+    const {data} = await useTeamInvitePendingCount();
+    teamPendingCount.value = Number(data || 0);
+  } catch (e) {
+    teamPendingCount.value = 0;
+  }
+};
+onMounted(() => loadTeamPending());
 
 // 根据当前路由反查高亮的 tab，避免首次进入时没有选中项
 const getTabNameByRoute = (routeName?: string | symbol | null) => {

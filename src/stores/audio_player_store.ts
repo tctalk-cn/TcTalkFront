@@ -1,11 +1,47 @@
 import {defineStore} from "pinia";
 import {useIncrPlayCount, useListMediaByAlbum, useQueryMediaById} from "@/api/creation/video_api.ts";
+import {usePlayAuth} from "@/api/creation/charge_api.ts";
+import type {AlbumPlayAuth} from "@/models/charge.ts";
 import {reportMemberBehavior} from "@/api/member/behavior_api.ts";
 import {getBehaviorAttribution, type BehaviorAttribution} from "@/utils/behavior_tracking.ts";
 import {normalizeMediaSrc} from "@/utils/media_url.ts";
 
 /** 同一次会话里，同一个作品只上报一次播放数，避免暂停/续播/来回切页重复计数 */
 const reportedPlayIds = new Set<string>();
+
+/** 播放鉴权结果缓存：同一集短时间内只问一次后端，会员状态变化后最多 60 秒自动失效 */
+const playAuthCache = new Map<string, { auth: AlbumPlayAuth; expireAt: number }>();
+const PLAY_AUTH_CACHE_MILLIS = 60_000;
+
+/**
+ * 取播放鉴权；接口异常时返回 null，让调用方按原有逻辑兜底，
+ * 避免鉴权服务抖动把免费内容也拦下来
+ */
+const getPlayAuthCached = async (albumId?: string, mediaId?: string): Promise<AlbumPlayAuth | null> => {
+  if (!albumId || !mediaId) return null;
+  const key = `${albumId}:${mediaId}`;
+  const cached = playAuthCache.get(key);
+  if (cached && cached.expireAt > Date.now()) return cached.auth;
+  try {
+    const {data} = await usePlayAuth(albumId, mediaId);
+    if (data) {
+      playAuthCache.set(key, {auth: data, expireAt: Date.now() + PLAY_AUTH_CACHE_MILLIS});
+      return data;
+    }
+  } catch {
+    // 鉴权接口失败不阻塞播放
+  }
+  return null;
+};
+
+/** 付费墙状态：DENY 时由页面据此弹出会员/购买引导 */
+export interface AudioPaywall {
+  albumId: string;
+  mediaId: string;
+  reason: string;
+  feeType?: string;
+  price?: number;
+}
 
 /** 本地预览时接口可能挂起，短超时后直接模拟播放 */
 const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>
@@ -91,6 +127,10 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
     native: false,
     /** 组件监听该值执行跳转 */
     seekRequest: -1,
+    /** 当前播放内容被付费墙挡住（DENY）时的信息 */
+    paywall: null as AudioPaywall | null,
+    /** 当前播放的是试听片段（TRAIL） */
+    trial: false,
   }),
   getters: {
     hasTrack: (state) => !!state.track,
@@ -105,6 +145,34 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
       this.native = v;
     },
     async playTrack(track: AudioTrack) {
+      // 付费内容先过一遍播放鉴权：列表/详情接口里的原始音源不能成为绕开付费墙的入口
+      const auth = await getPlayAuthCached(track.albumId, track.mediaId);
+      if (auth?.authType === 'DENY') {
+        this.track = {...track, src: ''};
+        this.currentTime = 0;
+        this.duration = track.duration || 0;
+        this.playing = false;
+        this.loading = false;
+        this.error = '';
+        this.demo = false;
+        this.trial = false;
+        this.paywall = {
+          albumId: String(track.albumId || ''),
+          mediaId: String(track.mediaId || ''),
+          reason: auth.reason || '',
+          feeType: auth.feeType,
+          price: auth.price,
+        };
+        return;
+      }
+      if (auth) {
+        this.paywall = null;
+        this.trial = auth.authType === 'TRAIL';
+        // 试听片段：优先用列表里已下发的签名 HLS（解析器会按同一套鉴权切片），没有再退回后端给的试听地址
+        if (auth.authType === 'TRAIL' && auth.playUrl && !track.src) {
+          track = {...track, src: auth.playUrl};
+        }
+      }
       // 同一集：接着上次的位置播放/暂停，不因为传入的 src 变了就从头开始
       if (this.track
           && String(this.track.id) === String(track.id)
@@ -233,6 +301,9 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
       this.demo = false;
       this.error = "";
       this.loading = false;
+      // 换集时先清掉上一集的付费墙状态，本集的鉴权结果在真正播放时再拉
+      this.paywall = null;
+      this.trial = false;
     },
     /** 播放/暂停：按钮永远可点。恢复播放时先清掉上次的错误，必要时重新换取音源地址 */
     async toggle() {
@@ -245,6 +316,11 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
       if (!this.track.src || isStaleSrc(this.track.src) || isGatewaySrc(this.track.src)) {
         await this.ensureSource();
       }
+      // 换源时又被打回 DENY（仍是未解锁状态）：保持暂停，把引导交给页面
+      if (this.paywall && String(this.paywall.mediaId) === String(this.track.mediaId)) {
+        this.playing = false;
+        return;
+      }
       this.playing = true;
       void this.markPlayed();
     },
@@ -255,6 +331,34 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
     async ensureSource() {
       const track = this.track;
       if (!track || !track.mediaId || !track.creatorMemberId) return;
+      // 换源前再确认一次权限：会员到期、退款等情况下缓存里的原始地址不能继续用
+      const auth = await getPlayAuthCached(track.albumId, track.mediaId);
+      if (auth?.authType === 'DENY') {
+        this.paywall = {
+          albumId: String(track.albumId || ''),
+          mediaId: String(track.mediaId || ''),
+          reason: auth.reason || '',
+          feeType: auth.feeType,
+          price: auth.price,
+        };
+        this.trial = false;
+        this.playing = false;
+        this.track = {...this.track, src: ''};
+        return;
+      }
+      if (auth) {
+        this.paywall = null;
+        this.trial = auth.authType === 'TRAIL';
+        // 试听：已有签名 HLS 就继续用，没有才退回后端下发的试听地址
+        if (this.trial && auth.playUrl && !track.src) {
+          if (this.track?.id === track.id) {
+            this.track = {...this.track, src: normalizeMediaSrc(auth.playUrl)};
+          }
+          return;
+        }
+        // 试听且已有地址：交给解析器限制，不覆盖
+        if (this.trial) return;
+      }
       if (track.src && !isStaleSrc(track.src) && !isGatewaySrc(track.src)) return;
       try {
         const src = await withTimeout(
@@ -345,6 +449,8 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
       this.currentTime = 0;
       this.demo = false;
       this.expanded = false;
+      this.paywall = null;
+      this.trial = false;
     },
   },
   persist: {

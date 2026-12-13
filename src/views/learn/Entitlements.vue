@@ -1,6 +1,6 @@
 <template>
   <div class="entitlement-page">
-    <HeaderTop go-back="true" head-title="我的权益" go-back-url="/learn"/>
+    <HeaderTop go-back="true" variant="light" head-title="我的权益" go-back-url="/learn"/>
 
     <section class="hero-card">
       <div>
@@ -341,3 +341,4 @@ onMounted(load)
   }
 }
 </style>
+

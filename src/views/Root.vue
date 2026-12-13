@@ -41,6 +41,8 @@
         </van-tabbar-item>
       </van-tabbar>
     </div>
+    <!-- 全局消息气泡：登录后新消息/待确认团队邀请，首次进入弹出提醒 -->
+    <MessageBubble/>
   </div>
 </template>
 
@@ -52,6 +54,7 @@ import {showToast} from "vant";
 import {useAudioPlayerStore} from "@/stores/audio_player_store.ts";
 import {useRecommendStore} from "@/stores/recommend_store.ts";
 import {useListMediaByAlbum} from "@/api/creation/video_api.ts";
+import MessageBubble from "@/components/common/MessageBubble.vue";
 
 const route = useRoute();
 const router = useRouter();

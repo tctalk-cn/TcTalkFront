@@ -70,20 +70,22 @@ export async function useListBgm(channel?: string, category?: string) {
         message: string,
         data: BgmTrack[],
     }>("/creation_api/media/creation/bgm/list", {
-        params: {
-            channel: channel || undefined,
-            category: category || undefined,
-        },
+        // http.get 的第二个参数就是 query 参数本身，不能再包一层 params，
+        // 否则会被序列化成 params[channel]=video&params[category]=清新，后端取不到值，筛选永远是全量
+        channel: channel || undefined,
+        category: category || undefined,
     });
 }
 
-/** 曲库筛选面板：频道、分类及数量 */
-export async function useBgmFilters() {
+/** 曲库筛选面板：频道、分类及数量；传 channel 时分类只统计该频道下的曲目 */
+export async function useBgmFilters(channel?: string) {
     return await http.get<{
         code: number,
         message: string,
         data: BgmFilters,
-    }>("/creation_api/media/creation/bgm/filters");
+    }>("/creation_api/media/creation/bgm/filters", {
+        channel: channel || undefined,
+    });
 }
 
 /**

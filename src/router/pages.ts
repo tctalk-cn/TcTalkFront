@@ -110,6 +110,8 @@ export const Pages = {
     serviceCenter:'serviceCenter',
     manuscripts:'manuscripts',
     favorites:'favorites',
+    messageCenter:'messageCenter',
+    teamInvitations:'teamInvitations',
     vipCard:'vipCard',
     download:'download',
     // 我的-个性装扮 / 必火推广

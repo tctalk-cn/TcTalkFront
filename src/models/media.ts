@@ -31,4 +31,6 @@ export interface MediaData {
     albumId: string;
     albumName: string;
     permissions: number;
+    /** 播放鉴权结果：FULL 完整可播 / TRAIL 试听 / DENY 需付费，用于列表「锁 / 试听」角标 */
+    payAuthType?: 'FULL' | 'TRAIL' | 'DENY' | string;
 }

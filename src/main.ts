@@ -30,6 +30,7 @@ import {
     TabbarItem, Tabs,
     Toast, Dialog, Notify, ImagePreview,
     ActionBar, ActionBarIcon, ActionBarButton,
+    Badge,
     BackTop,
     PullRefresh,
     List,
@@ -84,6 +85,7 @@ app.use(Grid);
 app.use(GridItem);
 // icon图标
 app.use(Icon);
+app.use(Badge);
 // panel面板
 // app.use(Panel);
 // 倒计时

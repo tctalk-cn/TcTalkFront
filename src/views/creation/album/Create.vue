@@ -113,10 +113,20 @@
 
     <!--更多设置-->
     <section class="album-create__card">
-      <header class="form-row">
+      <header class="form-row" @click="openTeamPicker">
         <span class="form-row__label">创作团队</span>
-        <van-icon name="plus" class="form-row__arrow form-row__arrow--plus"/>
+        <span class="form-row__value ellipsis" :class="{placeholder: !teamAccepted.length}">
+          {{ !isEdit ? '创建后可编辑并邀请成员' : (teamAccepted.filter(m=>m.role!=='OWNER').length ? `${teamAccepted.filter(m=>m.role!=='OWNER').length} 位协作者` : '邀请协作者，需对方同意') }}
+        </span>
+        <van-icon name="arrow" class="form-row__arrow"/>
       </header>
+      <div class="team-chips" v-if="teamAccepted.length">
+        <span class="team-chip" v-for="m in teamAccepted" :key="m.memberId">
+          <img :src="m.avatarUrl || defaultAvatarUrl" class="team-chip__avatar" alt=""/>
+          <span class="team-chip__name">{{ m.nickname }}</span>
+          <van-icon v-if="m.role !== 'OWNER'" name="cross" class="team-chip__x" @click.stop="removeTeamMember(m.memberId, false)"/>
+        </span>
+      </div>
       <header class="form-row">
         <span class="form-row__label">是否原创</span>
         <van-switch v-model="draftAlbumInfo.original" size="1.1rem"/>
@@ -226,6 +236,61 @@
         </div>
       </div>
     </van-popup>
+    <!--创作团队管理：命名 + 邀请(需对方同意)-->
+    <van-popup v-model:show="showTeamPicker" position="bottom" round :style="{height: '72%'}" class="team-popup">
+      <div class="popup-header">
+        <span>创作团队</span>
+        <van-icon name="cross" class="popup-header__close" @click="showTeamPicker = false"/>
+      </div>
+      <div class="team-body">
+        <van-loading v-if="teamLoading" size="1rem" class="team-loading">加载团队中…</van-loading>
+        <template v-else-if="teamId">
+          <van-field v-model="teamNameInput" label="团队名称" placeholder="给团队起个名字" maxlength="20"
+                     @blur="saveTeamName"/>
+
+          <van-field v-model="teamUidInput" label="邀请成员" placeholder="输入对方会员 UID"
+                     @keyup.enter="addTeamByUid">
+            <template #button>
+              <van-button size="small" type="primary" :loading="teamSearching" @click="addTeamByUid">邀请</van-button>
+            </template>
+          </van-field>
+          <van-field v-model="teamRemarkInput" label="邀请说明" placeholder="选填，如：负责《动物世界》配音" maxlength="100"
+                     type="textarea" rows="2" autosize/>
+          <p class="team-tip">邀请会自动带上本专辑《{{ draftAlbumInfo?.name || '当前专辑' }}》，对方能看到是为哪张专辑、什么事邀请；同意后才正式加入。</p>
+
+          <div class="team-list" v-if="teamAccepted.length">
+            <div class="team-list__head">已加入 {{ teamAccepted.length }} 人</div>
+            <div class="team-row" v-for="m in teamAccepted" :key="m.memberId">
+              <img :src="m.avatarUrl || defaultAvatarUrl" class="team-row__avatar" alt=""/>
+              <div class="team-row__info">
+                <b>{{ m.nickname }}<span v-if="m.role === 'OWNER'" class="team-tag">负责人</span></b>
+                <i v-if="m.uid">UID {{ m.uid }}</i>
+              </div>
+              <van-icon v-if="m.role !== 'OWNER'" name="delete-o" class="team-row__del" @click="removeTeamMember(m.memberId, false)"/>
+            </div>
+          </div>
+
+          <div class="team-list" v-if="teamPending.length">
+            <div class="team-list__head">邀请中 {{ teamPending.length }} 人（待同意）</div>
+            <div class="team-row" v-for="m in teamPending" :key="m.memberId">
+              <img :src="m.avatarUrl || defaultAvatarUrl" class="team-row__avatar" alt=""/>
+              <div class="team-row__info">
+                <b>{{ m.nickname }}<span class="team-tag team-tag--pending">邀请中</span></b>
+                <i v-if="m.uid">UID {{ m.uid }}</i>
+                <i v-if="m.remark" class="team-row__remark">备注：{{ m.remark }}</i>
+              </div>
+              <van-icon name="delete-o" class="team-row__del" @click="removeTeamMember(m.memberId, true)"/>
+            </div>
+          </div>
+
+          <van-empty v-if="!teamAccepted.length && !teamPending.length" image="search" description="还没有团队成员"/>
+        </template>
+        <van-empty v-else image="error" description="团队初始化失败，请稍后重试"/>
+      </div>
+      <div class="popup-footer">
+        <van-button type="primary" round block @click="closeTeamPicker">完成</van-button>
+      </div>
+    </van-popup>
     <!--收费方式选择-->
     <van-popup v-model:show="showFeePicker" position="bottom" round class="charge-popup">
       <div class="popup-header">
@@ -241,7 +306,10 @@
             @click="selectFeeType(option)"
         >
           <div class="fee-option__main">
-            <span class="fee-option__name">{{ option.text }}</span>
+            <span class="fee-option__name">
+              {{ option.text }}
+              <em v-if="option.recommend" class="fee-option__badge">推荐</em>
+            </span>
             <span class="fee-option__desc">{{ option.desc }}</span>
             <span v-if="option.disabled" class="fee-option__lock">{{ option.lockText }}</span>
           </div>
@@ -408,11 +476,22 @@ import Loading from "@/components/common/Loading.vue";
 import {storeToRefs} from "pinia";
 import {useRoute, useRouter} from "vue-router";
 import {useAlbumStore} from "@/stores/album_store.ts";
+import {useProfileStore} from "@/stores/member_store.ts";
 import {showToast} from "vant";
 import axios from "axios";
 import {Album, AlbumCreator} from "@/models/album.ts";
 import {ChargeQualification} from "@/models/charge.ts";
 import {Pages} from "@/router/pages.ts";
+import {useMemberById, useMemberByUid} from "@/api/member/member_api.ts";
+import {
+  useEnsureTeam,
+  useTeamInfo,
+  useTeamMembers,
+  useInviteTeamMember,
+  useRemoveTeamMember,
+  useUpdateTeamInfo,
+} from "@/api/creation/creator_team_api.ts";
+import defaultAvatarUrl from "@/assets/images/avatar_default.png";
 
 const {
   uploadCover,
@@ -436,6 +515,177 @@ const route = useRoute();
 const albumId = route.query.albumId as string | undefined;
 const albumCreatorMemberId = route.query.albumCreatorMemberId as string | undefined;
 const isEdit = ref(Boolean(albumId));
+
+const {memberInfo} = storeToRefs(useProfileStore());
+
+// ---------------- 创作团队（团队命名 + 邀请需对方同意） ----------------
+interface TeamMember {
+  memberId: string;
+  uid: string;
+  nickname: string;
+  avatarUrl: string;
+  role: string;
+  remark?: string;
+  albumTitle?: string;
+}
+const showTeamPicker = ref(false);
+const teamId = ref<string | number | null>(null);
+const teamNameInput = ref("");
+const teamAccepted = ref<TeamMember[]>([]);
+const teamPending = ref<TeamMember[]>([]);
+const teamLoading = ref(false);
+const teamUidInput = ref("");
+const teamRemarkInput = ref("");
+const teamSearching = ref(false);
+
+// 已加入成员同步到草稿的 creatorTeamMemberIds（负责人=作者，不单列）
+const syncTeamToDraft = () => {
+  draftAlbumInfo.value.creatorTeamMemberIds = teamAccepted.value
+      .filter(m => m.role !== 'OWNER')
+      .map(m => m.memberId).join(",");
+};
+
+const toTeamMember = (raw: any, profile?: any): TeamMember => ({
+  memberId: String(raw.memberId),
+  uid: profile?.uid || "",
+  nickname: profile?.nickname || ("用户" + raw.memberId),
+  avatarUrl: profile?.avatarUrl || "",
+  role: raw.role || "MEMBER",
+  remark: raw.inviteRemark || "",
+  albumTitle: raw.albumTitle || "",
+});
+
+const loadTeamMembers = async () => {
+  if (!teamId.value) return;
+  const {data} = await useTeamMembers(teamId.value);
+  const accepted: TeamMember[] = [];
+  const pending: TeamMember[] = [];
+  const rows = data ?? [];
+  await Promise.all(rows.map(async (raw: any) => {
+    let profile: any = null;
+    try {
+      const res = await useMemberById(String(raw.memberId));
+      profile = res?.data;
+    } catch (e) {
+      // 单个资料失败不影响列表
+    }
+    const item = toTeamMember(raw, profile);
+    if (raw.status === 'PENDING') pending.push(item);
+    else if (raw.role === 'OWNER' || raw.status === 'ACCEPTED') accepted.push(item);
+  }));
+  teamAccepted.value = accepted;
+  teamPending.value = pending;
+  syncTeamToDraft();
+};
+
+const initTeam = async () => {
+  if (!albumId) return;
+  teamLoading.value = true;
+  try {
+    const {data: tid} = await useEnsureTeam(albumId, teamNameInput.value || undefined);
+    teamId.value = tid ?? null;
+    if (teamId.value) {
+      const {data: info} = await useTeamInfo(teamId.value);
+      if (info?.teamName) teamNameInput.value = info.teamName;
+      await loadTeamMembers();
+    }
+  } catch (e) {
+    showToast("团队加载失败");
+  } finally {
+    teamLoading.value = false;
+  }
+};
+
+const openTeamPicker = async () => {
+  if (!isEdit.value) {
+    showToast("专辑创建后可编辑创作团队并邀请成员");
+    return;
+  }
+  showTeamPicker.value = true;
+  await initTeam();
+};
+
+const saveTeamName = async () => {
+  const name = teamNameInput.value.trim();
+  if (!teamId.value || !name) return;
+  try {
+    await useUpdateTeamInfo(teamId.value, name);
+    showToast("团队名称已保存");
+  } catch (e) {
+    showToast("保存失败");
+  }
+};
+
+const closeTeamPicker = async () => {
+  await saveTeamName();
+  showTeamPicker.value = false;
+};
+
+const removeTeamMember = async (memberId: string, isPending = false) => {
+  if (!teamId.value) return;
+  try {
+    await useRemoveTeamMember(teamId.value, memberId);
+    if (isPending) teamPending.value = teamPending.value.filter(m => String(m.memberId) !== String(memberId));
+    else teamAccepted.value = teamAccepted.value.filter(m => String(m.memberId) !== String(memberId));
+    syncTeamToDraft();
+    showToast(isPending ? "已撤销邀请" : "已移出团队");
+  } catch (e) {
+    showToast("操作失败");
+  }
+};
+
+const addTeamByUid = async () => {
+  const uid = teamUidInput.value.trim();
+  if (!uid) {
+    showToast("请输入成员 UID");
+    return;
+  }
+  if (!teamId.value) {
+    await initTeam();
+    if (!teamId.value) {
+      showToast("请先保存专辑后再邀请");
+      return;
+    }
+  }
+  teamSearching.value = true;
+  try {
+    const data = await useMemberByUid(uid);
+    if (!data || !data.id) {
+      showToast("未找到该 UID 对应的用户");
+      return;
+    }
+    if (memberInfo.value?.id && String(data.id) === String(memberInfo.value.id)) {
+      showToast("作者本人无需加入团队");
+      return;
+    }
+    const exists = [...teamAccepted.value, ...teamPending.value].some(m => String(m.memberId) === String(data.id));
+    if (exists) {
+      showToast("该成员已在团队或邀请中");
+      return;
+    }
+    const {data: ok} = await useInviteTeamMember(
+        teamId.value!, String(data.id), albumId, teamRemarkInput.value.trim() || undefined);
+    if (!ok) {
+      showToast("邀请发起失败，请稍后重试");
+      return;
+    }
+    teamPending.value.push({
+      memberId: String(data.id),
+      uid: data.uid || uid,
+      nickname: data.nickname || ("用户" + data.id),
+      avatarUrl: data.avatarUrl || "",
+      role: "MEMBER",
+      remark: teamRemarkInput.value.trim(),
+    });
+    teamUidInput.value = "";
+    teamRemarkInput.value = "";
+    showToast("邀请已发送，等待对方在消息中心/创作中心同意");
+  } catch (e) {
+    showToast("邀请失败，请稍后重试");
+  } finally {
+    teamSearching.value = false;
+  }
+};
 
 const profileTitle = ref(isEdit.value ? "编辑专辑" : "创建专辑");
 const fileList = ref([]);
@@ -663,20 +913,22 @@ const confirmTrialStrategy = () => {
 const feeTypeOptions = computed(() => {
   const eligible = Boolean(qualification.value?.eligible);
   return [
-    {text: '免费', value: 'FREE', desc: '所有用户均可收听', disabled: false, lockText: ''},
-    {
-      text: '付费专辑',
-      value: 'PAID',
-      desc: '用户购买后收听，可设置前 N 集免费',
-      disabled: !eligible,
-      lockText: '需开通付费资格'
-    },
+    {text: '免费', value: 'FREE', desc: '所有用户均可收听', disabled: false, lockText: '', recommend: false},
     {
       text: 'VIP会员专享',
       value: 'VIP',
-      desc: '仅会员可收听，非会员试听片段',
+      desc: '会员畅听，非会员试听引流（推荐，走会员制）',
       disabled: !eligible,
-      lockText: '需开通付费资格'
+      lockText: '需开通付费资格',
+      recommend: true
+    },
+    {
+      text: '付费专辑',
+      value: 'PAID',
+      desc: '单张购买解锁；会员期内同样可听，购买作为长期权益',
+      disabled: !eligible,
+      lockText: '需开通付费资格',
+      recommend: false
     },
   ];
 });
@@ -686,8 +938,8 @@ const feeTypeText = computed(() => {
 });
 const feeTip = computed(() => {
   const value = draftAlbumInfo.value.feeType || 'FREE';
-  if (value === 'PAID') return '付费专辑：用户需购买后收听，创建后可在专辑数据页查看收益';
-  if (value === 'VIP') return 'VIP会员专享：仅会员可收听，非会员试听片段';
+  if (value === 'PAID') return '付费专辑：单张购买解锁，会员期内也可畅听；建议配合试听策略引流';
+  if (value === 'VIP') return 'VIP会员专享：会员畅听，非会员试听片段后引导开通会员';
   return '免费：所有用户均可收听';
 });
 const rulePercent = (rule: { current: number; target: number }) => {
@@ -862,6 +1114,9 @@ const create = async () => {
   albumCreate.original = draftAlbumInfo.value.original;
   albumCreate.intellectualPromise = draftAlbumInfo.value.intellectualPromise;
   albumCreate.attributeValues = attrWithVals.value;
+  // 团队邀请制下，accepted 成员已由弹窗同步到 draftAlbumInfo.creatorTeamMemberIds
+  syncTeamToDraft();
+  albumCreate.creatorTeamMemberIds = draftAlbumInfo.value.creatorTeamMemberIds;
   // 编辑模式：只提交可编辑字段，避免把列表里的统计数据（播放量/订阅数等）一并回写
   if (isEdit.value) {
     const draft = draftAlbumInfo.value;
@@ -898,6 +1153,7 @@ const create = async () => {
       trialSeconds: 0,
       trialRule: draft.trialRule,
       attributeValues: attrWithVals.value,
+      creatorTeamMemberIds: draft.creatorTeamMemberIds,
     } as Album;
     await updateAlbum(updatePayload);
     showToast("保存成功");
@@ -919,9 +1175,37 @@ const loadAlbumForEdit = async () => {
   try {
     await queryAlbum(albumCreatorMemberId, albumId);
     const info = albumInfo.value;
+    if (!info || !info.id) {
+      showToast("专辑信息加载失败");
+      return;
+    }
     Object.assign(draftAlbumInfo.value, info);
     draftAlbumInfo.value.feeType = info.feeType || 'FREE';
     draftAlbumInfo.value.paid = draftAlbumInfo.value.feeType !== 'FREE';
+    // 后端只存 code，编辑页模板读的是 xxxText / channelName，这里回填展示文案并同步选择器，
+    // 否则声音类型/时长类型/更新频率/分类 会显示为空
+    const voiceOpt = voiceTypeOptions.find(o => o.value === info.voiceType);
+    if (voiceOpt) {
+      draftAlbumInfo.value.voiceTypeText = voiceOpt.text;
+      selectedVoiceType.value = [voiceOpt.value];
+    }
+    const durationOpt = durationTypeOptions.find(o => o.value === info.durationType);
+    if (durationOpt) {
+      draftAlbumInfo.value.durationTypeText = durationOpt.text;
+      selectedDurationType.value = [durationOpt.value];
+    }
+    const freqOpt = updatePreferenceOptions.find(o => o.value === info.updateFrequencyType);
+    if (freqOpt) {
+      draftAlbumInfo.value.updateFrequencyTypeText = freqOpt.text;
+      selectedUpdatePreference.value = [freqOpt.value];
+    }
+    // 分类：响应带 channelId 但无 channelName，用频道列表补名称并同步弹窗选中态
+    const channel = allChannels.value.find((c: any) => String(c.id) === String(info.channelId));
+    if (channel) {
+      draftAlbumInfo.value.channelName = channel.name;
+      selectedChannelId.value = channel.id;
+      selectedChannelName.value = channel.name;
+    }
     // 收费配置单独存储，回填价格与试听集数
     try {
       const chargeConfig = await queryChargeConfig(albumId);
@@ -941,9 +1225,11 @@ const loadAlbumForEdit = async () => {
       }
     } catch (e) {
       // 配置不存在时使用专辑上的默认值
+      draftAlbumInfo.value.price = Number(info.price || draftAlbumInfo.value.price || 0);
     }
     attrWithVals.value = info.attributeValues ?? [];
     draftAlbumInfo.value.attributeValues = attrWithVals.value;
+    // 创作团队走独立实体 + 邀请制，打开「创作团队」弹窗时再 ensureTeam 懒加载，这里不预取
     if (info.coverUrl) {
       fileList.value = [{
         url: absoluteCoverUrl(info.coverUrl),
@@ -962,6 +1248,12 @@ const loadAlbumForEdit = async () => {
 // 非编辑模式下清掉上次留在 localStorage / store 里的草稿和本地选择状态
 const resetLocalForm = () => {
   fileList.value = [];
+  teamId.value = null;
+  teamNameInput.value = "";
+  teamAccepted.value = [];
+  teamPending.value = [];
+  teamUidInput.value = "";
+  showTeamPicker.value = false;
   selectedChannelId.value = null;
   selectedChannelName.value = null;
   selectedUpdatePreference.value = [updatePreferenceOptions[0].value];
@@ -1404,9 +1696,22 @@ const onChange = (val: boolean) => {
   }
 
   &__name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.24rem;
     font-size: 0.9rem;
     font-weight: 500;
     color: var(--ac-text, #1c2533);
+  }
+
+  &__badge {
+    padding: 0.02rem 0.28rem;
+    border-radius: 0.5rem;
+    font-size: 0.6rem;
+    font-style: normal;
+    font-weight: 600;
+    color: #8a5a17;
+    background: linear-gradient(135deg, #ffe9bd, #ffd08a);
   }
 
   &__desc {
@@ -1693,5 +1998,155 @@ const onChange = (val: boolean) => {
   background: transparent;
   font-size: 0.78rem;
   color: #6d7684;
+}
+
+/* 创作团队：卡片内 chips */
+.team-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0 0 0.6rem;
+}
+
+.team-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  padding: 0.16rem 0.5rem 0.16rem 0.16rem;
+  border-radius: 999px;
+  background: var(--ac-inset-bg, #f5f7fb);
+  font-size: 0.72rem;
+  color: var(--ac-text, #25272c);
+
+  &__avatar {
+    width: 1.2rem;
+    height: 1.2rem;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #e6ebf2;
+  }
+
+  &__name {
+    max-width: 5.5rem;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__x {
+    font-size: 0.72rem;
+    color: #98a2b3;
+  }
+}
+
+/* 创作团队弹层 */
+.team-popup {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  .popup-header {
+    flex: none;
+  }
+}
+
+.team-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.6rem 0.9rem;
+}
+
+.team-tip {
+  margin: 0.5rem 0 0.2rem;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--ac-text-sub, #8a93a3);
+}
+
+.team-loading {
+  display: flex;
+  justify-content: center;
+  padding: 2rem 0;
+}
+
+.team-tag {
+  margin-left: 0.3rem;
+  padding: 0.04rem 0.28rem;
+  border-radius: 999px;
+  font-size: 0.6rem;
+  font-weight: 400;
+  color: #f75b52;
+  background: rgba(247, 91, 82, 0.1);
+
+  &--pending {
+    color: #ff9a45;
+    background: rgba(255, 154, 69, 0.12);
+  }
+}
+
+.team-list {
+  margin-top: 0.5rem;
+
+  &__head {
+    padding: 0.2rem 0 0.4rem;
+    font-size: 0.72rem;
+    color: #98a2b3;
+  }
+}
+
+.team-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--hairline, rgba(20, 32, 56, 0.06));
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &__avatar {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #e6ebf2;
+    flex: none;
+  }
+
+  &__info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+
+    b {
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--ac-text, #25272c);
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    i {
+      font-style: normal;
+      font-size: 0.68rem;
+      color: #98a2b3;
+    }
+
+    i.team-row__remark {
+      margin-top: 0.1rem;
+      color: #5b6b83;
+      word-break: break-all;
+    }
+  }
+
+  &__del {
+    flex: none;
+    font-size: 1rem;
+    color: #c2c9d4;
+  }
 }
 </style>

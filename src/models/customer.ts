@@ -182,3 +182,103 @@ export interface CsOrderCardExt {
      */
     refundStatus?: number;
 }
+
+/**
+ * 专辑卡片消息扩展信息，msgType=ALBUM 时写入 extJson
+ */
+export interface CsAlbumCardExt {
+    /**
+     * 专辑ID
+     */
+    albumId?: number;
+
+    /**
+     * 专辑名称
+     */
+    albumName?: string;
+
+    /**
+     * 是否付费专辑
+     */
+    paid?: boolean;
+
+    /**
+     * 售价，两位小数字符串
+     */
+    price?: string;
+
+    /**
+     * 计价单位：ALBUM 整张 / 其它按单期
+     */
+    priceUnit?: string;
+
+    /**
+     * 付费类型，如 VIP
+     */
+    feeType?: string;
+
+    /**
+     * 可试听集数
+     */
+    trialEpisodeCount?: number;
+
+    /**
+     * 是否已上架
+     */
+    onSale?: boolean;
+
+    /**
+     * 审核状态：0待审核 1通过 2未通过
+     */
+    auditStatus?: number;
+
+    /**
+     * 审核状态文案
+     */
+    auditText?: string;
+
+    /**
+     * 是否被冻结
+     */
+    frozen?: boolean;
+
+    /**
+     * 冻结原因
+     */
+    frozenReason?: string;
+
+    /**
+     * 累计播放量
+     */
+    viewsCount?: number;
+
+    /**
+     * 订阅人数
+     */
+    subscriptionCount?: number;
+
+    /**
+     * 作品数
+     */
+    worksCount?: number;
+
+    /**
+     * 一级分类名称
+     */
+    categoryName?: string;
+
+    /**
+     * 创作者昵称
+     */
+    creatorNickname?: string;
+
+    /**
+     * 创作者会员ID
+     */
+    creatorMemberId?: number;
+
+    /**
+     * 最近更新时间
+     */
+    updateTime?: string;
+}

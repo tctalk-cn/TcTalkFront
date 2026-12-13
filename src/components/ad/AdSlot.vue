@@ -1,46 +1,76 @@
 <template>
-  <div v-if="ads.length" class="ad-slot" :class="`ad-slot--${layout}`">
-    <div
-        v-for="ad in ads"
-        :key="ad.id"
-        class="ad-card"
-        :class="{
-          'ad-card--media': !!imageOf(ad) && !broken[ad.id],
-          'ad-card--plain': !imageOf(ad) || broken[ad.id],
-        }"
-        @click="handleClick(ad)"
-    >
-      <div v-if="imageOf(ad) && !broken[ad.id]" class="ad-card__cover" :style="coverStyle(ad)">
-        <img
-            class="ad-card__img"
-            :src="imageOf(ad)"
-            :alt="ad.name"
-            @error="broken[ad.id] = true"
-        />
-        <span class="ad-card__badge">{{ badgeOf(ad) }}</span>
-      </div>
+  <div
+      v-if="ads.length"
+      class="ad-slot"
+      :class="[`ad-slot--${layout}`, activeAd ? effectClass(activeAd) : '']"
+      @mouseenter="paused = true"
+      @mouseleave="paused = false"
+  >
+    <div class="ad-slot__viewport" :class="`ad-slot__viewport--${dots.length > 1 ? 'multi' : 'single'}`">
+      <Transition :name="transitionName">
+        <div
+            v-if="activeAd"
+            :key="activeAd.id"
+            class="ad-card"
+            :class="{
+              'ad-card--media': !!imageOf(activeAd) && !broken[activeAd.id],
+              'ad-card--plain': !imageOf(activeAd) || broken[activeAd.id],
+              'ad-card--left': elementLayout(activeAd) === 'left',
+              'ad-card--textonly': elementLayout(activeAd) === 'text',
+              [`ad-anim--${animationOf(activeAd)}`]: true,
+            }"
+            :style="themeStyle(activeAd)"
+            @click="handleClick(activeAd)"
+        >
+          <div
+              v-if="imageOf(activeAd) && !broken[activeAd.id]"
+              class="ad-card__cover"
+              :style="coverStyle(activeAd)"
+          >
+            <img
+                class="ad-card__img"
+                :src="imageOf(activeAd)"
+                :alt="activeAd.name"
+                @error="broken[activeAd.id] = true"
+            />
+          </div>
 
-      <div class="ad-card__body">
-        <div class="ad-card__head">
-          <span v-if="!imageOf(ad) || broken[ad.id]" class="ad-card__badge ad-card__badge--inline">
-            {{ badgeOf(ad) }}
-          </span>
-          <h3 class="ad-card__title">{{ ad.name }}</h3>
+          <div class="ad-card__body">
+            <div class="ad-card__head">
+              <span class="ad-card__badge" :class="`ad-card__badge--${badgeStyleOf(activeAd)}`">
+                {{ badgeOf(activeAd) }}
+              </span>
+              <h3 class="ad-card__title">{{ activeAd.name }}</h3>
+            </div>
+            <p v-if="activeAd.contentExt" class="ad-card__desc">{{ activeAd.contentExt }}</p>
+            <div class="ad-card__foot">
+              <span class="ad-card__cta">
+                了解更多
+                <van-icon name="arrow" size="9"/>
+              </span>
+            </div>
+          </div>
         </div>
-        <p v-if="ad.contentExt" class="ad-card__desc">{{ ad.contentExt }}</p>
-        <div class="ad-card__foot">
-          <span class="ad-card__cta">
-            了解更多
-            <van-icon name="arrow" size="9"/>
-          </span>
-        </div>
+      </Transition>
+
+      <!-- 同广告位多条广告：轮播指示点 -->
+      <div v-if="dots.length > 1" class="ad-slot__dots">
+        <button
+            v-for="(dot, index) in dots"
+            :key="dot.id"
+            type="button"
+            class="ad-slot__dot"
+            :class="{ 'ad-slot__dot--active': index === activeIndex }"
+            :aria-label="`第 ${index + 1} 条广告`"
+            @click.stop="select(index)"
+        />
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import {onMounted, reactive, ref, watch} from "vue";
+import {computed, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import {fetchAdsBySlot, reportAdClick, type AdItem} from "@/api/ad/ad_api.ts";
 
@@ -49,29 +79,50 @@ import {fetchAdsBySlot, reportAdClick, type AdItem} from "@/api/ad/ad_api.ts";
  *
  * 用法：
  *   <AdSlot slot-code="home_recommend_banner" layout="banner"/>
- *   <AdSlot slot-code="home_recommend_feed" layout="feed" :limit="2"/>
+ *   <AdSlot slot-code="home_recommend_feed" layout="feed" :limit="3"/>
  *
  * layout: banner 横幅 / card 卡片 / feed 信息流 / text 文字
+ *
+ * 同一个广告位挂了多条广告时会自动轮播（默认 4s 一条，hover 暂停），
+ * 轮播 / 入场动效 / 主题色 / 角标样式全部读广告的 style JSON，与管理端「投放效果」一一对应。
  */
 const props = withDefaults(defineProps<{
   slotCode: string;
   layout?: "banner" | "card" | "feed" | "text";
   limit?: number;
+  /** 关掉轮播就退回纵向平铺列表 */
+  carousel?: boolean;
+  /** 轮播间隔，毫秒 */
+  interval?: number;
 }>(), {
   layout: "banner",
-  limit: 1,
+  limit: 3,
+  carousel: true,
+  interval: 4000,
 });
 
 const router = useRouter();
 const ads = ref<AdItem[]>([]);
 const broken = reactive<Record<string, boolean>>({});
+const activeIndex = ref(0);
+const paused = ref(false);
+let timer: ReturnType<typeof setInterval> | null = null;
+
+const THEME_COLORS: Record<string, string> = {
+  blue: "#2563eb",
+  orange: "#f97316",
+  red: "#e53935",
+  green: "#16a34a",
+  gold: "#c99a2e",
+  purple: "#7c3aed",
+};
 
 const imageOf = (ad: AdItem) => {
   const content = (ad.content || "").trim();
   return /^https?:\/\//i.test(content) ? content : "";
 };
 
-const styleOf = (ad: AdItem): Record<string, string> => {
+const styleOf = (ad: AdItem): Record<string, any> => {
   try {
     return JSON.parse(ad.style || "{}") || {};
   } catch {
@@ -79,19 +130,91 @@ const styleOf = (ad: AdItem): Record<string, string> => {
   }
 };
 
-/** 封面比例：优先用素材宽高，异常值回落到默认比例 */
-const coverStyle = (ad: AdItem) => {
-  const ratio = ad.width && ad.height ? ad.width / ad.height : 0;
-  if (props.layout === "banner") {
-    return {aspectRatio: ratio >= 1.2 && ratio <= 6 ? `${ad.width} / ${ad.height}` : "5 / 2"};
-  }
-  return {aspectRatio: ratio >= 0.8 && ratio <= 2.2 ? `${ad.width} / ${ad.height}` : "16 / 9"};
+const activeAd = computed<AdItem | undefined>(() => ads.value[activeIndex.value]);
+
+/** 轮播时一次只展示一条；关掉轮播或只有一条时也走同一套文案 */
+const dots = computed(() =>
+    props.carousel && ads.value.length > 1 ? ads.value : ads.value.slice(0, 1),
+);
+
+const transitionName = computed(() => {
+  const mode = activeAd.value ? styleOf(activeAd.value).carousel : "slide";
+  const allowed = ["slide", "fade", "zoom", "flip"];
+  return `ad-${allowed.includes(mode) ? mode : "slide"}`;
+});
+
+const animationOf = (ad: AdItem) => {
+  const anim = styleOf(ad).animation || "fade";
+  return ["fade", "slide-up", "zoom", "flip", "bounce"].includes(anim) ? anim : "fade";
+};
+
+const elementLayout = (ad: AdItem) => {
+  const value = styleOf(ad).layout;
+  return ["left", "top", "text"].includes(value) ? value : "top";
+};
+
+const badgeStyleOf = (ad: AdItem) => {
+  const value = styleOf(ad).badgeStyle;
+  return ["dark", "solid", "outline"].includes(value) ? value : "dark";
 };
 
 const badgeOf = (ad: AdItem) => styleOf(ad).badge || "广告";
 
+/** 主题色注入成 CSS 变量，角标 / CTA 按钮跟着变 */
+const themeStyle = (ad: AdItem) => {
+  const theme = styleOf(ad).theme || "blue";
+  const color = THEME_COLORS[theme] || THEME_COLORS.blue;
+  return {"--ad-theme": color};
+};
+
+const effectClass = (ad: AdItem) =>
+    `ad-slot--layout-${elementLayout(ad)} ad-slot--badge-${badgeStyleOf(ad)}`;
+
+/** 封面比例：横幅统一 5:2，轮播切换时高度不会跳 */
+const coverStyle = (ad: AdItem) => {
+  if (props.layout === "banner") {
+    return {aspectRatio: "5 / 2"};
+  }
+  const ratio = ad.width && ad.height ? ad.width / ad.height : 0;
+  return {aspectRatio: ratio >= 0.8 && ratio <= 2.2 ? `${ad.width} / ${ad.height}` : "16 / 9"};
+};
+
+const canRotate = computed(() => props.carousel && ads.value.length > 1);
+
+const select = (index: number) => {
+  activeIndex.value = index;
+  restartTimer();
+};
+
+const startTimer = () => {
+  stopTimer();
+  if (!canRotate.value) return;
+  timer = setInterval(() => {
+    if (paused.value) return;
+    activeIndex.value = (activeIndex.value + 1) % ads.value.length;
+  }, Math.max(1500, props.interval));
+};
+
+const stopTimer = () => {
+  if (timer) {
+    clearInterval(timer);
+    timer = null;
+  }
+};
+
+const restartTimer = () => {
+  if (!canRotate.value) {
+    stopTimer();
+    return;
+  }
+  startTimer();
+};
+
 const load = async () => {
-  ads.value = await fetchAdsBySlot(props.slotCode, props.limit);
+  const list = await fetchAdsBySlot(props.slotCode, props.limit);
+  ads.value = Array.isArray(list) ? list : [];
+  if (activeIndex.value >= ads.value.length) activeIndex.value = 0;
+  restartTimer();
 };
 
 const handleClick = (ad: AdItem) => {
@@ -107,6 +230,7 @@ const handleClick = (ad: AdItem) => {
 
 watch(() => [props.slotCode, props.limit], load);
 onMounted(load);
+onBeforeUnmount(stopTimer);
 </script>
 
 <style lang="scss" scoped>
@@ -115,6 +239,46 @@ onMounted(load);
   flex-direction: column;
   gap: 0.4rem;
   width: 100%;
+}
+
+.ad-slot__viewport {
+  position: relative;
+  display: grid;
+  grid-template-areas:
+    'card'
+    'dots';
+  overflow: hidden;
+
+  /* 轮播时进出场卡片叠在同一格，避免切换瞬间页面高度抖动 */
+  > .ad-card {
+    grid-area: card;
+  }
+}
+
+/* 轮播指示点 */
+.ad-slot__dots {
+  grid-area: dots;
+  display: flex;
+  justify-content: center;
+  gap: 0.2rem;
+  padding-top: 0.32rem;
+}
+
+.ad-slot__dot {
+  width: 0.22rem;
+  height: 0.22rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(17, 24, 39, 0.18);
+  transition: width 0.2s ease, background 0.2s ease;
+  cursor: pointer;
+
+  &--active {
+    width: 0.6rem;
+    border-radius: 0.12rem;
+    background: var(--ad-theme, #2563eb);
+  }
 }
 
 /* 卡片外观与站内专辑卡片保持一致：白底 + 圆角 + 轻投影 */
@@ -149,9 +313,8 @@ onMounted(load);
   }
 
   &__badge {
-    position: absolute;
-    top: 0.4rem;
-    right: 0.45rem;
+    flex-shrink: 0;
+    margin-right: 0.35rem;
     padding: 0 0.34rem;
     border-radius: 0.24rem;
     font-size: 0.56rem;
@@ -159,14 +322,17 @@ onMounted(load);
     letter-spacing: 0.02rem;
     color: #fff;
     background: rgba(17, 24, 39, 0.4);
-    backdrop-filter: blur(2px);
 
-    &--inline {
-      position: static;
-      flex-shrink: 0;
-      margin-right: 0.35rem;
-      color: #b45309;
-      background: #fff7ed;
+    &--solid {
+      color: #fff;
+      background: var(--ad-theme, #f97316);
+      font-weight: 600;
+    }
+
+    &--outline {
+      color: var(--ad-theme, #2563eb);
+      background: transparent;
+      border: 0.5px solid var(--ad-theme, #2563eb);
     }
   }
 
@@ -218,8 +384,37 @@ onMounted(load);
     border-radius: 0.6rem;
     font-size: 0.6rem;
     font-weight: 600;
-    color: #ea580c;
-    background: linear-gradient(90deg, #fff2e8, #ffe8d6);
+    color: #fff;
+    background: var(--ad-theme, #ea580c);
+  }
+}
+
+/* 左图右文：素材在左、文案在右 */
+.ad-card--left {
+  flex-direction: row;
+  align-items: stretch;
+
+  .ad-card__cover {
+    width: 38%;
+    flex-shrink: 0;
+    max-height: none;
+    min-height: 4.6rem;
+  }
+
+  .ad-card__body {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* 纯文字：没有素材时只留一行文案 */
+.ad-card--textonly {
+  .ad-card__body {
+    padding: 0.45rem 0.7rem;
+  }
+
+  .ad-card__foot {
+    display: none;
   }
 }
 
@@ -267,5 +462,116 @@ onMounted(load);
   .ad-card__body {
     padding-bottom: 0.5rem;
   }
+}
+
+/* ---------- 入场动效 ---------- */
+.ad-anim--fade {
+  animation: adFade 0.45s ease both;
+}
+
+.ad-anim--slide-up {
+  animation: adSlideUp 0.45s ease both;
+}
+
+.ad-anim--zoom {
+  animation: adZoom 0.45s ease both;
+}
+
+.ad-anim--flip {
+  animation: adFlip 0.55s ease both;
+}
+
+.ad-anim--bounce {
+  animation: adBounce 0.7s cubic-bezier(0.28, 0.84, 0.42, 1) both;
+}
+
+@keyframes adFade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes adSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(0.4rem);
+  }
+}
+
+@keyframes adZoom {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+@keyframes adFlip {
+  from {
+    opacity: 0;
+    transform: perspective(30rem) rotateY(35deg);
+  }
+}
+
+@keyframes adBounce {
+  0% {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+
+  60% {
+    opacity: 1;
+    transform: translateY(-0.2rem);
+  }
+
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* ---------- 轮播转场 ---------- */
+.ad-slide-enter-active,
+.ad-slide-leave-active,
+.ad-fade-enter-active,
+.ad-fade-leave-active,
+.ad-zoom-enter-active,
+.ad-zoom-leave-active,
+.ad-flip-enter-active,
+.ad-flip-leave-active {
+  transition: opacity 0.36s ease, transform 0.36s ease;
+}
+
+.ad-slide-enter-from {
+  opacity: 0;
+  transform: translateX(14%);
+}
+
+.ad-slide-leave-to {
+  opacity: 0;
+  transform: translateX(-14%);
+}
+
+.ad-fade-enter-from,
+.ad-fade-leave-to {
+  opacity: 0;
+}
+
+.ad-zoom-enter-from {
+  opacity: 0;
+  transform: scale(0.94);
+}
+
+.ad-zoom-leave-to {
+  opacity: 0;
+  transform: scale(1.04);
+}
+
+.ad-flip-enter-from {
+  opacity: 0;
+  transform: perspective(40rem) rotateY(18deg);
+}
+
+.ad-flip-leave-to {
+  opacity: 0;
+  transform: perspective(40rem) rotateY(-18deg);
 }
 </style>

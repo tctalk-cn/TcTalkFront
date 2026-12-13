@@ -56,6 +56,10 @@ export interface AlbumPlayAuth {
     reason: string;
     trialEpisodeCount: number;
     episodeIndex: number;
+    /** 专辑收费方式：FREE / PAID / VIP，付费墙据此决定引导文案 */
+    feeType?: string;
+    /** 单张购买价格，仅 PAID 有值 */
+    price?: number;
 }
 
 /**

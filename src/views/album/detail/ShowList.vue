@@ -26,6 +26,7 @@
               :play-count="item.playCount"
               showPlayCount
               :media-type="item.mediaType"
+              :pay-auth-type="item.payAuthType"
               :create-time="item.createTime"
               :duration-in-ms="item.durationInMs"
               :pin2-top="item.position===1"

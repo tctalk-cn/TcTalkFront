@@ -40,6 +40,8 @@
           :renewPrice="vipOrder.orderVipExtDTO.renewPrice"
       />
 
+      <OrderAmountDetail :order="vipOrder"/>
+
       <OrderBaseInfoCard :order="vipOrder"/>
 
       <!-- 联系客服 -->
@@ -72,7 +74,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { showToast } from 'vant'
+import { showConfirmDialog, showToast } from 'vant'
 
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import OrderStatusHero from '@/views/order/components/OrderStatusHero.vue'
@@ -81,6 +83,7 @@ import OrderDurationCard from '@/views/order/components/OrderDurationCard.vue'
 import BenefitList from '@/views/order/components/BenefitList.vue'
 import AutoRenewNotice from '@/views/order/components/AutoRenewNotice.vue'
 import OrderBaseInfoCard from '@/views/order/components/OrderBaseInfoCard.vue'
+import OrderAmountDetail from '@/views/order/components/OrderAmountDetail.vue'
 import OrderDetailActionBar from '@/views/order/components/OrderDetailActionBar.vue'
 import CustomerServiceEntry from '@/views/order/components/CustomerServiceEntry.vue'
 import CustomerChatPopup from '@/views/order/components/CustomerChatPopup.vue'
@@ -98,7 +101,7 @@ type DisplayStatus =
 
 const route = useRoute()
 const router = useRouter()
-const { findVipOrderDetail } = useOrderStore()
+const { findVipOrderDetail, closeOrderBy } = useOrderStore()
 
 const vipOrder: Ref<VipOrderDTO | null> = ref(null)
 
@@ -227,8 +230,31 @@ const handlePay = (order: VipOrderDTO) => {
   })
 }
 
-const handleCancel = (order: VipOrderDTO) => {
-  // TODO
+const handleCancel = async (order: VipOrderDTO) => {
+  if (!vipOrder.value) return
+  try {
+    await showConfirmDialog({
+      title: '取消订单',
+      message: '取消后本单占用的优惠将释放，确定取消吗？',
+      confirmButtonText: '确定取消',
+      confirmButtonColor: '#ff4444',
+    })
+  } catch (e) {
+    return
+  }
+  const res = await closeOrderBy(order.id, order.orderNo)
+  if (res?.code !== '200' || res.data === false) {
+    showToast(res?.message || '取消失败，请稍后重试')
+    return
+  }
+  if (timer) {
+    clearInterval(timer)
+    timer = undefined
+  }
+  vipOrder.value.orderStatus = 5
+  vipOrder.value.paymentStatus = 4
+  countdownText.value = ''
+  showToast('订单已取消')
 }
 </script>
 

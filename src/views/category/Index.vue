@@ -1,6 +1,12 @@
 <template>
   <div class="category-page">
-    <HeaderTop go-back="true" :head-title="title" go-back-url="/home/recommend"/>
+    <HeaderTop
+        go-back="true"
+        variant="brand"
+        :accent="categoryConfig?.accent || '#1a9bf5'"
+        :head-title="title"
+        go-back-url="/home/recommend"
+    />
 
     <!-- 分类头部 -->
     <section class="category-hero" :style="heroStyle">
@@ -460,7 +466,8 @@ const goDetail = (item: AlbumItem) => {
 
 .category-bar {
   position: sticky;
-  top: 1.95rem;
+  /* 顶栏高度由 HeaderTop 以 --header-h 下发，换样式时吸顶位置自动跟随 */
+  top: var(--header-h, 1.95rem);
   z-index: 9;
   background: var(--body-bg, #f5f5f5);
 }
