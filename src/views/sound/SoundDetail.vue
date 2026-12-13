@@ -23,13 +23,24 @@
             :compact="true"
             :video="playerVideo"
             :show-side-bar="immersive"
-            @handle-comment="showDetailComments"
+            @handle-comment="openCommentComposer"
             @handle-add-attend="toggleFollow"
             @handle-collection="handleCollection"
             @handle-praised="handlePraised"
             @handle-share="handleShare"
             @played="onPlayed"
         />
+
+        <!-- 详情态：播放器上常驻「评论」按钮，点开直接写评论，不用滑到底部 -->
+        <button
+            v-if="!immersive"
+            type="button"
+            class="player-comment-fab"
+            @click="openCommentComposer"
+        >
+          <van-icon name="comment-o" size="16"/>
+          <span>{{ formatCount(mediaData?.commentCount) }}</span>
+        </button>
 
         <!-- 全屏沉浸：顶部返回/分享 + 底部标题主播与评论入口 -->
         <template v-if="immersive">
@@ -134,6 +145,7 @@
         </van-tabs>
         <div class="tab-body">
           <CommentList
+              ref="commentListRef"
               v-if="currentActivityTab === 'mediaComments'"
               :mediaId="mediaId"
               :mediaCreatorMemberId="creatorMemberId"
@@ -159,6 +171,15 @@
         <span>全屏播放</span>
       </button>
     </div>
+
+    <!-- 评论弹层：上面是别人的评论，底部是输入入口，不打断当前播放画面 -->
+    <CommentSheet
+        v-model:show="commentSheetVisible"
+        :media-id="mediaId"
+        :media-creator-member-id="creatorMemberId"
+        :comment-count="mediaData?.commentCount"
+        @success="onCommentPosted"
+    />
   </div>
 </template>
 
@@ -175,6 +196,7 @@ import {showToast} from "vant";
 import {UmsMember} from "@/models/member.ts";
 import {MemberStatisticsInfo} from "@/models/member_statistics_info.ts";
 import CommentList from "@/views/sound/comment/CommentList.vue";
+import CommentSheet from "@/views/sound/comment/CommentSheet.vue";
 import SoundIntroduction from "@/views/sound/comment/SoundIntroduction.vue";
 import {useAddFavorite, useCancelFavorite, useIsFavorite} from "@/api/creation/media_api.ts";
 import {useAddPraised, useCancelPraised, useIsPraised} from "@/api/creation/praised_api.ts";
@@ -494,10 +516,24 @@ const showDetail = () => {
   window.scrollTo({top: 0});
 };
 
-const showDetailComments = () => {
-  immersive.value = false;
-  window.scrollTo({top: 0});
-  currentActivityTab.value = 'mediaComments';
+/**
+ * 播放器上的「评论」按钮：打开评论弹层
+ * 弹层里保留别人的评论，底部是写评论入口，评论完仍停留在当前画面
+ */
+const commentListRef = ref<InstanceType<typeof CommentList> | null>(null);
+const commentSheetVisible = ref(false);
+const openCommentComposer = () => {
+  if (!ensureLogin()) {
+    return;
+  }
+  commentSheetVisible.value = true;
+};
+
+/** 评论成功后同步评论数，并刷新已挂载的列表 */
+const onCommentPosted = () => {
+  const count = Number(mediaData.value.commentCount || 0);
+  mediaData.value.commentCount = count + 1;
+  commentListRef.value?.refreshComments?.();
 };
 
 /**
@@ -544,24 +580,29 @@ const goBackToAlbum = () => {
   min-height: 0;
 }
 
-/* 详情态：悬浮「全屏播放」入口，始终可点 */
+/* 详情态：悬浮「全屏播放」入口，始终可点（做醒目一些，避免找不到） */
 .back-fullscreen {
   position: fixed;
   right: 0.75rem;
-  bottom: 5.2rem;
+  bottom: 5.4rem;
   z-index: 60;
   display: flex;
   align-items: center;
-  gap: 0.2rem;
-  padding: 0.35rem 0.7rem;
+  gap: 0.25rem;
+  padding: 0.48rem 0.9rem;
   border: none;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.68);
+  background: linear-gradient(135deg, #ff8fc0, #ff5f9e);
   color: #fff;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
+  font-weight: 600;
   line-height: 1.2;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 6px 16px rgba(255, 95, 158, 0.36);
   backdrop-filter: blur(4px);
+
+  &:active {
+    transform: scale(0.96);
+  }
 }
 
 /* ---------- 全屏沉浸播放 ---------- */
@@ -726,6 +767,34 @@ const goBackToAlbum = () => {
 }
 
 /* 播放器 */
+.player-shell {
+  position: relative;
+}
+
+/* 详情态播放器右上角的常驻评论按钮 */
+.player-comment-fab {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.28rem 0.6rem;
+  border: none;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.52);
+  color: #fff;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+
+  &:active {
+    background: rgba(0, 0, 0, 0.66);
+  }
+}
+
 .media-play {
   width: 100%;
   aspect-ratio: 16 / 10;

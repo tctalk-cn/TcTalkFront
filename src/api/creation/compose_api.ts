@@ -50,6 +50,39 @@ export interface ComposePreset {
     source?: string;
 }
 
+/** 字幕可选字体 */
+export interface ComposeFont {
+    key: string;
+    name: string;
+    /** 字体族名，前端拿它做本地预览 */
+    family: string;
+    desc?: string;
+    isDefault?: boolean;
+}
+
+/** 单段字幕 */
+export interface ComposeSubtitle {
+    /** 对应素材下标（从 0 开始），不是渲染后的段落号 */
+    index: number;
+    text: string;
+    fontKey?: string;
+    /** 字号倍率（相对画面宽度），后端夹在 0.03–0.09 */
+    fontScale?: number;
+    color?: string;
+    /** 纵向位置，占画面高度比例 */
+    yPercent?: number;
+    /** 半透明底板 */
+    box?: boolean;
+    /** 底板颜色，支持 white / black@0.55 */
+    boxColor?: string;
+    /** 加粗 */
+    bold?: boolean;
+    /** 描边粗细（相对字号比例），0 表示不描边 */
+    outlineScale?: number;
+    /** 动效：fade / slideUp / pop / typewriter */
+    animation?: string;
+}
+
 /** 一键成片入参 */
 export interface ComposeParams {
     files: File[];
@@ -62,6 +95,10 @@ export interface ComposeParams {
     title?: string;
     /** 选中的成片模板ID，后端据此补齐镜头运动、标题动效、默认音乐 */
     presetId?: string;
+    /** 按段字幕，每段一条 */
+    subtitles?: ComposeSubtitle[];
+    /** 全局字体：片头标题与未单独配字体的字幕都用它 */
+    fontKey?: string;
 }
 
 /** 成片模板列表：内置官方方案 + 后台发布方案 */
@@ -72,6 +109,17 @@ export async function fetchComposePresets(limit = 30): Promise<ComposePreset[]> 
     );
     if (Number(res.data?.code) !== 200) {
         throw new Error(res.data?.message || "成片模板加载失败");
+    }
+    return Array.isArray(res.data?.data) ? res.data.data : [];
+}
+
+/** 字幕可选字体：默认字体排第一，与后端目录同源 */
+export async function fetchComposeFonts(): Promise<ComposeFont[]> {
+    const res = await axios.get<{ code: number, message: string, data: ComposeFont[] }>(
+        "/creation_api/media/compose/fonts",
+    );
+    if (Number(res.data?.code) !== 200) {
+        throw new Error(res.data?.message || "字体加载失败");
     }
     return Array.isArray(res.data?.data) ? res.data.data : [];
 }
@@ -93,6 +141,11 @@ export async function useQuickCompose(params: ComposeParams) {
     if (params.bgmVolume != null) formData.append("bgmVolume", String(params.bgmVolume));
     if (params.title) formData.append("title", params.title);
     if (params.presetId) formData.append("presetId", params.presetId);
+    if (params.fontKey) formData.append("fontKey", params.fontKey);
+    if (params.subtitles?.length) {
+        const list = params.subtitles.filter((item) => item.text?.trim());
+        if (list.length) formData.append("subtitles", JSON.stringify(list));
+    }
     const res = await axios.post<{
         code: number,
         message: string,

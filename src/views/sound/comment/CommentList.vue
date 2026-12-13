@@ -8,9 +8,9 @@
           @load="loadCommentData('load')"
       >
         <van-empty v-if="finished && !mediaComments.length" image="search" description="还没有评论，来说两句吧"/>
-        <div v-for="(item,index) in mediaComments" :key="index" class="comment-msg">
+        <div v-for="item in mediaComments" :key="item.id" class="comment-msg">
           <div class="avatar">
-            <img :src=item.commentAvatarUrl :alt="item.commentNickname"/>
+            <img :src="commentAvatar(item)" :alt="item.commentNickname" @error="onAvatarError"/>
           </div>
           <div class="content-wrapper">
             <div class="header">
@@ -81,7 +81,7 @@
       </van-list>
     </van-pull-refresh>
     <!-- 底部输入入口 -->
-    <div class="comment-input-container">
+    <div class="comment-input-container" v-if="!hideComposerEntry">
       <div class="comment-trigger" @click="openComposer">
         <van-icon name="edit" class="comment-trigger__icon"/>
         <span class="comment-trigger__placeholder">善语结善缘，恶语伤人心</span>
@@ -90,105 +90,13 @@
         <van-icon name="chat-o"/>
       </button>
     </div>
-    <!-- 评论编辑弹层 -->
-    <van-popup
+    <!-- 评论编辑弹层（抽成独立组件，播放器上的评论按钮也复用同一个） -->
+    <CommentComposer
         v-model:show="commentPopupVisible"
-        position="bottom"
-        round
-        @closed="resetComposer"
-    >
-      <div class="composer">
-        <div class="composer__head">
-          <span class="composer__title">发表评论</span>
-          <span class="composer__count" :class="{'is-limit': draftText.length >= 512}">{{ draftText.length }}/512</span>
-        </div>
-        <textarea
-            ref="composerInputRef"
-            v-model="draftText"
-            class="composer__input"
-            maxlength="512"
-            placeholder="善语结善缘，恶语伤人心"
-            @focus="panelMode = 'none'"
-        ></textarea>
-
-        <!-- 已选图片 -->
-        <div class="composer__images" v-if="draftImages.length">
-          <div v-for="(url, index) in draftImages" :key="url" class="composer__image">
-            <img :src="url" alt="评论图片"/>
-            <button type="button" class="composer__image-del" @click="removeImage(index)">
-              <van-icon name="cross"/>
-            </button>
-          </div>
-        </div>
-
-        <!-- 表情面板 -->
-        <div class="composer__panel" v-if="panelMode === 'emoji'">
-          <button
-              v-for="emoji in emojis"
-              :key="emoji"
-              type="button"
-              class="composer__emoji"
-              @click="insertText(emoji)"
-          >{{ emoji }}</button>
-        </div>
-
-        <!-- @ 面板 -->
-        <div class="composer__panel composer__panel--mention" v-if="panelMode === 'mention'">
-          <van-loading v-if="mentionLoading" size="18" class="composer__mention-loading">加载中</van-loading>
-          <p v-else-if="!followedMembers.length" class="composer__mention-empty">还没有关注的人</p>
-          <button
-              v-for="member in followedMembers"
-              :key="member.followedMemberId"
-              type="button"
-              class="composer__mention-item"
-              @click="insertMention(member)"
-          >
-            <img :src="member.followedMemberAvatarUrl" class="composer__mention-avatar" alt=""/>
-            <span class="composer__mention-name">{{ member.remarks || member.followedMemberNickname }}</span>
-          </button>
-        </div>
-
-        <div class="composer__bar">
-          <button
-              type="button"
-              class="composer__tool"
-              :class="{active: panelMode === 'emoji'}"
-              @click="togglePanel('emoji')"
-          >
-            <van-icon name="smile-o"/>
-          </button>
-          <button
-              type="button"
-              class="composer__tool composer__tool--at"
-              :class="{active: panelMode === 'mention'}"
-              @click="togglePanel('mention')"
-          >@</button>
-          <button
-              type="button"
-              class="composer__tool"
-              :disabled="draftImages.length >= 3"
-              @click="openImagePicker"
-          >
-            <van-loading v-if="uploading" size="16"/>
-            <van-icon v-else name="photo-o"/>
-          </button>
-          <button
-              type="button"
-              class="composer__send"
-              :disabled="sending || uploading || (!draftText.trim() && !draftImages.length)"
-              @click="sendComment"
-          >{{ sending ? '发布中' : '发布' }}</button>
-        </div>
-        <input
-            ref="imageInputRef"
-            type="file"
-            accept="image/*"
-            multiple
-            class="composer__file"
-            @change="onPickImages"
-        />
-      </div>
-    </van-popup>
+        :media-id="mediaId"
+        :media-creator-member-id="mediaCreatorMemberId"
+        @success="loadCommentData('refresh')"
+    />
     <!-- 底部弹出-回复 -->
     <van-popup
         v-model:show="replayPopupVisible"
@@ -221,46 +129,52 @@
 
 </template>
 <script setup lang="ts">
-import {nextTick, ref} from "vue";
+import {ref} from "vue";
 import {showImagePreview, showToast} from "vant";
 import {useVideoStore} from "@/stores/video_store.ts";
-import {MediaComment, MediaCommentCreator} from "@/models/media_comment.ts";
+import {MediaComment} from "@/models/media_comment.ts";
 import {formatDateTime} from "@/utils/date_utils.ts";
 import {MediaReplayCreator} from "@/models/media_replay.ts";
-import {useListMemberFollowed} from "@/api/member/member_api.ts";
-import type {MemberFollowed} from "@/models/member_followed.ts";
-import {useUploadCover} from "@/api/creation/video_api.ts";
+import nofaceImage from "@/assets/images/noface.gif";
+import CommentComposer from "@/views/sound/comment/CommentComposer.vue";
 
-const {listComment, addComment, addReplay} = useVideoStore();
+const {listComment, addReplay} = useVideoStore();
 const props = defineProps<{
   mediaId: string,
   mediaCreatorMemberId: string,
+  /** 嵌在评论弹层里时隐藏底部输入条，由弹层自己提供入口 */
+  hideComposerEntry?: boolean,
 }>();
 const mediaComments = ref<Array<MediaComment>>([]);
 const refreshing = ref(false);
 const loading = ref(false);
 const finished = ref(false);
+// 评论请求串行化控制：避免 van-list 自动 load 与发布后的 refresh 并发请求同一页
+const commentLoading = ref(false);
+let commentReqSeq = 0;
+// 按 id 去重，接口重复返回或并发追加时不会渲染出重复条目
+const dedupeComments = (list: Array<MediaComment>) => {
+  const seen = new Set<string>();
+  return list.filter(item => {
+    if (seen.has(item.id)) {
+      return false;
+    }
+    seen.add(item.id);
+    return true;
+  });
+};
+// 用户未设置头像时，接口返回空串，统一兜底默认头像
+const commentAvatar = (item: MediaComment) => item.commentAvatarUrl || nofaceImage;
+const onAvatarError = (event: Event) => {
+  const img = event.target as HTMLImageElement;
+  if (img && img.src !== nofaceImage) {
+    img.src = nofaceImage;
+  }
+};
 const searchParam = {
   beginCommentId: "0",
   pageSize: 6,
 };
-// 评论输入
-const draftText = ref("");
-const sending = ref(false);
-const composerInputRef = ref<HTMLTextAreaElement | null>(null);
-const panelMode = ref<'none' | 'emoji' | 'mention'>('none');
-const emojis = [
-  '😀', '😄', '😁', '😊', '😉', '😍', '😘', '😜',
-  '🤔', '😐', '😴', '😭', '😡', '🥰', '😎', '🤗',
-  '👍', '👏', '🙏', '💪', '👌', '✌️', '🤝', '🌹',
-  '❤️', '💖', '🔥', '🎉', '⭐', '☀️', '🌙', '🍀',
-];
-// 评论图片
-const draftImages = ref<string[]>([]);
-const imageInputRef = ref<HTMLInputElement | null>(null);
-const uploading = ref(false);
-const MAX_IMAGE_COUNT = 3;
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 // 回复
 const replayPopupVisible = ref<boolean>(false);
 const replayMsg = ref<string>();
@@ -294,108 +208,63 @@ const publishReplay = async () => {
   });
 }
 
-const loadCommentData = async (type = 'refresh') => {
-  if (type === 'refresh') {
-    searchParam.beginCommentId = "0";
-    refreshing.value = false;
-    // 重置 finished 状态
-    finished.value = false;
-  }
-  // 数据加载
-  const commentList = await listComment(props.mediaCreatorMemberId, props.mediaId, 3, searchParam.beginCommentId, searchParam.pageSize);
-  if (!commentList || commentList.length === 0) {
-    finished.value = true;  // 确保没有数据时停止加载
+const loadCommentData = async (type: 'load' | 'refresh' = 'refresh') => {
+  // 刷新请求在途时，van-list 会因为 finished 变化再次触发 load，
+  // 而 refresh 已把游标重置为 0，重复请求会把同一页再追加一遍（表现为一条评论显示两条）
+  if (type === 'load' && commentLoading.value) {
     loading.value = false;
     return;
   }
-  if (type === 'refresh') {
-    mediaComments.value = commentList;
-  } else {
-    mediaComments.value = mediaComments.value.concat(commentList);
-  }
+  const seq = ++commentReqSeq;
+  commentLoading.value = true;
+  const beginCommentId = type === 'refresh' ? '0' : searchParam.beginCommentId;
+  try {
+    // 数据加载
+    const commentList = await listComment(props.mediaCreatorMemberId, props.mediaId, 3, beginCommentId, searchParam.pageSize);
+    // 已有更新的请求（例如加载过程中用户下拉刷新），丢弃本次结果
+    if (seq !== commentReqSeq) {
+      return;
+    }
+    if (!commentList || commentList.length === 0) {
+      if (type === 'refresh') {
+        mediaComments.value = [];
+      }
+      finished.value = true;  // 确保没有数据时停止加载
+      return;
+    }
+    mediaComments.value = type === 'refresh'
+        ? dedupeComments(commentList)
+        : dedupeComments(mediaComments.value.concat(commentList));
 
-  searchParam.beginCommentId = commentList[commentList.length - 1].id;
-  if (commentList.length < searchParam.pageSize) {
-    finished.value = true;
+    searchParam.beginCommentId = commentList[commentList.length - 1].id;
+    finished.value = commentList.length < searchParam.pageSize;
+  } catch (e) {
+    if (seq === commentReqSeq) {
+      finished.value = true;
+      showToast('评论加载失败，请稍后重试');
+    }
+  } finally {
+    if (seq === commentReqSeq) {
+      commentLoading.value = false;
+      loading.value = false;
+      refreshing.value = false;
+    }
   }
-  loading.value = false;
 };
 
 // 刷新
 const onRefresh = () => {
-  // 清空数据
-  finished.value = false;
-  // 重新加载
-  loading.value = false;
-  // 刷新
   refreshing.value = true;
-  loadCommentData();
+  // 重新加载
+  loadCommentData('refresh');
 };
 
 const openComposer = () => {
   commentPopupVisible.value = true;
-  nextTick(() => composerInputRef.value?.focus());
 };
 
-const resetComposer = () => {
-  panelMode.value = 'none';
-};
-
-/**
- * 在光标位置插入文本（表情、@提及）
- */
-const insertText = (text: string) => {
-  const el = composerInputRef.value;
-  if (!el) {
-    draftText.value += text;
-    return;
-  }
-  const start = el.selectionStart ?? draftText.value.length;
-  const end = el.selectionEnd ?? start;
-  draftText.value = draftText.value.slice(0, start) + text + draftText.value.slice(end);
-  nextTick(() => {
-    el.focus();
-    const pos = start + text.length;
-    el.setSelectionRange(pos, pos);
-  });
-};
-
-const togglePanel = (mode: 'emoji' | 'mention') => {
-  if (panelMode.value === mode) {
-    panelMode.value = 'none';
-    nextTick(() => composerInputRef.value?.focus());
-    return;
-  }
-  panelMode.value = mode;
-  if (mode === 'mention') {
-    loadFollowedMembers();
-  }
-};
-
-/**
- * 加载我关注的人，用于 @ 提及
- */
-const followedMembers = ref<MemberFollowed[]>([]);
-const mentionLoading = ref(false);
-const loadFollowedMembers = async () => {
-  if (mentionLoading.value || followedMembers.value.length) {
-    return;
-  }
-  mentionLoading.value = true;
-  try {
-    const res = await useListMemberFollowed(0, 50);
-    followedMembers.value = res.data?.list || [];
-  } catch (e) {
-    showToast('获取关注列表失败');
-  } finally {
-    mentionLoading.value = false;
-  }
-};
-
-const insertMention = (member: MemberFollowed) => {
-  insertText('@' + (member.remarks || member.followedMemberNickname) + ' ');
-  panelMode.value = 'none';
-};
+// 供播放器上的「评论」按钮直接唤起输入框
+defineExpose({openComposer, refreshComments: () => loadCommentData('refresh')});
 
 /**
  * 解析评论图片
@@ -411,90 +280,6 @@ const previewImages = (urls: string[], index: number) => {
   showImagePreview({images: urls, startPosition: index, closeable: true});
 };
 
-const openImagePicker = () => {
-  if (draftImages.value.length >= MAX_IMAGE_COUNT) {
-    showToast(`最多上传 ${MAX_IMAGE_COUNT} 张图片`);
-    return;
-  }
-  imageInputRef.value?.click();
-};
-
-const removeImage = (index: number) => {
-  draftImages.value.splice(index, 1);
-};
-
-const onPickImages = async (event: Event) => {
-  const input = event.target as HTMLInputElement;
-  const files = Array.from(input.files || []);
-  input.value = '';
-  for (const file of files) {
-    if (draftImages.value.length >= MAX_IMAGE_COUNT) {
-      showToast(`最多上传 ${MAX_IMAGE_COUNT} 张图片`);
-      break;
-    }
-    if (!file.type.startsWith('image/')) {
-      showToast('请选择图片文件');
-      continue;
-    }
-    if (file.size > MAX_IMAGE_SIZE) {
-      showToast('单张图片不能超过 5MB');
-      continue;
-    }
-    const formData = new FormData();
-    formData.append('file', file);
-    uploading.value = true;
-    try {
-      const res = await useUploadCover(formData);
-      if (res?.data) {
-        draftImages.value.push(res.data);
-      } else {
-        showToast('图片上传失败');
-      }
-    } catch (e) {
-      showToast('图片上传失败');
-    } finally {
-      uploading.value = false;
-    }
-  }
-};
-
-/**
- * 发送评论
- */
-const sendComment = async () => {
-  const content = draftText.value.trim();
-  if (!content && !draftImages.value.length) {
-    showToast('说点什么再发布吧');
-    return;
-  }
-  if (content.length > 512) {
-    showToast('评论最多 512 字');
-    return;
-  }
-  sending.value = true;
-  try {
-    await addComment(
-        {
-          mediaId: props.mediaId,
-          creatorMemberId: props.mediaCreatorMemberId,
-          location: '匿名',
-          content: content,
-          imageUrls: draftImages.value.join(','),
-          mediaType: 3,
-        } as MediaCommentCreator
-    );
-    draftText.value = "";
-    draftImages.value = [];
-    panelMode.value = 'none';
-    commentPopupVisible.value = false;
-    showToast('评论成功');
-    loadCommentData('refresh');
-  } catch (e) {
-    showToast('评论失败，请稍后重试');
-  } finally {
-    sending.value = false;
-  }
-}
 </script>
 <style lang="scss" scoped>
 .comment-list-container {
@@ -515,6 +300,13 @@ const sendComment = async () => {
       background-color: #dddddd;
       overflow: hidden;
       flex-shrink: 0; // 保持头像大小不变
+
+      img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
     }
 
     .content-wrapper {
@@ -726,231 +518,4 @@ const sendComment = async () => {
   }
 }
 
-/* 评论编辑弹层（独立写，弹层可能被 teleport 出去） */
-.composer {
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  /* 高度交给内容决定：之前写死 min-height 会把多余空间顶到工具栏下方，看起来一大片留白 */
-  max-height: 80vh;
-  overflow-y: auto;
-  padding: 0.9rem 0.9rem calc(0.7rem + env(safe-area-inset-bottom));
-  background: #fff;
-
-  &__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 0.6rem;
-  }
-
-  &__title {
-    font-size: 0.92rem;
-    font-weight: 600;
-    color: #1f2b3d;
-  }
-
-  &__count {
-    font-size: 0.68rem;
-    color: #9aa4b2;
-
-    &.is-limit {
-      color: #ff5f9e;
-    }
-  }
-
-  &__input {
-    flex: 1;
-    width: 100%;
-    min-height: 4.6rem;
-    max-height: 8rem;
-    padding: 0.1rem 0;
-    border: none;
-    outline: none;
-    resize: none;
-    background: transparent;
-    font-family: inherit;
-    font-size: 0.85rem;
-    line-height: 1.6;
-    color: #1f2b3d;
-
-    &::placeholder {
-      color: #b6bdc9;
-    }
-  }
-
-  &__panel {
-    margin-top: 0.5rem;
-    padding: 0.5rem;
-    border-radius: 0.8rem;
-    background: #f7f8fa;
-    max-height: 10.5rem;
-    overflow-y: auto;
-    display: grid;
-    grid-template-columns: repeat(8, 1fr);
-    gap: 0.15rem;
-
-    &--mention {
-      display: block;
-    }
-  }
-
-  &__emoji {
-    padding: 0;
-    border: none;
-    border-radius: 0.4rem;
-    background: transparent;
-    font-size: 1.1rem;
-    line-height: 1.9rem;
-    cursor: pointer;
-
-    &:hover {
-      background: #fff;
-    }
-  }
-
-  &__mention-item {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.35rem 0.3rem;
-    border: none;
-    border-radius: 0.5rem;
-    background: transparent;
-    cursor: pointer;
-
-    &:hover {
-      background: #fff;
-    }
-  }
-
-  &__mention-avatar {
-    flex: none;
-    width: 1.6rem;
-    height: 1.6rem;
-    border-radius: 50%;
-    object-fit: cover;
-    background: #e6e9ef;
-  }
-
-  &__mention-name {
-    font-size: 0.8rem;
-    color: #3d4a5d;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  &__mention-empty,
-  &__mention-loading {
-    display: block;
-    margin: 0.6rem 0;
-    font-size: 0.75rem;
-    color: #9aa4b2;
-    text-align: center;
-  }
-
-  &__images {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    margin-top: 0.5rem;
-  }
-
-  &__image {
-    position: relative;
-    width: 4.2rem;
-    height: 4.2rem;
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      border-radius: 0.5rem;
-      background: #f4f5f8;
-    }
-  }
-
-  &__image-del {
-    position: absolute;
-    top: -0.3rem;
-    right: -0.3rem;
-    width: 1.1rem;
-    height: 1.1rem;
-    padding: 0;
-    border: none;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(17, 24, 39, 0.65);
-    color: #fff;
-    font-size: 0.6rem;
-    cursor: pointer;
-  }
-
-  &__file {
-    display: none;
-  }
-
-  &__bar {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    margin-top: 0.5rem;
-    padding-top: 0.5rem;
-    border-top: 1px solid #f0f2f5;
-  }
-
-  &__tool {
-    width: 2rem;
-    height: 2rem;
-    padding: 0;
-    border: none;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: #f4f5f8;
-    color: #6b7686;
-    font-size: 1.05rem;
-    cursor: pointer;
-
-    &.active {
-      color: #ff5f9e;
-      background: #ffe9f3;
-    }
-
-    &--at {
-      font-size: 0.9rem;
-      font-weight: 600;
-    }
-
-    &:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-  }
-
-  &__send {
-    margin-left: auto;
-    height: 2rem;
-    padding: 0 1.3rem;
-    border: none;
-    border-radius: 1rem;
-    color: #fff;
-    font-size: 0.8rem;
-    font-weight: 600;
-    background: linear-gradient(135deg, #ff8fc0, #ff5f9e);
-    box-shadow: 0 3px 8px rgba(255, 95, 158, 0.28);
-    cursor: pointer;
-
-    &:disabled {
-      background: #f3d3e0;
-      box-shadow: none;
-      cursor: not-allowed;
-    }
-  }
-}
 </style>

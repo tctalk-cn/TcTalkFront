@@ -139,7 +139,7 @@
                 :pay-amount="payAmount"
                 @navigate="handleVisibleChange(false)"
             />
-            <div v-else class="bubble bubble--agent" v-html="renderMessage(message)"></div>
+            <div v-else class="bubble bubble--agent" :class="{ 'bubble--streaming': message.streaming }" v-html="renderMessage(message)"></div>
           </div>
 
           <!-- 我的消息 -->
@@ -553,6 +553,9 @@ function handleWsMessage(payload: any) {
         showTyping('客服正在输入…')
       }
       break
+    case 'STREAM':
+      onStreamDelta(payload.data)
+      break
     case 'ERROR':
       showToast(payload.message || '消息发送失败')
       markSendingFailed()
@@ -583,6 +586,52 @@ function onIncomingMessage(message?: CsMessage) {
   if (message.senderType === 'AGENT') {
     // 客服已回复：撤掉兜底计时，下次用户发言再重新计时
     clearFallbackTimer()
+  }
+  notifyNewContent()
+}
+
+/**
+ * AI 流式增量：同一条气泡里把字一个个追加出来。
+ * 收尾时后端会落一条正式消息（clientMsgId = streamId），由 onIncomingMessage 原位替换，
+ * 所以这里始终维护「一条占位气泡」，不会出现一句话被拆成好几条。
+ */
+function onStreamDelta(data?: { streamId?: string, delta?: string, done?: boolean, abort?: boolean }) {
+  const streamId = data?.streamId
+  if (!streamId) {
+    return
+  }
+  clearTyping()
+  const index = messages.value.findIndex((item) => item.clientMsgId === streamId)
+  // abort：本轮作废（意图改写 / 护栏拦截 / 转人工），把半截气泡抹掉
+  if (data?.abort) {
+    if (index > -1) {
+      messages.value.splice(index, 1)
+      notifyNewContent()
+    }
+    return
+  }
+  if (index > -1) {
+    const current = messages.value[index]
+    if (data?.delta) {
+      current.content = (current.content || '') + data.delta
+    }
+    if (data?.done) {
+      current.streaming = false
+    }
+  } else if (data?.delta) {
+    messages.value.push({
+      id: `stream-${streamId}`,
+      sessionId: session.value ? String(session.value.id) : '',
+      clientMsgId: streamId,
+      senderType: 'AGENT',
+      senderId: '0',
+      senderName: 'AI 助手',
+      msgType: 'TEXT',
+      content: data.delta,
+      readStatus: 0,
+      createTime: nowText(),
+      streaming: !data?.done,
+    })
   }
   notifyNewContent()
 }
@@ -1106,6 +1155,15 @@ function generateClientMsgId() {
 .customer-chat-popup {
   overflow: hidden;
 
+  @keyframes cursor-blink {
+    0%, 50% {
+      opacity: 1;
+    }
+    51%, 100% {
+      opacity: 0;
+    }
+  }
+
   .chat-panel {
     position: relative;
     height: 100%;
@@ -1396,6 +1454,18 @@ function generateClientMsgId() {
       .bubble--agent {
         background: #fff;
         color: #323233;
+      }
+
+      /* 流式答复：气泡末尾跟一个闪烁光标，表示还在往下说 */
+      .bubble--streaming::after {
+        content: '';
+        display: inline-block;
+        width: 2px;
+        height: 13px;
+        margin-left: 2px;
+        vertical-align: -2px;
+        background: #7b61ff;
+        animation: cursor-blink 1s steps(1) infinite;
       }
 
       .bubble--member {

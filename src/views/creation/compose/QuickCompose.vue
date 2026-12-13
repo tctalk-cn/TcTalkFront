@@ -76,6 +76,14 @@
           <img v-if="clip.kind === 'image'" :src="clip.url" alt=""/>
           <video v-else :src="clip.url + '#t=0.1'" preload="metadata" muted playsinline></video>
           <span class="qc-clip__index">{{ index + 1 }}</span>
+          <span
+              class="qc-clip__sub"
+              :class="{filled: !!clip.subtitle}"
+              @click.stop="openSubEditor(index)"
+          >
+            <van-icon name="font-o"/>
+            {{ clip.subtitle ? clip.subtitle.text.slice(0, 5) : '字幕' }}
+          </span>
           <span class="qc-clip__badge">{{ clipLabel(clip) }}</span>
           <span class="qc-clip__motion">{{ motionLabel(index) }}</span>
           <span class="qc-clip__del" @click="removeClip(index)"><van-icon name="cross"/></span>
@@ -192,7 +200,7 @@
       <p v-else class="qc-tip">不选音乐也能出片，素材会合成一条无声成片</p>
     </section>
 
-    <!-- 标题 -->
+    <!-- 标题与字体 -->
     <section class="qc-card">
       <van-field
           v-model="title"
@@ -201,10 +209,27 @@
           maxlength="24"
           show-word-limit
       />
+      <div class="qc-row qc-row--wrap">
+        <span class="qc-row__label">字体</span>
+        <div class="qc-fonts">
+          <span
+              v-for="font in fonts"
+              :key="font.key"
+              class="qc-font"
+              :style="{fontFamily: font.family}"
+              :class="{active: fontKey === font.key}"
+              @click="fontKey = font.key"
+          >{{ font.name }}</span>
+        </div>
+      </div>
+      <p class="qc-tip">
+        标题和没单独设字体的字幕都用这个字体；点素材上的「字幕」可以给每一段单独写文案、单独挑字体
+      </p>
     </section>
 
     <div class="qc-summary">
       预计成片 <b>{{ estimateSeconds.toFixed(0) }} 秒</b> · {{ clips.length }} 个素材 · {{ ratioLabel }}
+      <template v-if="subtitleCount"> · {{ subtitleCount }} 段字幕</template>
       <template v-if="activePreset"> · {{ activePreset.name }}</template>
     </div>
 
@@ -223,6 +248,120 @@
         {{ clips.length ? '一键生成成片' : '请先添加素材' }}
       </van-button>
     </div>
+
+    <!-- 单段字幕编辑 -->
+    <van-popup v-model:show="showSubEditor" round position="bottom" :style="{maxHeight: '80%'}">
+      <div class="qc-sub">
+        <div class="qc-sub__head">
+          <span class="qc-sub__title">第 {{ subIndex + 1 }} 段字幕</span>
+          <span v-if="subTargetHasText" class="qc-sub__clear" @click="clearSubtitle">清除</span>
+        </div>
+        <div class="qc-sub__body">
+          <van-field
+              v-model="subDraft.text"
+              type="textarea"
+              rows="2"
+              autosize
+              maxlength="40"
+              show-word-limit
+              placeholder="给这一段写一句话，最多 40 字"
+          />
+
+          <p class="qc-sub__label">字体</p>
+          <div class="qc-fonts">
+            <span
+                class="qc-font"
+                :class="{active: !subDraft.fontKey}"
+                @click="subDraft.fontKey = ''"
+            >跟随全局</span>
+            <span
+                v-for="font in fonts"
+                :key="font.key"
+                class="qc-font"
+                :style="{fontFamily: font.family}"
+                :class="{active: subDraft.fontKey === font.key}"
+                @click="subDraft.fontKey = font.key"
+            >{{ font.name }}</span>
+          </div>
+
+          <p class="qc-sub__label">字号</p>
+          <div class="qc-chips">
+            <span
+                v-for="size in SUB_SIZES"
+                :key="size.value"
+                class="qc-chip"
+                :class="{active: Math.abs(subDraft.fontScale - size.value) < 0.0001}"
+                @click="subDraft.fontScale = size.value"
+            >{{ size.label }}</span>
+          </div>
+
+          <p class="qc-sub__label">样式</p>
+          <div class="qc-style-bar">
+            <div
+                v-for="item in SUB_STYLES"
+                :key="item.key"
+                class="qc-style-card"
+                :class="{active: styleActive(item)}"
+                @click="applySubStyle(item)"
+            >
+              <span class="qc-style-card__stage">
+                <span class="qc-style-card__demo" :style="styleDemo(item)">Aa</span>
+              </span>
+              <span class="qc-style-card__name">{{ item.label }}</span>
+            </div>
+          </div>
+
+          <p class="qc-sub__label">动效</p>
+          <div class="qc-chips">
+            <span
+                v-for="anim in SUB_ANIMATIONS"
+                :key="anim.value"
+                class="qc-chip"
+                :class="{active: subDraft.animation === anim.value}"
+                @click="subDraft.animation = anim.value"
+            >{{ anim.label }}</span>
+          </div>
+
+          <p class="qc-sub__label">位置</p>
+          <div class="qc-chips">
+            <span
+                v-for="pos in SUB_POSITIONS"
+                :key="pos.label"
+                class="qc-chip"
+                :class="{active: Math.abs(subDraft.yPercent - pos.value) < 0.06}"
+                @click="subDraft.yPercent = pos.value"
+            >{{ pos.label }}</span>
+          </div>
+
+          <p class="qc-sub__label">画面预览 · 按住字上下拖也能调位置</p>
+          <div
+              ref="stageRef"
+              class="qc-sub__stage"
+              @pointerdown="startDrag"
+              @pointermove="onDrag"
+              @pointerup="stopDrag"
+              @pointercancel="stopDrag"
+              @pointerleave="stopDrag"
+          >
+            <span class="qc-sub__stage-line" :style="{top: `${subDraft.yPercent * 100}%`}"/>
+            <span class="qc-sub__stage-text" :style="previewPosStyle">
+              <span class="qc-sub__stage-chip" :style="previewStyle">{{ subDraft.text.trim() || '字幕预览' }}</span>
+            </span>
+            <span class="qc-sub__stage-tip">{{ dragging ? `${Math.round(subDraft.yPercent * 100)}%` : '按住可拖动' }}</span>
+          </div>
+        </div>
+        <div class="qc-sub__footer">
+          <van-button round plain block @click="showSubEditor = false">取消</van-button>
+          <van-button
+              round
+              block
+              type="primary"
+              color="linear-gradient(135deg, #ff8a5c, #ee5b3f)"
+              @click="saveSubtitle"
+          >完成</van-button>
+        </div>
+      </div>
+    </van-popup>
 
     <!-- 曲库 -->
     <BgmPicker v-model:show="showBgmPicker" v-model="selectedBgm" :preview-volume="bgmVolume" channel="video"/>
@@ -334,8 +473,11 @@ import {showToast} from "vant";
 import BgmPicker from "@/views/creation/components/BgmPicker.vue";
 import {type BgmTrack} from "@/api/creation/bgm_api.ts";
 import {
+  type ComposeFont,
   type ComposePreset,
   type ComposeResult,
+  type ComposeSubtitle,
+  fetchComposeFonts,
   fetchComposePresets,
   useQuickCompose,
 } from "@/api/creation/compose_api.ts";
@@ -352,12 +494,33 @@ const MAX_CLIPS = 12;
 const MAX_SIZE_MB = 500;
 const LAST_ALBUM_KEY = "tc-last-upload-album";
 
+interface ClipSubtitle {
+  text: string;
+  /** 空表示跟随全局字体 */
+  fontKey: string;
+  /** 字号倍率（相对画面宽度） */
+  fontScale: number;
+  color: string;
+  /** 是否加半透明底板，深色底片上更清楚 */
+  box: boolean;
+  /** 底板颜色，white / black@0.55 */
+  boxColor: string;
+  bold: boolean;
+  /** 描边粗细（相对字号比例），0 表示不描边 */
+  outlineScale: number;
+  /** 动效：fade / slideUp / pop / typewriter */
+  animation: string;
+  /** 字幕纵向位置，占画面高度的比例（0.1 顶部 ~ 0.93 底部） */
+  yPercent: number;
+}
+
 interface Clip {
   uid: string;
   file: File;
   url: string;
   kind: "video" | "image";
   duration: number;
+  subtitle?: ClipSubtitle;
 }
 
 const clips = ref<Clip[]>([]);
@@ -370,6 +533,255 @@ const selectedBgm = ref<BgmTrack | null>(null);
 const bgmVolume = ref(0.4);
 const showBgmPicker = ref(false);
 const title = ref("");
+
+/* ------------------------------ 字幕与字体 ------------------------------ */
+/** 后端字体目录加载失败时的兜底，保证页面可用（族名与后端目录一致） */
+const FALLBACK_FONTS: ComposeFont[] = [
+  {key: "yahei", name: "微软雅黑", family: "微软雅黑", isDefault: true},
+  {key: "heiti", name: "黑体", family: "黑体"},
+  {key: "songti", name: "宋体", family: "宋体"},
+  {key: "kaiti", name: "楷体", family: "楷体"},
+  {key: "xingkai", name: "行楷", family: "华文行楷"},
+  {key: "lishu", name: "隶书", family: "隶书"},
+  {key: "youyuan", name: "幼圆", family: "幼圆"},
+  {key: "hupo", name: "琥珀", family: "华文琥珀"},
+  {key: "shuti", name: "舒体", family: "方正舒体"},
+  {key: "dengxian", name: "等线", family: "等线"},
+];
+
+const fonts = ref<ComposeFont[]>(FALLBACK_FONTS);
+/** 全局字体：标题 + 没有单独设字体的字幕 */
+const fontKey = ref("yahei");
+
+const SUB_SIZES = [
+  {value: 0.04, label: "小"},
+  {value: 0.048, label: "标准"},
+  {value: 0.058, label: "大"},
+];
+
+interface SubStylePreset {
+  key: string;
+  label: string;
+  color: string;
+  box: boolean;
+  boxColor: string;
+  bold: boolean;
+  outlineScale: number;
+}
+
+/**
+ * 字幕样式库：只描述「长什么样」（颜色/底板/加粗/描边），字号与位置单独调，
+ * 这样用户可以自由组合，不至于样式和字号绑死
+ */
+const SUB_STYLES: SubStylePreset[] = [
+  {key: "white", label: "白字描边", color: "white", box: false, boxColor: "black@0.55", bold: true, outlineScale: 0.05},
+  {key: "yellow", label: "黄字吸睛", color: "#FFE04D", box: false, boxColor: "black@0.55", bold: true, outlineScale: 0.055},
+  {key: "red", label: "红字冲击", color: "#FF5A4E", box: false, boxColor: "black@0.55", bold: true, outlineScale: 0.06},
+  {key: "mint", label: "荧光薄荷", color: "#38F2C0", box: false, boxColor: "black@0.55", bold: true, outlineScale: 0.05},
+  {key: "pink", label: "粉字甜妹", color: "#FF8FC7", box: false, boxColor: "black@0.55", bold: true, outlineScale: 0.055},
+  {key: "blackbox", label: "黑底白字", color: "white", box: true, boxColor: "black@0.6", bold: false, outlineScale: 0.05},
+  {key: "whitebox", label: "白底黑字", color: "black", box: true, boxColor: "white@0.78", bold: true, outlineScale: 0.05},
+  {key: "light", label: "轻描边", color: "white", box: false, boxColor: "black@0.55", bold: false, outlineScale: 0.028},
+  {key: "flat", label: "无描边", color: "white", box: false, boxColor: "black@0.55", bold: true, outlineScale: 0},
+  {key: "heavy", label: "综艺粗黑", color: "white", box: false, boxColor: "black@0.55", bold: true, outlineScale: 0.09},
+  {key: "blue", label: "蓝字科技", color: "#4DB8FF", box: false, boxColor: "black@0.55", bold: true, outlineScale: 0.055},
+  {key: "orange", label: "橙字活力", color: "#FF9A3D", box: false, boxColor: "black@0.55", bold: true, outlineScale: 0.055},
+  {key: "purple", label: "紫字梦幻", color: "#C9A2FF", box: false, boxColor: "black@0.55", bold: true, outlineScale: 0.05},
+  {key: "yellowbox", label: "黄底黑字", color: "black", box: true, boxColor: "#FFE04D@0.9", bold: true, outlineScale: 0.04},
+];
+
+/** 字幕动效 */
+const SUB_ANIMATIONS = [
+  {value: "fade", label: "淡入"},
+  {value: "slideUp", label: "上滑"},
+  {value: "pop", label: "弹出"},
+  {value: "typewriter", label: "打字机"},
+];
+
+/** 常用位置：靠上的位置会避开片头标题之外的空白区，按需选 */
+const SUB_POSITIONS = [
+  {label: "靠上", value: 0.22},
+  {label: "居中", value: 0.5},
+  {label: "靠下", value: 0.8},
+];
+
+const DEFAULT_SUBTITLE: ClipSubtitle = {
+  text: "",
+  fontKey: "",
+  fontScale: 0.048,
+  color: "white",
+  box: false,
+  boxColor: "black@0.55",
+  bold: true,
+  outlineScale: 0.05,
+  animation: "fade",
+  yPercent: 0.8,
+};
+
+const showSubEditor = ref(false);
+const subIndex = ref(-1);
+const subDraft = ref<ClipSubtitle>({...DEFAULT_SUBTITLE});
+const stageRef = ref<HTMLElement | null>(null);
+const dragging = ref(false);
+
+const subTargetClip = computed(() => clips.value[subIndex.value] || null);
+const subTargetHasText = computed(() => !!subTargetClip.value?.subtitle?.text);
+
+/** "black@0.55" / "#FFE04D" / "white" → 可直接给 CSS 的颜色 */
+const cssColor = (value: string | undefined, fallback = "#FFFFFF") => {
+  const raw = (value || "").trim();
+  if (!raw) return fallback;
+  const idx = raw.indexOf("@");
+  const name = idx > 0 ? raw.slice(0, idx) : raw;
+  const alpha = idx > 0 ? Number(raw.slice(idx + 1)) : 1;
+  const named: Record<string, string> = {
+    white: "#FFFFFF",
+    black: "#000000",
+    yellow: "#FFE04D",
+    red: "#FF5A4E",
+    gray: "#808080",
+  };
+  let hex = named[name.toLowerCase()] || name;
+  if (!hex.startsWith("#")) return hex;
+  let body = hex.slice(1);
+  if (body.length === 3) body = body.split("").map((c) => c + c).join("");
+  const r = parseInt(body.slice(0, 2), 16);
+  const g = parseInt(body.slice(2, 4), 16);
+  const b = parseInt(body.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 1})`;
+};
+
+/** 预览里用多方向阴影模拟 ASS 描边，描边越粗影子越厚 */
+const outlineShadow = (fontScale: number, outlineScale: number, color = "rgba(0,0,0,0.92)") => {
+  const size = fontScale * 360 * outlineScale;
+  if (size <= 0.2) return "0 1px 3px rgba(0, 0, 0, 0.55)";
+  const d = Math.max(1, Math.round(size));
+  return [
+    `-${d}px 0 0 ${color}`,
+    `${d}px 0 0 ${color}`,
+    `0 -${d}px 0 ${color}`,
+    `0 ${d}px 0 ${color}`,
+    `-${d}px -${d}px 0 ${color}`,
+    `${d}px -${d}px 0 ${color}`,
+    `-${d}px ${d}px 0 ${color}`,
+    `${d}px ${d}px 0 ${color}`,
+  ].join(", ");
+};
+
+/** 字幕在预览画面里的纵向位置 */
+const previewPosStyle = computed(() => ({
+  top: `${subDraft.value.yPercent * 100}%`,
+  transform: "translateY(-50%)",
+}));
+
+/** 预览用的样式：字体跟随选择，字号按画面比例换算，位置由外层 top 控制 */
+const previewStyle = computed(() => {
+  const family = fonts.value.find((item) => item.key === subDraft.value.fontKey)?.family
+      || fonts.value.find((item) => item.key === fontKey.value)?.family
+      || "微软雅黑";
+  const boxColor = cssColor(subDraft.value.boxColor, "rgba(0,0,0,0.55)");
+  return {
+    fontFamily: family,
+    color: cssColor(subDraft.value.color),
+    fontWeight: subDraft.value.bold ? 700 : 400,
+    background: subDraft.value.box ? boxColor : "transparent",
+    textShadow: subDraft.value.box ? "none" : outlineShadow(subDraft.value.fontScale, subDraft.value.outlineScale),
+    fontSize: `calc(${subDraft.value.fontScale} * 96vw)`,
+  };
+});
+
+/** 样式卡片里的示例字，用同样的规则渲染，所见即所选 */
+const styleDemo = (item: SubStylePreset) => ({
+  color: cssColor(item.color),
+  fontWeight: item.bold ? 700 : 400,
+  background: item.box ? cssColor(item.boxColor, "rgba(0,0,0,0.55)") : "transparent",
+  textShadow: item.box ? "none" : outlineShadow(0.048, item.outlineScale),
+});
+
+const styleActive = (item: SubStylePreset) =>
+    subDraft.value.color === item.color
+    && subDraft.value.box === item.box
+    && subDraft.value.boxColor === item.boxColor
+    && subDraft.value.bold === item.bold
+    && Math.abs(subDraft.value.outlineScale - item.outlineScale) < 0.0001;
+
+/** 拖动画面里的字直接调字幕高度，比记百分比直观 */
+const startDrag = (event: PointerEvent) => {
+  dragging.value = true;
+  (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+  updateDrag(event);
+};
+
+const onDrag = (event: PointerEvent) => {
+  if (!dragging.value) return;
+  updateDrag(event);
+};
+
+const stopDrag = () => {
+  dragging.value = false;
+};
+
+const updateDrag = (event: PointerEvent) => {
+  const stage = stageRef.value;
+  if (!stage) return;
+  const rect = stage.getBoundingClientRect();
+  if (!rect.height) return;
+  const ratio = (event.clientY - rect.top) / rect.height;
+  subDraft.value.yPercent = Math.max(0.1, Math.min(0.93, Number(ratio.toFixed(3))));
+};
+
+/** 已配字幕的段数，右侧汇总里提示用户 */
+const subtitleCount = computed(() => clips.value.filter((clip) => clip.subtitle?.text?.trim()).length);
+
+const openSubEditor = (index: number) => {
+  const clip = clips.value[index];
+  if (!clip) return;
+  subIndex.value = index;
+  subDraft.value = {...DEFAULT_SUBTITLE, ...(clip.subtitle || {})};
+  showSubEditor.value = true;
+};
+
+const applySubStyle = (item: SubStylePreset) => {
+  subDraft.value.color = item.color;
+  subDraft.value.box = item.box;
+  subDraft.value.boxColor = item.boxColor;
+  subDraft.value.bold = item.bold;
+  subDraft.value.outlineScale = item.outlineScale;
+};
+
+const saveSubtitle = () => {
+  const clip = clips.value[subIndex.value];
+  if (!clip) return;
+  const text = subDraft.value.text.trim();
+  if (!text) {
+    clip.subtitle = undefined;
+    showToast("已清空这段字幕");
+  } else {
+    clip.subtitle = {...subDraft.value, text};
+    showToast(`第 ${subIndex.value + 1} 段已加字幕`);
+  }
+  showSubEditor.value = false;
+};
+
+const clearSubtitle = () => {
+  subDraft.value.text = "";
+  saveSubtitle();
+};
+
+const loadFonts = async () => {
+  try {
+    const list = await fetchComposeFonts();
+    if (list.length) {
+      fonts.value = list;
+      const fallback = list.find((item) => item.isDefault) || list[0];
+      if (!list.some((item) => item.key === fontKey.value)) {
+        fontKey.value = fallback.key;
+      }
+    }
+  } catch (e) {
+    fonts.value = FALLBACK_FONTS;
+  }
+};
 
 /* ------------------------------ 成片模板 ------------------------------ */
 const presets = ref<ComposePreset[]>([]);
@@ -655,6 +1067,24 @@ const onCompose = async () => {
   showResult.value = false;
   startTimers();
   try {
+    const subtitles: ComposeSubtitle[] = [];
+    clips.value.forEach((clip, index) => {
+      const text = clip.subtitle?.text?.trim();
+      if (!text) return;
+      subtitles.push({
+        index,
+        text,
+        fontKey: clip.subtitle?.fontKey || undefined,
+        fontScale: clip.subtitle?.fontScale,
+        color: clip.subtitle?.color,
+        yPercent: clip.subtitle?.yPercent,
+        box: clip.subtitle?.box,
+        boxColor: clip.subtitle?.boxColor,
+        bold: clip.subtitle?.bold,
+        outlineScale: clip.subtitle?.outlineScale,
+        animation: clip.subtitle?.animation,
+      });
+    });
     const res = await useQuickCompose({
       files: clips.value.map((c) => c.file),
       ratio: ratio.value,
@@ -665,6 +1095,8 @@ const onCompose = async () => {
       bgmVolume: bgmVolume.value,
       title: title.value.trim(),
       presetId: selectedPresetId.value || undefined,
+      subtitles,
+      fontKey: fontKey.value || undefined,
     });
     if (Number(res.code) !== 200 || !res.data?.videoUrl) {
       throw new Error(res.message || "成片失败，请重试");
@@ -781,6 +1213,7 @@ onMounted(async () => {
     showToast(`已带入 ${incoming.length} 个素材，选个模板就能出片`);
   }
   loadPresets();
+  loadFonts();
   await loadAlbums();
   await initDefaultAlbum();
 });
@@ -1067,6 +1500,38 @@ onBeforeUnmount(() => {
     background: rgba(238, 91, 63, 0.72);
   }
 
+  /* 字幕入口贴在缩略图上沿中间，左右两侧分别被序号和删除占了 */
+  &__sub {
+    position: absolute;
+    top: 0.22rem;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 2.6rem);
+    display: flex;
+    align-items: center;
+    gap: 0.12rem;
+    padding: 0.04rem 0.3rem;
+    border-radius: 999px;
+    font-size: 0.56rem;
+    line-height: 1.4;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    background: rgba(0, 0, 0, 0.42);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+
+    &.filled {
+      color: #fff;
+      background: rgba(238, 91, 63, 0.86);
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+
+    .van-icon {
+      font-size: 0.6rem;
+    }
+  }
+
   &__del {
     position: absolute;
     top: 0.15rem;
@@ -1180,6 +1645,212 @@ onBeforeUnmount(() => {
 .qc-slider {
   flex: 1;
   margin: 0 0.2rem;
+}
+
+/* 字体芯片：横向滑动，字号用该字体渲染，用户能直接看出来字形差别 */
+.qc-fonts {
+  display: flex;
+  gap: 0.3rem;
+  flex: 1;
+  overflow-x: auto;
+  padding-bottom: 0.1rem;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.qc-font {
+  flex: 0 0 auto;
+  padding: 0.22rem 0.55rem;
+  border-radius: 0.5rem;
+  border: 1px solid #eceff4;
+  font-size: 0.74rem;
+  line-height: 1.3;
+  color: #4b5768;
+  background: #fff;
+
+  &.active {
+    border-color: #ffc9b6;
+    color: #ee5b3f;
+    background: #fff7f3;
+  }
+}
+
+/* 字幕样式库：横向滑动的小卡，卡里放着深色底 + 实际效果的字样 */
+.qc-style-bar {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding-bottom: 0.15rem;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.qc-style-card {
+  flex: 0 0 auto;
+  width: 3.4rem;
+  padding: 0.22rem 0.22rem 0.3rem;
+  border: 1px solid #eceff4;
+  border-radius: 0.5rem;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.18rem;
+
+  &__stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 1.9rem;
+    border-radius: 0.35rem;
+    background: linear-gradient(135deg, #3c4351 0%, #2b313c 100%);
+    overflow: hidden;
+  }
+
+  &__demo {
+    font-size: 0.86rem;
+    line-height: 1;
+    padding: 0.02rem 0.16rem;
+    border-radius: 0.18rem;
+  }
+
+  &__name {
+    font-size: 0.58rem;
+    color: #8d97a6;
+    white-space: nowrap;
+  }
+
+  &.active {
+    border-color: #ffc9b6;
+    background: #fff7f3;
+
+    .qc-style-card__name {
+      color: #ee5b3f;
+    }
+  }
+}
+
+/* 单段字幕编辑弹层 */
+.qc-sub {
+  display: flex;
+  flex-direction: column;
+  max-height: 80vh;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.85rem 0.9rem 0.5rem;
+    border-bottom: 1px solid #f2f3f5;
+  }
+
+  &__title {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: #222;
+  }
+
+  &__clear {
+    font-size: 0.72rem;
+    color: #ee5b3f;
+  }
+
+  &__body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0.2rem 0.9rem 0.6rem;
+
+    :deep(.van-field) {
+      padding: 0.5rem 0;
+    }
+
+    :deep(.van-field__body) {
+      background: #f6f7f9;
+      border-radius: 0.5rem;
+      padding: 0.45rem 0.55rem;
+    }
+  }
+
+  &__label {
+    margin: 0.75rem 0 0.35rem;
+    font-size: 0.72rem;
+    color: #8d97a6;
+  }
+
+  &__stage {
+    position: relative;
+    height: 8.6rem;
+    border-radius: 0.55rem;
+    overflow: hidden;
+    background: linear-gradient(135deg, #2f3540 0%, #3b4250 50%, #2a3038 100%);
+    touch-action: none;
+    user-select: none;
+
+    /* 安全区参考线：中间一条横线，方便目测字幕与画面中线的距离 */
+    &::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      border-top: 1px dashed rgba(255, 255, 255, 0.14);
+    }
+  }
+
+  &__stage-line {
+    position: absolute;
+    left: 50%;
+    width: 62%;
+    transform: translate(-50%, -50%);
+    border-top: 1px solid rgba(238, 91, 63, 0.6);
+    pointer-events: none;
+  }
+
+  &__stage-text {
+    position: absolute;
+    left: 0;
+    right: 0;
+    padding: 0 0.4rem;
+    text-align: center;
+    line-height: 1.25;
+    pointer-events: none;
+  }
+
+  &__stage-chip {
+    display: inline-block;
+    max-width: 100%;
+    padding: 0.06rem 0.3rem;
+    border-radius: 0.2rem;
+    word-break: break-all;
+  }
+
+  &__stage-tip {
+    position: absolute;
+    right: 0.4rem;
+    bottom: 0.3rem;
+    padding: 0.02rem 0.3rem;
+    border-radius: 999px;
+    font-size: 0.56rem;
+    color: rgba(255, 255, 255, 0.72);
+    background: rgba(0, 0, 0, 0.32);
+    pointer-events: none;
+  }
+
+  &__footer {
+    display: flex;
+    gap: 0.6rem;
+    padding: 0.6rem 0.9rem calc(0.6rem + env(safe-area-inset-bottom));
+    border-top: 1px solid #f2f3f5;
+
+    .van-button {
+      flex: 1;
+    }
+  }
 }
 
 .qc-styles {

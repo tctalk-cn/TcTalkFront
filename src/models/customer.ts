@@ -124,6 +124,10 @@ export class CsMessage {
      * 仅前端使用：兜底提示附带的常见问题快捷入口
      */
     quickReplies?: string[];
+    /**
+     * 仅前端使用：AI 流式答复占位气泡，内容随 WS 增量追加，收尾时被正式消息替换
+     */
+    streaming?: boolean;
 }
 
 export class CustomerSessionDetail {
