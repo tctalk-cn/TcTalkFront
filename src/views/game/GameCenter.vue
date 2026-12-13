@@ -415,7 +415,7 @@ watch(showRank, (value) => {
     align-items: center;
     gap: 0.15rem;
     font-size: 0.66rem;
-    color: #1f6fd0;
+    color: #ee5b3f;
     cursor: pointer;
   }
 
@@ -487,7 +487,7 @@ watch(showRank, (value) => {
 
   &__score {
     font-weight: 700;
-    color: #1f6fd0;
+    color: #ee5b3f;
   }
 }
 
@@ -527,7 +527,7 @@ watch(showRank, (value) => {
     margin-top: 0.3rem;
     font-size: 1.25rem;
     font-weight: 800;
-    color: #ff5a3c;
+    color: #ee5b3f;
   }
 
   &__desc {
@@ -554,7 +554,7 @@ watch(showRank, (value) => {
     height: 1.7rem;
     border: none;
     border-radius: 0.85rem;
-    background: linear-gradient(135deg, #ff8a4c, #ff5a3c);
+    background: linear-gradient(135deg, #ff8a4c, #ee5b3f);
     color: #fff;
     font-size: 0.72rem;
     font-weight: 700;

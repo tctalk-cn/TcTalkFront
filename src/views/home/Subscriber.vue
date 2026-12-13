@@ -64,7 +64,7 @@ const loading = ref(false);
 const refreshing = ref(false);
 const showActions = ref(false);
 const current = ref<AlbumSubscription | null>(null);
-const actions = [{name: "查看专辑"}, {name: "取消订阅", color: "#ee0a24"}];
+const actions = [{name: "查看专辑"}, {name: "取消订阅", color: "#d9432c"}];
 
 const formatDate = (value?: string) => {
   if (!value) return "—";

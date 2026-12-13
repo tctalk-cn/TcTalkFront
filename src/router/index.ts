@@ -29,6 +29,12 @@ const router = createRouter({
                 component: () => import("@/views/learn/CurriculumDetail.vue"),
             },
             {
+                // 课程订单确认页（复用会员 OMS 下单+支付链路）
+                path: '/learn/order/confirm',
+                name: Pages.learnOrderConfirm,
+                component: () => import("@/views/learn/LearnOrderConfirm.vue"),
+            },
+            {
                 path: '/learn/report',
                 name: Pages.learnReport,
                 component: () => import("@/views/learn/WeeklyReport.vue"),

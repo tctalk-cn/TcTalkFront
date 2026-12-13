@@ -576,7 +576,7 @@ const confirm = () => {
 
 <style lang="scss" scoped>
 .album-tags {
-  --ac-primary: #f75b52;
+  --ac-primary: #ee5b3f;
   --ac-text: #25272c;
   --ac-text-sub: #8a93a3;
   --ac-text-placeholder: #b9c1cd;

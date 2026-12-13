@@ -159,7 +159,7 @@ const updateSortedList = () => {
   padding: 0.2rem;
 
   .van-dropdown-item__title {
-    color: #007aff; /* 标题颜色 */
+    color: #ee5b3f; /* 标题颜色 */
   }
 }
 

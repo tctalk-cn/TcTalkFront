@@ -228,7 +228,7 @@ onMounted(async () => {
 
       .summary-icon {
         font-size: 1.6rem;
-        color: #3b82f6;
+        color: #ee5b3f;
         margin-right: 0.4rem;
       }
 

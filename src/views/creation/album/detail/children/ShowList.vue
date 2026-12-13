@@ -218,7 +218,7 @@ const sortedList = computed(() => {
       display: flex;
       align-items: center;
       gap: 0.2rem;
-      color: #3190e8;
+      color: #ee5b3f;
       font-size: 0.65rem;
       cursor: pointer;
 

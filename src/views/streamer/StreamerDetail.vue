@@ -225,7 +225,7 @@ watch(
     align-items: center;
     gap: 0.8rem;
     padding: 1rem 1rem 1.1rem;
-    background: linear-gradient(135deg, #4aa3f5 0%, #1f6fd0 100%);
+    background: linear-gradient(135deg, #ff7a45 0%, #ee5b3f 100%);
     color: #fff;
 
     &__avatar {
@@ -366,7 +366,7 @@ watch(
       width: 2.8rem;
       height: 2.8rem;
       border-radius: 50%;
-      background: linear-gradient(135deg, #4aa3f5, #1f6fd0);
+      background: linear-gradient(135deg, #ff7a45, #ee5b3f);
       color: #fff;
       display: flex;
       align-items: center;

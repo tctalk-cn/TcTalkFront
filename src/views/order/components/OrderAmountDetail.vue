@@ -108,7 +108,7 @@ const paidAmount = computed(() => {
         padding: 0 5px;
         font-style: normal;
         font-size: 10px;
-        color: #ff6b45;
+        color: #ee5b3f;
         background: rgba(255, 107, 69, 0.1);
         border-radius: 3px;
       }
@@ -133,7 +133,7 @@ const paidAmount = computed(() => {
       .pay {
         font-size: 18px;
         font-weight: 700;
-        color: #ff4444;
+        color: #ee5b3f;
       }
     }
   }

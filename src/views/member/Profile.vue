@@ -31,9 +31,11 @@
           </span>
         </router-link>
         <!--我的会员状态卡片-->
-        <VipStatusCard/>
-        <!--会员产品方案-->
-        <PlanCategorySection/>
+        <div class="vip-zone">
+          <VipStatusCard/>
+          <!--会员产品方案-->
+          <PlanCategorySection/>
+        </div>
       </section>
       <!-- 统计数据 -->
       <section class="info-data">
@@ -314,9 +316,10 @@ onMounted(async () => {
 .msg-team {
   display: flex;
   gap: 0.3rem;
-  margin: 0.25rem 0.25rem 0;
-  background: #fff;
-  border-radius: 0.4rem;
+  margin: 0.3rem 0.35rem 0;
+  background: $surface;
+  border-radius: 0.6rem;
+  box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
   overflow: hidden;
 
   &__item {
@@ -339,8 +342,8 @@ onMounted(async () => {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: #eef4ff;
-    color: $blue;
+    background: $brand-100;
+    color: $brand-600;
     font-size: 0.85rem;
     flex: none;
   }
@@ -364,16 +367,20 @@ onMounted(async () => {
 .profile-page {
   width: 100%;
   overflow-x: hidden; /* 隐藏水平滚动条 */
+  background: $page-bg;
+  min-height: 100vh;
+  padding-bottom: 0.6rem;
 
   .profile-number {
-    background: $blue;  // 整个 section 蓝色
-    padding: 0.6rem 0.6rem 0.2rem; // 底部留给卡片
+    background: $brand-hero;
+    border-radius: 0 0 1.2rem 1.2rem;
+    padding: 0.2rem 0 0.1rem;
     .profile-link {
       display: flex;
       -webkit-box-align: center;
       -ms-flex-align: center;
       align-items: center;
-      background: $blue;
+      background: transparent;
       padding: .666667rem .6rem;
 
       .privateImage {
@@ -434,9 +441,23 @@ onMounted(async () => {
     }
   }
 
+  /* 会员区：白卡叠在渐变头上，全页只留"一块品牌色" */
+  .vip-zone {
+    position: relative;
+    z-index: 2;
+    margin: 0.35rem 0.4rem 0;
+    padding: 0.4rem 0.45rem 0.45rem;
+    border-radius: 0.7rem;
+    background: $surface;
+    box-shadow: 0 0.18rem 0.5rem rgba(120, 40, 20, 0.12);
+  }
+
   .info-data {
-    margin-top: .2rem;
-    background: $fc;
+    margin: 0.3rem 0.35rem 0;
+    border-radius: 0.6rem;
+    background: $surface;
+    box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
+    overflow: hidden;
 
     ul {
       .info-data-link {
@@ -456,7 +477,7 @@ onMounted(async () => {
 
           b {
             display: inline-block;
-            @include sc(1.2rem, #f90);
+            @include sc(1.2rem, $brand-600);
             font-weight: 700;
             line-height: 1rem;
           }
@@ -473,7 +494,7 @@ onMounted(async () => {
       .info-data-link:nth-of-type(2) {
         .info-data-top {
           b {
-            color: #ff5f3e;
+            color: $brand-600;
           }
         }
 
@@ -484,7 +505,7 @@ onMounted(async () => {
 
         .info-data-top {
           b {
-            color: #6ac20b;
+            color: $brand-600;
           }
         }
       }

@@ -90,7 +90,7 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  background-color: #f4f6fb;
+  background-color: #f6f7f9;
 
   .category-tabs {
     flex-shrink: 0;
@@ -119,7 +119,7 @@ onMounted(async () => {
       padding: 0.4rem 0.7rem;
       border: 1px solid transparent;
       border-radius: 0.5rem;
-      background-color: #f4f6fb;
+      background-color: #f6f7f9;
       cursor: pointer;
       transition: all 0.2s ease;
       text-align: left;
@@ -128,28 +128,28 @@ onMounted(async () => {
         font-size: 0.76rem;
         font-weight: 700;
         line-height: 1.2;
-        color: #2b2f36;
+        color: #1f2329;
         white-space: nowrap;
       }
 
       .tab-desc {
         font-size: 0.56rem;
         line-height: 1.2;
-        color: #8b909a;
+        color: #8b9199;
         white-space: nowrap;
       }
 
       &.tab-active {
         background-color: #fff;
-        border-color: $blue;
+        border-color: $brand-500;
         box-shadow: 0 0.1rem 0.3rem rgba(49, 144, 232, 0.16);
 
         .tab-name {
-          color: $blue;
+          color: $brand-500;
         }
 
         .tab-desc {
-          color: #5b9ee0;
+          color: #ee5b3f;
         }
       }
     }

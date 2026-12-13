@@ -281,7 +281,7 @@ const formatTime = (time?: string) => {
     }
 
     &--danger {
-      color: #d23931;
+      color: #ee5b3f;
     }
   }
 }

@@ -181,7 +181,7 @@ const openCategory = (code: string) => router.push(categoryPath(code));
   .channel-header {
     padding: 0.7rem 0.8rem;
     border-radius: 0.8rem;
-    background: linear-gradient(135deg, #4aa3f5 0%, #1f6fd0 100%);
+    background: linear-gradient(135deg, #ff7a45 0%, #ee5b3f 100%);
     color: #fff;
 
     &__name {

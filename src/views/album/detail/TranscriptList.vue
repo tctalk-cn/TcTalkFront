@@ -343,7 +343,7 @@ onUnmounted(() => clearTimeout(pollTimer));
     gap: 0.3rem;
     margin: 0 0.1rem 0.3rem;
     padding: 0.3rem 0.4rem;
-    background: #eef4ff;
+    background: #ffede8;
     border-radius: 0.4rem;
 
     &__stat {
@@ -354,7 +354,7 @@ onUnmounted(() => clearTimeout(pollTimer));
 
       .st--ok { color: #07c160; }
       .st--run { color: #ff9a45; }
-      .st--fail { color: #ee0a24; }
+      .st--fail { color: #d9432c; }
       .st--none { color: #999; }
     }
   }

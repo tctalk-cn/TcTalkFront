@@ -106,7 +106,7 @@ const spin = () => {
     top: -0.5rem;
     left: 50%;
     transform: translateX(-50%);
-    color: #ff5a3c;
+    color: #ee5b3f;
     font-size: 1rem;
     z-index: 3;
   }
@@ -142,7 +142,7 @@ const spin = () => {
       height: 2.2rem;
       margin: -1.1rem 0 0 -1.1rem;
       border-radius: 50%;
-      background: linear-gradient(135deg, #ff8a4c, #ff5a3c);
+      background: linear-gradient(135deg, #ff8a4c, #ee5b3f);
       color: #fff;
       font-size: 0.85rem;
       font-weight: 700;
@@ -158,7 +158,7 @@ const spin = () => {
     height: 1.9rem;
     border: none;
     border-radius: 1rem;
-    background: linear-gradient(135deg, #ff8a4c, #ff5a3c);
+    background: linear-gradient(135deg, #ff8a4c, #ee5b3f);
     color: #fff;
     font-size: 0.78rem;
     font-weight: 700;

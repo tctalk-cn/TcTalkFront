@@ -133,7 +133,7 @@ const openWeb = () => {
     padding: 1rem 0.9rem;
     border-radius: 0.9rem;
     color: #fff;
-    background: linear-gradient(135deg, #4aa3f5 0%, #2f86db 100%);
+    background: linear-gradient(135deg, #ff7a45 0%, #2f86db 100%);
     box-shadow: 0 0.18rem 0.6rem rgba(47, 134, 219, 0.25);
 
     &__logo {

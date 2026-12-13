@@ -94,7 +94,7 @@
             round
             type="primary"
             size="small"
-            color="#ff4444"
+            color="#ee5b3f"
             class="empty-btn"
             @click="router.push('/')"
         >去逛逛
@@ -123,7 +123,7 @@
       </div>
       <div class="popup-footer">
         <van-button block round plain class="btn-reset" @click="resetFilters">重置</van-button>
-        <van-button block round color="#ff4444" @click="confirmFilter">确定</van-button>
+        <van-button block round color="#ee5b3f" @click="confirmFilter">确定</van-button>
       </div>
     </van-popup>
 
@@ -369,7 +369,7 @@ const handleCancel = async (order: OrderDTO) => {
       title: "取消订单",
       message: "取消后本单占用的优惠将释放，确定取消吗？",
       confirmButtonText: "确定取消",
-      confirmButtonColor: "#ff4444",
+      confirmButtonColor: "#ee5b3f",
     });
   } catch (e) {
     return;
@@ -511,14 +511,14 @@ const handleAfterSale = (order: OrderDTO) => {
         font-style: normal;
         font-size: 11px;
         font-weight: 600;
-        color: #ff4444;
+        color: #ee5b3f;
       }
 
       &.active {
         color: #fff;
-        background: #ff4444;
-        border-color: #ff4444;
-        box-shadow: 0 4px 10px rgba(255, 68, 68, 0.25);
+        background: #ee5b3f;
+        border-color: #ee5b3f;
+        box-shadow: 0 4px 10px rgba(238, 91, 63, 0.24);
 
         em {
           color: #fff;
@@ -531,9 +531,9 @@ const handleAfterSale = (order: OrderDTO) => {
         color: #61666d;
 
         &.active {
-          color: #ff4444;
-          background: rgba(255, 68, 68, 0.08);
-          border-color: rgba(255, 68, 68, 0.3);
+          color: #ee5b3f;
+          background: rgba(238, 91, 63, 0.08);
+          border-color: rgba(238, 91, 63, 0.3);
           box-shadow: none;
         }
       }
@@ -551,7 +551,7 @@ const handleAfterSale = (order: OrderDTO) => {
       border-radius: 8px;
 
       .reset {
-        color: #ff4444;
+        color: #ee5b3f;
       }
     }
   }
@@ -660,8 +660,8 @@ const handleAfterSale = (order: OrderDTO) => {
           border-radius: 10px;
 
           &.active {
-            color: #ff4444;
-            background: rgba(255, 68, 68, 0.08);
+            color: #ee5b3f;
+            background: rgba(238, 91, 63, 0.08);
             border-color: rgba(255, 68, 68, 0.4);
             font-weight: 600;
           }

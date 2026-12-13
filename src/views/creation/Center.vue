@@ -16,7 +16,7 @@
         <div class="user-info__details">
           <p class="user-info__name">{{ getNickname }}</p>
           <div class="user-info__meta">
-            <van-tag round color="#ffe1e1" text-color="#ad0000">{{ getMemberLevelName }}</van-tag>
+            <van-tag round color="rgba(255,255,255,0.22)" text-color="#ffffff">{{ getMemberLevelName }}</van-tag>
             <span class="user-info__uid">TC账号：{{ getUid }}</span>
           </div>
         </div>
@@ -187,11 +187,14 @@ const goStat = (name: string) => {
 .center-container {
   display: flex;
   flex-direction: column;
+  min-height: 100vh;
+  background: $page-bg;
 
   &__user-info {
     position: relative;
-    padding: 0.9rem 0.9rem 0.6rem;
-    background: linear-gradient(160deg, #4aa3f5 0%, #3190e8 45%, #1f6fd0 100%);
+    padding: 0.9rem 0.9rem 0.7rem;
+    background: $brand-hero;
+    border-radius: 0 0 1.2rem 1.2rem;
     overflow: hidden;
 
     .user-info__header {
@@ -242,14 +245,14 @@ const goStat = (name: string) => {
 
     .user-info__publish {
       flex: none;
-      height: 2.4rem;
-      padding: 0 1.15rem;
+      height: 2.2rem;
+      padding: 0 1.05rem;
       border: none;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 600;
-      color: $blue;
-      background: #fff;
-      box-shadow: 0 0.1rem 0.3rem rgba(0, 0, 0, 0.12);
+      color: $brand-700;
+      background: rgba(255, 255, 255, 0.96);
+      box-shadow: 0 0.1rem 0.3rem rgba(120, 30, 20, 0.18);
 
       .van-icon {
         margin-right: 0.2rem;
@@ -262,10 +265,11 @@ const goStat = (name: string) => {
   &__stats {
     display: flex;
     justify-content: space-around;
-    margin-top: 0.9rem;
-    padding: 0.7rem 0.2rem;
+    margin-top: 0.75rem;
+    padding: 0.6rem 0.2rem;
     border-radius: 0.6rem;
-    background: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.22);
 
     .stat-item {
       position: relative;
@@ -312,11 +316,12 @@ const goStat = (name: string) => {
   }
 
   &__tabs {
-    margin-bottom: 0.5rem;
+    margin: 0.15rem 0 0.4rem;
+    background: $surface;
   }
 
   &__content {
-    padding: 0 0.5rem;
+    padding: 0 0.35rem;
   }
 
   .content-container {

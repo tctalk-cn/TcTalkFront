@@ -215,54 +215,39 @@ onMounted(loadPlans);
 .vip-detail-container {
   padding: 8px 8px 16px;
   min-height: 100%;
+  background: $page-bg;
 
-  /* 默认（蓝）主题：深蓝卡面 */
-  --card-bg: linear-gradient(152deg, #1a2b47 0%, #2f64a8 58%, #152238 100%);
-  --card-accent: #7fb2ff;
-  --card-accent-light: #cfe3ff;
-  --card-price: #bcdcff;
-  --card-title: #ffffff;
-  --card-sub: rgba(255, 255, 255, 0.66);
-  --card-line: rgba(255, 255, 255, 0.16);
-  --card-tag-bg: rgba(255, 255, 255, 0.12);
-  --card-tag-text: #dbeaff;
-  --card-shadow: 0 0.24rem 0.6rem rgba(15, 32, 62, 0.28);
-  --card-shadow-active: 0 0.36rem 0.9rem rgba(15, 32, 62, 0.36);
-  --btn-bg: linear-gradient(120deg, #5aa0ff, #2f6fd0);
+  /* 统一语言：白卡 + 品牌珊瑚。档位差异只体现在左上角 pill 与选中描边，
+     不再用深蓝/深金整卡换肤，避免和「我的 / 会员」页完全是两套视觉 */
+  --card-bg: #ffffff;
+  --card-bg-active: #fff7f4;
+  --card-accent: #ee5b3f;
+  --card-accent-light: #ffd9cd;
+  --card-price: #ee5b3f;
+  --card-title: #1f2329;
+  --card-sub: #8b9199;
+  --card-line: #eef0f3;
+  --card-tag-bg: #fff7f4;
+  --card-tag-text: #b93a24;
+  --card-shadow: 0 4px 12px rgba(31, 35, 41, 0.06);
+  --card-shadow-active: 0 8px 20px rgba(238, 91, 63, 0.14);
+  --btn-bg: linear-gradient(135deg, #ff7a45 0%, #ee5b3f 100%);
   --btn-color: #ffffff;
 
-  /* 白金：雾银灰卡面 */
+  /* 白金：只在 pill 上用中性银灰做区分 */
   &.theme-platinum {
-    --card-bg: linear-gradient(152deg, #252d38 0%, #4d5c6e 58%, #1f252c 100%);
-    --card-accent: #cfdae8;
-    --card-accent-light: #eef4fb;
-    --card-price: #e8f1fa;
-    --card-title: #ffffff;
-    --card-sub: rgba(255, 255, 255, 0.64);
-    --card-line: rgba(255, 255, 255, 0.16);
-    --card-tag-bg: rgba(255, 255, 255, 0.12);
-    --card-tag-text: #e6eff8;
-    --card-shadow: 0 0.24rem 0.6rem rgba(18, 24, 32, 0.28);
-    --card-shadow-active: 0 0.36rem 0.9rem rgba(18, 24, 32, 0.36);
-    --btn-bg: linear-gradient(120deg, #dfe8f2, #a8b8c9);
-    --btn-color: #232b35;
+    --card-accent: #8b96a3;
+    --card-accent-light: #e8ecf1;
+    --card-tag-bg: #f2f4f6;
+    --card-tag-text: #4a5058;
   }
 
-  /* SVIP：深褐黑金卡面 */
+  /* SVIP：只在 pill 上用会员金做区分，卡面与价格仍是品牌白卡 */
   &.theme-gold {
-    --card-bg: linear-gradient(150deg, #221b12 0%, #3b2f1f 56%, #16110b 100%);
-    --card-accent: #dcbd84;
-    --card-accent-light: #f8e7bf;
-    --card-price: #f5d9a0;
-    --card-title: #fff8ea;
-    --card-sub: rgba(255, 243, 220, 0.62);
-    --card-line: rgba(231, 201, 141, 0.3);
-    --card-tag-bg: rgba(231, 201, 141, 0.16);
-    --card-tag-text: #f6e2b6;
-    --card-shadow: 0 0.24rem 0.6rem rgba(38, 26, 10, 0.3);
-    --card-shadow-active: 0 0.36rem 0.9rem rgba(38, 26, 10, 0.38);
-    --btn-bg: linear-gradient(120deg, #f4dfb4, #c9a25e);
-    --btn-color: #33240f;
+    --card-accent: #c9a25e;
+    --card-accent-light: #fbe9c9;
+    --card-tag-bg: #fbf3e2;
+    --card-tag-text: #8a6a25;
   }
 
   .plan-loading {
@@ -298,7 +283,7 @@ onMounted(loadPlans);
     box-shadow: var(--card-shadow);
     transition: box-shadow 0.25s ease, opacity 0.25s ease;
 
-    /* 斜向高光，压掉纯渐变的塑料感 */
+    /* 斜向高光，压掉纯渐变的塑料感（白卡上改成极淡的品牌色投影） */
     &::before {
       content: '';
       position: absolute;
@@ -307,11 +292,13 @@ onMounted(loadPlans);
       width: 70%;
       height: 190%;
       transform: rotate(18deg);
-      background: linear-gradient(90deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0));
+      background: linear-gradient(90deg, rgba(238, 91, 63, 0.05), rgba(238, 91, 63, 0));
       pointer-events: none;
     }
 
     &.card-active {
+      background: var(--card-bg-active);
+      border-color: var(--card-accent);
       box-shadow: 0 0 0 1.5px var(--card-accent), var(--card-shadow-active);
     }
 
@@ -344,9 +331,9 @@ onMounted(loadPlans);
         line-height: 1.4;
         padding: 2px 8px;
         border-radius: 8px;
-        color: #2b2013;
-        background: linear-gradient(120deg, var(--card-accent-light), var(--card-accent));
-        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.16);
+        color: #ffffff;
+        background: $brand-gradient;
+        box-shadow: 0 2px 5px rgba(238, 91, 63, 0.24);
       }
     }
 
@@ -405,6 +392,7 @@ onMounted(loadPlans);
       border-radius: 6px;
       color: var(--card-tag-text);
       background: var(--card-tag-bg);
+      border: 1px solid rgba(238, 91, 63, 0.16);
     }
 
     .plan-desc {
@@ -424,7 +412,7 @@ onMounted(loadPlans);
   .vip-footer {
     margin-top: 14px;
     padding: 12px 14px 14px;
-    background: #fff;
+    background: $surface;
     border-radius: 12px;
     box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
 
@@ -433,13 +421,13 @@ onMounted(loadPlans);
       align-items: center;
       gap: 6px;
       font-size: 12px;
-      color: #666;
+      color: $ink-500;
       margin-bottom: 10px;
 
       input[type="checkbox"] {
         width: 14px;
         height: 14px;
-        accent-color: $blue;
+        accent-color: $brand-500;
       }
     }
 
@@ -450,10 +438,13 @@ onMounted(loadPlans);
       font-weight: 600;
       color: var(--btn-color);
       background: var(--btn-bg);
-      box-shadow: 0 4px 12px rgba(20, 30, 50, 0.12);
+      box-shadow: 0 4px 12px rgba(238, 91, 63, 0.24);
 
       &.van-button--disabled {
-        opacity: 0.55;
+        /* 未勾选协议时不要用半透明珊瑚，否则看起来像一块"洗掉的颜色" */
+        opacity: 1;
+        color: $ink-300;
+        background: $surface-sunken;
         box-shadow: none;
       }
     }

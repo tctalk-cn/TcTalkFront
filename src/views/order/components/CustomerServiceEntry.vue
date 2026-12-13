@@ -44,7 +44,7 @@ defineEmits<{
     align-items: center;
     justify-content: center;
     background: rgba(238, 10, 36, 0.08);
-    color: #ee0a24;
+    color: #d9432c;
     font-size: 20px;
   }
 

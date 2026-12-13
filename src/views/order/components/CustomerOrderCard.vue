@@ -53,7 +53,7 @@
         <div v-if="!vipOrder?.orderVipExtDTO?.benefits?.length" class="benefit-empty">暂无权益明细</div>
       </div>
       <div class="popup-footer">
-        <van-button type="primary" block round color="#ff4444" @click="goMemberCenter">
+        <van-button type="primary" block round color="#ee5b3f" @click="goMemberCenter">
           查看会员中心
         </van-button>
       </div>
@@ -318,7 +318,7 @@ function goMemberCenter() {
 
       .van-icon {
         font-size: 13px;
-        color: #ff4444;
+        color: #ee5b3f;
       }
     }
 
@@ -379,7 +379,7 @@ function goMemberCenter() {
         margin: 3px 0 0;
         font-size: 14px;
         font-weight: 700;
-        color: #ff4444;
+        color: #ee5b3f;
       }
     }
 

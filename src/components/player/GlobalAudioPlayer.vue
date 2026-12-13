@@ -24,7 +24,7 @@
 
       <div class="player-progress">
         <van-slider v-model="progressValue" :min="0" :max="100" :show-tooltip="false"
-                    active-color="#ff7a1a" inactive-color="rgba(255,255,255,.3)"
+                    active-color="#d9432c" inactive-color="rgba(255,255,255,.3)"
                     @change="onSeek"/>
         <div class="time-row">
           <span>{{ formatTime(player.currentTime) }}</span>
@@ -468,7 +468,7 @@ onUnmounted(() => {
 
 <style lang="scss" scoped>
 .audio-player-popup {
-  background: #2b2b38;
+  background: #26221f;
 }
 
 .audio-player {
@@ -481,7 +481,7 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   overflow: hidden;
-  background: linear-gradient(160deg, #4a3a52 0%, #2b2b38 55%, #1c1c26 100%);
+  background: linear-gradient(160deg, #3a2c28 0%, #262220 55%, #1a1817 100%);
 
   .player-backdrop {
     position: absolute;

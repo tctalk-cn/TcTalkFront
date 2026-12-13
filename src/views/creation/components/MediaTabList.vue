@@ -155,7 +155,7 @@ const onDelete = async (item: MediaData) => {
     await showConfirmDialog({
       title: '删除作品',
       message: `确定删除「${item.title || '未命名作品'}」吗？删除后不可恢复。`,
-      confirmButtonColor: '#d23931',
+      confirmButtonColor: '#ee5b3f',
     })
   } catch (e) {
     return // 用户取消

@@ -109,6 +109,12 @@ export interface PlayAccess {
     remainQuota: number;
     resumePositionMs: number;
     nextItemId?: number;
+    /** 是否需要会员/购买才能继续 */
+    vipRequired?: boolean;
+    /** 课程免费试听节数 */
+    freeItemCount?: number;
+    /** 课程总节数 */
+    totalItems?: number;
 }
 
 export interface AccessCheck {

@@ -369,7 +369,7 @@ onMounted(() => {
       &.amount {
         font-size: 16px;
         font-weight: 700;
-        color: #ff4444;
+        color: #ee5b3f;
       }
 
       &.ellipsis {

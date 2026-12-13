@@ -119,7 +119,7 @@ const insertAllHeadings = () => {
 
 <style lang="scss" scoped>
 .album-description-container {
-  --ac-primary: #f75b52;
+  --ac-primary: #ee5b3f;
   --ac-text: #25272c;
   --ac-text-sub: #8a93a3;
   --ac-card-shadow: 0 0.1rem 0.6rem rgba(31, 51, 82, 0.06), 0 0.02rem 0.12rem rgba(31, 51, 82, 0.04);

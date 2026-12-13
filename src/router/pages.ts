@@ -34,6 +34,7 @@ export const Pages = {
     planCategory: 'planCategory',
     vipPlatinumDetail: 'vipPlatinumDetail',
     courseDetail: 'courseDetail',
+    learnOrderConfirm: 'learnOrderConfirm',
     familyDetail: 'familyDetail',
     kidsDetail: 'kidsDetail',
     sVipDetail: 'sVipDetail',

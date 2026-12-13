@@ -25,19 +25,23 @@ defineEmits(["item-click"]);
 
 <style lang="scss" scoped>
 .spike {
-  margin-top: 0.2rem;
-  background: $fc;
+  margin: 0.3rem 0.35rem 0;
+  padding-bottom: 0.15rem;
+  background: $surface;
+  border-radius: 0.6rem;
+  box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
+  overflow: hidden;
 
   &-header {
-    padding-left: 0.2rem;
-    display: inline-block;
+    padding: 0.55rem 0.55rem 0.1rem;
+    display: block;
 
     &-title {
       display: inline-block;
-      height: 1.0rem;
-      line-height: 1.0rem;
-      font-size: 12px;
-      font-weight: bold;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: $ink-900;
+      letter-spacing: 0.01rem;
     }
 
     &-countdown {
@@ -47,7 +51,7 @@ defineEmits(["item-click"]);
         margin-top: 1px;
         margin-left: 10px;
         font-size: 12px;
-        border: 1px solid #FB0017;
+        border: 1px solid #d9432c;
         border-right: none;
         border-bottom-left-radius: 22px;
         border-top-left-radius: 22px;
@@ -55,7 +59,7 @@ defineEmits(["item-click"]);
         line-height: 18px;
         padding: 0 3px;
         color: #ffffff;
-        background: #FB0017;
+        background: #d9432c;
         float: left;
       }
 
@@ -63,7 +67,7 @@ defineEmits(["item-click"]);
         margin-top: 1px;
         font-size: 12px;
         float: left;
-        border: 1px solid #FB0017;
+        border: 1px solid #d9432c;
         border-bottom-right-radius: 22px;
         border-top-right-radius: 22px;
         height: 18px;
@@ -92,6 +96,22 @@ defineEmits(["item-click"]);
 
   &-content {
     height: auto;
+
+    :deep(.van-grid-item__content) {
+      padding: 0.5rem 0.1rem;
+      background: transparent;
+    }
+
+    :deep(.van-grid-item__icon) {
+      color: $ink-700;
+      font-size: 1.15rem;
+    }
+
+    :deep(.van-grid-item__text) {
+      margin-top: 0.24rem;
+      font-size: 0.62rem;
+      color: $ink-600;
+    }
 
     .van-card-full {
       background-color: #f1f1f1;

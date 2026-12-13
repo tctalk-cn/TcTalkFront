@@ -104,7 +104,7 @@ import {
   DRESS_STORAGE_KEY,
   type DressCategory,
   type DressItem,
-} from '@/mocks/dress_mock.ts';
+} from '@/constants/dress_up.ts';
 
 type SlotKey = 'frame' | 'bubble' | 'badge' | 'theme';
 type Equipped = Record<SlotKey, string>;

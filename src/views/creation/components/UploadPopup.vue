@@ -244,7 +244,7 @@ const onAdClick = (ad: AiAd) => showToast(`${ad.tag}即将上线，敬请期待`
   }
 
   &--blue {
-    background: linear-gradient(140deg, #eef4ff 0%, #dbe9ff 100%);
+    background: linear-gradient(140deg, #ffede8 0%, #dbe9ff 100%);
     border-color: #d3e2ff;
   }
 
@@ -295,7 +295,7 @@ const onAdClick = (ad: AiAd) => showToast(`${ad.tag}即将上线，敬请期待`
     width: 1.7rem;
     height: 1.7rem;
     border-radius: 50%;
-    background: #eef4ff;
+    background: #ffede8;
     color: #3178c6;
     font-size: 0.95rem;
   }
@@ -309,16 +309,16 @@ const onAdClick = (ad: AiAd) => showToast(`${ad.tag}即将上线，敬请期待`
   /* 一键成片是主推入口，用实心渐变和其余工具区分开 */
   &--primary {
     border-color: transparent;
-    background: linear-gradient(140deg, #eef4ff 0%, #dbe9ff 100%);
+    background: linear-gradient(140deg, #ffede8 0%, #dbe9ff 100%);
 
     .tool__icon {
-      background: linear-gradient(135deg, #4aa3f5, #1f6fd0);
+      background: linear-gradient(135deg, #ff7a45, #ee5b3f);
       color: #fff;
       box-shadow: 0 0.15rem 0.4rem rgba(31, 111, 208, 0.32);
     }
 
     .tool__text {
-      color: #1f6fd0;
+      color: #ee5b3f;
       font-weight: 600;
     }
   }

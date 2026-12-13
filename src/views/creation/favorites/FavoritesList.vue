@@ -151,7 +151,7 @@ const onCancel = async (item: MediaFavorite) => {
     await showConfirmDialog({
       title: '取消收藏',
       message: `确定取消收藏「${item.title || '该作品'}」吗？`,
-      confirmButtonColor: '#d23931',
+      confirmButtonColor: '#ee5b3f',
     })
   } catch (e) {
     return // 用户取消
@@ -313,7 +313,7 @@ const onCancel = async (item: MediaFavorite) => {
     border: 1px solid rgba(210, 57, 49, 0.35);
     border-radius: 999px;
     background: transparent;
-    color: #d23931;
+    color: #ee5b3f;
     font-size: 0.65rem;
     line-height: 1;
 

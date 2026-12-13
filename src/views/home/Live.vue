@@ -428,11 +428,11 @@ const nickname = computed(() => profileStore.getNickname || identity.value);
 let timer: number | undefined;
 
 const COVER_BGS = [
-  "linear-gradient(135deg,#7b5cff 0%,#e0479e 100%)",
-  "linear-gradient(135deg,#ff9a6b 0%,#f2427e 100%)",
+  "linear-gradient(135deg,#ff7a45 0%,#ff9568 100%)",
+  "linear-gradient(135deg,#ff9a6b 0%,#d9432c 100%)",
   "linear-gradient(135deg,#22c1c3 0%,#3a7bd5 100%)",
   "linear-gradient(135deg,#f7b733 0%,#fc4a1a 100%)",
-  "linear-gradient(135deg,#8e54e9 0%,#4776e6 100%)",
+  "linear-gradient(135deg,#d9432c 0%,#4776e6 100%)",
   "linear-gradient(135deg,#ff6a88 0%,#ff99ac 100%)",
 ];
 
@@ -1291,7 +1291,7 @@ onBeforeUnmount(() => {
     overflow: hidden;
     padding: 0.75rem 0.8rem 0.7rem;
     border-radius: 0.8rem;
-    background: linear-gradient(135deg, #722ed1 0%, #d63aa0 55%, #eb2f96 100%);
+    background: linear-gradient(135deg, #ee5b3f 0%, #ff7a45 55%, #d9432c 100%);
     color: #fff;
 
     &::after {
@@ -1370,7 +1370,7 @@ onBeforeUnmount(() => {
   }
 
   &__error {
-    color: #ee0a24;
+    color: #d9432c;
     font-size: 0.72rem;
     text-align: center;
   }
@@ -1460,8 +1460,8 @@ onBeforeUnmount(() => {
       width: 0.26rem;
       height: 0.26rem;
       border-radius: 50%;
-      background: #ff3b6b;
-      box-shadow: 0 0 0.2rem #ff3b6b;
+      background: #ee5b3f;
+      box-shadow: 0 0 0.2rem #ee5b3f;
       animation: card-live-pulse 1.6s ease-in-out infinite;
     }
   }
@@ -1472,7 +1472,7 @@ onBeforeUnmount(() => {
     top: 1.35rem;
     padding: 0.02rem 0.26rem;
     border-radius: 0.4rem;
-    background: rgba(114, 46, 209, 0.85);
+    background: rgba(238, 91, 63, 0.85);
     color: #fff;
     font-size: 0.5rem;
     font-weight: 700;
@@ -1551,9 +1551,9 @@ onBeforeUnmount(() => {
 .beauty {
   margin: 0.2rem 0.55rem 0.1rem;
   padding: 0.45rem 0.6rem 0.5rem;
-  border: 0.02rem solid #f0e6ff;
+  border: 0.02rem solid #fff2ee;
   border-radius: 0.6rem;
-  background: linear-gradient(180deg, #fbf7ff 0%, #ffffff 100%);
+  background: linear-gradient(180deg, #fff9f7 0%, #ffffff 100%);
 
   &__head {
     display: flex;
@@ -1570,7 +1570,7 @@ onBeforeUnmount(() => {
 
   &__disabled {
     flex: 1;
-    color: #c8a8ff;
+    color: #ffbba8;
     font-size: 0.58rem;
   }
 
@@ -1579,8 +1579,8 @@ onBeforeUnmount(() => {
     margin-left: 0.3rem;
     padding: 0.04rem 0.28rem;
     border-radius: 999px;
-    background: #f3ecff;
-    color: #7b5cff;
+    background: #fff4f1;
+    color: #ff7a45;
     font-size: 0.52rem;
   }
 
@@ -1614,7 +1614,7 @@ onBeforeUnmount(() => {
   &__value {
     flex: 0 0 auto;
     width: 1.4rem;
-    color: #7b5cff;
+    color: #ff7a45;
     font-size: 0.6rem;
     font-variant-numeric: tabular-nums;
     text-align: right;
@@ -1622,7 +1622,7 @@ onBeforeUnmount(() => {
 
   &__group {
     padding: 0.3rem 0 0.18rem;
-    border-top: 0.02rem dashed #f2ecff;
+    border-top: 0.02rem dashed #fff4f1;
 
     &:first-child {
       padding-top: 0;
@@ -1633,7 +1633,7 @@ onBeforeUnmount(() => {
   &__group-title {
     display: block;
     margin-bottom: 0.16rem;
-    color: #9a8cc4;
+    color: #e0a394;
     font-size: 0.56rem;
     letter-spacing: 0.04rem;
   }
@@ -1647,7 +1647,7 @@ onBeforeUnmount(() => {
   &__filter {
     flex: 0 0 auto;
     padding: 0.16rem 0.5rem;
-    border: 0.02rem solid #eee3ff;
+    border: 0.02rem solid #ffede8;
     border-radius: 999px;
     background: #fff;
     color: #646566;
@@ -1655,16 +1655,16 @@ onBeforeUnmount(() => {
 
     &.is-active {
       border-color: transparent;
-      background: linear-gradient(135deg, #7b5cff 0%, #e0479e 100%);
+      background: linear-gradient(135deg, #ff7a45 0%, #ff9568 100%);
       color: #fff;
       font-weight: 600;
     }
   }
 
   &__filter--effect:not(.is-active) {
-    border-color: #ffe1ef;
-    background: linear-gradient(135deg, #fff6fb 0%, #ffffff 100%);
-    color: #d64c95;
+    border-color: #ffede8;
+    background: linear-gradient(135deg, #fff7f4 0%, #ffffff 100%);
+    color: #ff8a5c;
   }
 
   &__hint {
@@ -1733,7 +1733,7 @@ onBeforeUnmount(() => {
   &__tag {
     padding: 0.03rem 0.3rem;
     border-radius: 0.4rem;
-    background: #eb2f96;
+    background: #d9432c;
     color: #fff;
     font-size: 0.6rem;
 
@@ -1766,7 +1766,7 @@ onBeforeUnmount(() => {
     font-size: 0.7rem;
 
     &.is-active {
-      background: linear-gradient(135deg, #722ed1 0%, #eb2f96 100%);
+      background: linear-gradient(135deg, #ee5b3f 0%, #d9432c 100%);
       color: #fff;
       font-weight: 600;
     }
@@ -1779,8 +1779,8 @@ onBeforeUnmount(() => {
   &__pick {
     padding: 0.16rem 0.55rem;
     border-radius: 1rem;
-    border: 1px dashed #d3adf7;
-    color: #722ed1;
+    border: 1px dashed #ffc7b6;
+    color: #ee5b3f;
     font-size: 0.66rem;
   }
 
@@ -1802,9 +1802,9 @@ onBeforeUnmount(() => {
     text-align: center;
 
     &.is-active {
-      border-color: #722ed1;
-      background: rgba(114, 46, 209, 0.08);
-      color: #722ed1;
+      border-color: #ee5b3f;
+      background: rgba(238, 91, 63, 0.08);
+      color: #ee5b3f;
     }
   }
 
@@ -1837,7 +1837,7 @@ onBeforeUnmount(() => {
   &__rtmp-copy {
     flex-shrink: 0;
     padding: 0 0.3rem;
-    color: #722ed1;
+    color: #ee5b3f;
     font-weight: 600;
   }
 
@@ -1874,7 +1874,7 @@ onBeforeUnmount(() => {
   padding: 0.7rem 0.75rem;
   border-radius: 0.8rem;
   background: #fff;
-  box-shadow: 0 0.15rem 0.6rem rgba(114, 46, 209, 0.08);
+  box-shadow: 0 0.15rem 0.6rem rgba(238, 91, 63, 0.08);
 
   &__head {
     display: flex;
@@ -1889,14 +1889,14 @@ onBeforeUnmount(() => {
     gap: 0.24rem;
     font-size: 0.74rem;
     font-weight: 600;
-    color: #1f1633;
+    color: #241c1c;
 
     i {
       width: 0.42rem;
       height: 0.42rem;
       border-radius: 50%;
-      background: #eb2f96;
-      box-shadow: 0 0 0 0.16rem rgba(235, 47, 150, 0.16);
+      background: #d9432c;
+      box-shadow: 0 0 0 0.16rem rgba(238, 91, 63, 0.16);
       animation: live-pulse 1.6s infinite;
     }
   }
@@ -1956,26 +1956,26 @@ onBeforeUnmount(() => {
   &__op {
     padding: 0.24rem 0.5rem;
     border-radius: 0.4rem;
-    background: #f5f2fd;
-    color: #6b4bbd;
+    background: #faf4f2;
+    color: #d9432c;
     font-size: 0.58rem;
 
     &.on {
-      background: linear-gradient(135deg, #8e54e9, #d63aa0);
+      background: linear-gradient(135deg, #d9432c, #ff7a45);
       color: #fff;
     }
 
     &--danger {
       margin-left: auto;
-      background: #fff1f2;
-      color: #e5484d;
+      background: #fff7f4;
+      color: #d9432c;
     }
   }
 
   &__members {
     margin-top: 0.5rem;
     border-radius: 0.5rem;
-    background: #faf8ff;
+    background: #fff8f6;
     overflow: hidden;
   }
 
@@ -1988,14 +1988,14 @@ onBeforeUnmount(() => {
   &__chat-head {
     margin-bottom: 0.25rem;
     font-size: 0.56rem;
-    color: #b0aec0;
+    color: #b0aeb5;
   }
 
   &__empty {
     padding: 0.45rem 0;
     text-align: center;
     font-size: 0.58rem;
-    color: #c8c6d4;
+    color: #c8c6cc;
   }
 }
 
@@ -2015,7 +2015,7 @@ onBeforeUnmount(() => {
     width: 1.25rem;
     height: 1.25rem;
     border-radius: 50%;
-    background: linear-gradient(135deg, #8e54e9, #d63aa0);
+    background: linear-gradient(135deg, #d9432c, #ff7a45);
     color: #fff;
     font-size: 0.55rem;
     line-height: 1.25rem;
@@ -2029,7 +2029,7 @@ onBeforeUnmount(() => {
 
   &__name {
     font-size: 0.62rem;
-    color: #1f1633;
+    color: #241c1c;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -2038,7 +2038,7 @@ onBeforeUnmount(() => {
       margin-left: 0.22rem;
       padding: 0 0.18rem;
       border-radius: 0.2rem;
-      background: linear-gradient(135deg, #ff9a3c, #ff4d6d);
+      background: linear-gradient(135deg, #ff9a3c, #ff6b5c);
       color: #fff;
       font-size: 0.44rem;
       font-style: normal;
@@ -2048,21 +2048,21 @@ onBeforeUnmount(() => {
   &__sub {
     margin-top: 0.04rem;
     font-size: 0.5rem;
-    color: #a8a4b8;
+    color: #a8a4aa;
   }
 
   &__btn {
     flex: none;
     padding: 0.1rem 0.34rem;
     border-radius: 0.4rem;
-    background: #efe9fb;
-    color: #6b4bbd;
+    background: #fbf5f3;
+    color: #d9432c;
     font-size: 0.52rem;
     line-height: 1.5;
 
     &--danger {
-      background: #fff1f2;
-      color: #e5484d;
+      background: #fff7f4;
+      color: #d9432c;
     }
   }
 }
@@ -2077,7 +2077,7 @@ onBeforeUnmount(() => {
   &__name {
     flex: none;
     max-width: 30%;
-    color: #8e54e9;
+    color: #d9432c;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -2086,7 +2086,7 @@ onBeforeUnmount(() => {
   &__text {
     flex: 1;
     min-width: 0;
-    color: #4a4458;
+    color: #4a4444;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -2096,8 +2096,8 @@ onBeforeUnmount(() => {
     flex: none;
     padding: 0 0.24rem;
     border-radius: 0.3rem;
-    background: #fff1f2;
-    color: #e5484d;
+    background: #fff7f4;
+    color: #d9432c;
     font-size: 0.48rem;
   }
 }
@@ -2111,7 +2111,7 @@ onBeforeUnmount(() => {
     margin-bottom: 0.5rem;
     font-size: 0.72rem;
     font-weight: 600;
-    color: #1f1633;
+    color: #241c1c;
   }
 
   &__grid {
@@ -2123,14 +2123,14 @@ onBeforeUnmount(() => {
   &__item {
     padding: 0.55rem 0;
     border-radius: 0.5rem;
-    background: #f5f2fd;
-    color: #6b4bbd;
+    background: #faf4f2;
+    color: #d9432c;
     font-size: 0.64rem;
     text-align: center;
 
     &--danger {
-      background: #fff1f2;
-      color: #e5484d;
+      background: #fff7f4;
+      color: #d9432c;
     }
   }
 
@@ -2138,10 +2138,10 @@ onBeforeUnmount(() => {
     width: 100%;
     box-sizing: border-box;
     padding: 0.4rem 0.5rem;
-    border: 1px solid #ece8f7;
+    border: 1px solid #f4f2f1;
     border-radius: 0.5rem;
-    background: #faf8ff;
-    color: #1f1633;
+    background: #fff8f6;
+    color: #241c1c;
     font-size: 0.62rem;
     line-height: 1.5;
     resize: none;
@@ -2152,7 +2152,7 @@ onBeforeUnmount(() => {
     margin-top: 0.18rem;
     text-align: right;
     font-size: 0.5rem;
-    color: #c0bdd0;
+    color: #c0bdc3;
   }
 
   &__ops {
@@ -2172,11 +2172,11 @@ onBeforeUnmount(() => {
 
   &__cancel {
     background: #f5f5f7;
-    color: #6b6880;
+    color: #6b6870;
   }
 
   &__save {
-    background: linear-gradient(135deg, #8e54e9, #d63aa0);
+    background: linear-gradient(135deg, #d9432c, #ff7a45);
     color: #fff;
     font-weight: 600;
   }

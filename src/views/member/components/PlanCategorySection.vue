@@ -2,22 +2,14 @@
   <div class="plan-category-section">
     <swiper
         :slidesPerView="2"
-        :spaceBetween="10"
-        effect="coverflow"
-        :coverflowEffect="{
-            rotate: 50,
-            stretch: 0,
-            depth: 100,
-            modifier: 1,
-            slideShadows: true
-            }">
+        :spaceBetween="10">
       <swiper-slide v-for="(item, index) in planCategories"
                     class="plan-item"
                     :key="index"
                     @click="goDetail(item)">
         <div class="plan-type">{{ item.categoryName }}</div>
         <div class="plan-desc">
-          {{ item.bestPlanPromotionLabel }}
+          <span>{{ item.bestPlanPromotionLabel }}</span>
           <van-icon name="arrow" size="12"/>
         </div>
       </swiper-slide>
@@ -67,34 +59,51 @@ const goDetail = (item) => {
 
 <style lang="scss" scoped>
 .plan-category-section {
-  margin-top: 0.2rem;
-  padding: 0 0.2rem;
+  margin-top: 0.1rem;
+  padding: 0 0.05rem;
 }
 
 .plan-item {
-  background: rgba(255, 255, 255, 0.15); /* 半透明白色，和蓝色背景协调 */
+  /* 白卡内的浅品牌底卡：与上面的会员卡形成"白底 + 浅底"两级，不再叠三层橙 */
+  box-sizing: border-box;
+  background: $brand-50;
+  border: 1px solid $brand-100;
   border-radius: 0.5rem;
-  padding: 0.5rem 0.8rem;
-  color: $fc;
+  padding: 0.45rem 0.55rem;
+  color: $brand-700;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  height: 3rem;
-  box-shadow: 0 0.1rem 0.2rem rgba(0, 0, 0, 0.2);
+  height: 2.9rem;
+
+  &:active {
+    background: $brand-100;
+  }
 }
 
 .plan-type {
-  font-size: $font-size; /* 稍小字体 */
-  font-weight: 600;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: $brand-700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .plan-desc {
   font-size: $font-size-sm;
-  opacity: 0.9;
-  margin-top: 0.2rem;
+  color: $brand-600;
+  margin-top: 0.16rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.2rem;
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 </style>

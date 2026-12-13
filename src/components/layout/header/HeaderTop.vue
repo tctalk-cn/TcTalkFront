@@ -160,8 +160,8 @@ defineExpose({headerHeight});
   }
 
   &.head--dark {
-    background-color: #2a3140;
-    background-image: linear-gradient(180deg, #2f3644 0%, #2a3140 100%);
+    background-color: #24272d;
+    background-image: linear-gradient(180deg, #2b2f36 0%, #24272d 100%);
     box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06);
   }
 

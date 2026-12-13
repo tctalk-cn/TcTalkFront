@@ -164,7 +164,7 @@ const moreActions = [
   {name: '上传作品', key: 'upload'},
   {name: '编辑专辑', key: 'edit'},
   {name: '分享专辑', key: 'share'},
-  {name: '删除专辑', key: 'delete', color: '#d23931'},
+  {name: '删除专辑', key: 'delete', color: '#ee5b3f'},
 ];
 
 // 发布面板：音频/视频二选一，发布到当前操作的专辑（顶部入口则用上次使用的专辑）
@@ -287,7 +287,7 @@ const onMoreSelect = async (action: { key: string }) => {
       await showConfirmDialog({
         title: '删除专辑',
         message: `确定删除「${album.name}」吗？删除后不可恢复。`,
-        confirmButtonColor: '#d23931',
+        confirmButtonColor: '#ee5b3f',
       });
     } catch (e) {
       return; // 用户取消
@@ -313,16 +313,16 @@ const onMoreSelect = async (action: { key: string }) => {
   box-sizing: border-box;
   margin: 0.25rem 0 0.35rem;
   padding: 0.65rem 0.7rem;
-  border: 1px solid #e3ebfa;
+  border: 1px solid $brand-100;
   border-radius: 0.9rem;
-  background: linear-gradient(135deg, #f5f9ff 0%, #ecf3ff 100%);
+  background: $brand-gradient-soft;
   text-align: left;
   cursor: pointer;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 
   &:active {
     transform: translateY(1px);
-    box-shadow: 0 1px 6px rgba(47, 111, 224, 0.12);
+    box-shadow: 0 1px 6px rgba(238, 91, 63, 0.14);
   }
 
   &__badge {
@@ -335,7 +335,7 @@ const onMoreSelect = async (action: { key: string }) => {
     border-radius: 0.62rem;
     font-size: 0.95rem;
     color: #fff;
-    background: linear-gradient(140deg, #6fa6ff 0%, #2f6fe0 100%);
+    background: $brand-gradient;
   }
 
   &__text {
@@ -348,14 +348,14 @@ const onMoreSelect = async (action: { key: string }) => {
     b {
       font-size: 0.85rem;
       font-weight: 600;
-      color: #1f2b3d;
+      color: $ink-900;
       line-height: 1.2;
     }
 
     i {
       font-style: normal;
       font-size: 0.66rem;
-      color: #7b8798;
+      color: $ink-500;
       line-height: 1.2;
       white-space: nowrap;
       overflow: hidden;
@@ -373,8 +373,8 @@ const onMoreSelect = async (action: { key: string }) => {
     font-size: 0.7rem;
     font-weight: 600;
     color: #fff;
-    background: linear-gradient(135deg, #4f92ff 0%, #2f6fe0 100%);
-    box-shadow: 0 2px 6px rgba(47, 111, 224, 0.22);
+    background: $brand-gradient;
+    box-shadow: 0 2px 6px rgba(238, 91, 63, 0.24);
   }
 }
 
@@ -440,11 +440,11 @@ const onMoreSelect = async (action: { key: string }) => {
     padding: 0.55rem 0.6rem;
     border: 0;
     border-radius: 0.8rem;
-    background: linear-gradient(135deg, #4aa3f5, #1f6fd0);
+    background: $brand-gradient;
     text-align: left;
     font-family: inherit;
     cursor: pointer;
-    box-shadow: 0 0.2rem 0.55rem rgba(31, 111, 208, 0.28);
+    box-shadow: 0 0.2rem 0.55rem rgba(238, 91, 63, 0.26);
 
     &:active {
       opacity: 0.9;

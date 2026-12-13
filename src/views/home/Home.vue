@@ -270,7 +270,7 @@ onMounted(async () => {
         height: 1.85rem;
         border: 0;
         border-radius: 50%;
-        background: linear-gradient(135deg, #ffb27a 0%, #ff7a1a 100%);
+        background: linear-gradient(135deg, #ff7a45 0%, #d9432c 100%);
         color: #fff;
         display: flex;
         align-items: center;
@@ -302,6 +302,20 @@ onMounted(async () => {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        /* 全局 input{width:100%} 会把输入框顶到图标上，这里回到 flex 正常流 */
+        flex: 1;
+        width: auto;
+      }
+
+      :deep(.van-field__body) {
+        display: flex;
+        align-items: center;
+        gap: 0.3rem;
+      }
+
+      :deep(.van-field__left-icon) {
+        margin-right: 0;
+        flex-shrink: 0;
       }
 
       :deep(.van-field__right-icon) {

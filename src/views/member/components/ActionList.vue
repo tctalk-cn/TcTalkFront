@@ -42,17 +42,22 @@ const handleClick = (action: ActionItem) => {
 
 <style lang="scss" scoped>
 .action-list {
-  margin-top: 0.2rem;
-  background: $fc;
+  margin: 0.3rem 0.35rem 0;
+  background: $surface;
+  border-radius: 0.6rem;
+  box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
   overflow: hidden;
-  margin-left: 0.3rem;
 }
 
 .action-item {
   display: flex;
   align-items: center;
   padding: 0.6rem 0.6rem;
-  border-bottom: 0.05rem solid #eee;
+  border-bottom: 1px solid $line;
+
+  &:active {
+    background: $surface-sunken;
+  }
 }
 
 .action-item:last-child {
@@ -60,19 +65,20 @@ const handleClick = (action: ActionItem) => {
 }
 
 .action-icon {
-  margin-right: 0.2rem;
+  margin-right: 0.35rem;
+  color: $brand-500;
 }
 
 .action-text {
   flex: 1;
-  font-size: 0.7rem;
-  color: #333;
+  font-size: 0.72rem;
+  color: $ink-800;
 }
 
 /* 处理SVG图标样式 */
 .svg-icon {
   width: 1rem;
   height: 1rem;
-  fill: #333;
+  fill: currentColor;
 }
 </style>

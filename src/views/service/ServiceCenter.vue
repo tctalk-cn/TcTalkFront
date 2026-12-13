@@ -107,7 +107,7 @@ import {computed, reactive, ref} from 'vue'
 import {Collapse as VanCollapse, CollapseItem as VanCollapseItem, showToast} from 'vant'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import CustomerChatPopup from '@/views/order/components/CustomerChatPopup.vue'
-import {SERVICE_CONTACT, SERVICE_FAQ, SERVICE_FAQ_CATEGORIES} from '@/mocks/service_center_mock.ts'
+import {SERVICE_CONTACT, SERVICE_FAQ, SERVICE_FAQ_CATEGORIES} from '@/constants/service_center.ts'
 
 type EntryAction = 'chat' | 'feedback' | 'hotline' | 'account' | 'vip' | 'pay' | 'creation' | 'faq'
 
@@ -338,7 +338,7 @@ const onSubmitFeedback = () => {
     padding: 0.8rem 0.75rem;
     border-radius: 0.8rem;
     color: #fff;
-    background: linear-gradient(135deg, #4aa3f5 0%, #2f86db 100%);
+    background: linear-gradient(135deg, #ff7a45 0%, #2f86db 100%);
     box-shadow: 0 0.15rem 0.5rem rgba(47, 134, 219, 0.25);
 
     &__main {

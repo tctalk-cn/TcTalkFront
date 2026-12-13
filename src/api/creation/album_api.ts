@@ -39,8 +39,23 @@ export async function useQueryAlbum(albumCreatorMemberId: string, albumId: strin
     }>("/creation_api/album/query", {albumId: albumId, albumCreatorMemberId: albumCreatorMemberId});
 }
 
-export async function useLoadAlbums(beginAlbumId: string, pageSize: number) {
+/**
+ * 按专辑ID批量取专辑摘要（封面/名称/创建者ID）。
+ *
+ * 收听历史里只存了 albumId，没有创建者ID，走不了 {@link useQueryAlbum}；
+ * "继续收听"这类只有专辑ID的场景用这个接口一次性补封面和专辑名。
+ *
+ * @param albumIds 专辑ID集合，后端一次最多处理 50 个
+ */
+export async function useQueryAlbumsByIds(albumIds: Array<string | number>) {
     return await http.get<{
+        code: number;
+        message: string;
+        data: Album[];
+    }>("/creation_api/album/queryByIds", {albumIds: albumIds.join(",")});
+}
+
+export async function useLoadAlbums(beginAlbumId: string, pageSize: number) {    return await http.get<{
         code: number,
         message: string,
         data: Album[],

@@ -310,9 +310,9 @@ onMounted(() => {
   border-radius: 1rem;
 
   &.is-active {
-    border-color: #2a6fd6;
+    border-color: #ee5b3f;
     background: rgba(42, 111, 214, 0.08);
-    color: #2a6fd6;
+    color: #ee5b3f;
     font-weight: 600;
   }
 }
@@ -330,7 +330,7 @@ onMounted(() => {
 .age-preview {
   margin: -0.1rem 0 0 4.8rem;
   font-size: 0.62rem;
-  color: #2a6fd6;
+  color: #ee5b3f;
 }
 
 .limit {

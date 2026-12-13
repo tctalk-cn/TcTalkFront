@@ -28,23 +28,55 @@
       </div>
     </div>
 
+    <!-- 概览条 -->
+    <div class="overview-strip">
+      <div class="overview-item">
+        <span class="overview-label">统计周期</span>
+        <span class="overview-value">{{ currentTimeLabel }}</span>
+      </div>
+      <div class="overview-divider"></div>
+      <div class="overview-item">
+        <span class="overview-label">累计播放</span>
+        <span class="overview-value">{{ formatCount(playTotal) }}</span>
+      </div>
+      <div class="overview-divider"></div>
+      <div class="overview-item">
+        <span class="overview-label">日均播放</span>
+        <span class="overview-value">{{ formatCount(avgPlay) }}</span>
+      </div>
+    </div>
+
     <!-- 指标卡片 -->
     <section class="stat-section">
       <header class="section-header">
-        <span class="section-title">{{ dataTypeFilterSelected === 'traffic' ? '核心指标' : '订阅指标' }}</span>
-        <span class="section-sub">{{ currentTimeLabel }}</span>
+        <span class="section-title">{{ dataTypeFilterSelected === 'traffic' ? '流量概览' : '订阅概览' }}</span>
+        <span class="section-sub">{{ currentTimeLabel }} · 共 {{ chartDays }} 天</span>
       </header>
+
+      <!-- 主指标 -->
+      <div class="hero-card">
+        <div class="hero-icon">
+          <van-icon :name="heroCard.icon"/>
+        </div>
+        <div class="hero-body">
+          <span class="hero-label">{{ heroCard.label }}</span>
+          <div class="hero-value">
+            {{ heroCard.value }}<span v-if="heroCard.unit" class="hero-unit">{{ heroCard.unit }}</span>
+          </div>
+        </div>
+        <div v-if="heroCard.hint" class="hero-hint">{{ heroCard.hint }}</div>
+      </div>
 
       <div class="stat-grid">
         <div
-            v-for="card in statsCards"
+            v-for="card in gridCards"
             :key="card.label"
             class="stat-card"
-            :style="{ '--accent': card.accent }"
+            :style="{ '--accent': card.accent, '--accent-soft': card.accentSoft }"
         >
           <div class="stat-card-head">
+            <span class="stat-dot"></span>
             <span class="stat-label">{{ card.label }}</span>
-            <van-icon :name="card.icon" class="stat-icon"/>
           </div>
           <div class="stat-value" :title="card.rawTitle">
             {{ card.value }}<span v-if="card.unit" class="stat-unit">{{ card.unit }}</span>
@@ -58,7 +90,7 @@
     <section class="chart-section">
       <header class="section-header">
         <span class="section-title">趋势变化</span>
-        <span class="section-sub">{{ currentTimeLabel }}</span>
+        <span class="section-sub">{{ chartSubLabel }}</span>
       </header>
       <div class="chart-wrap" v-show="!isLoading && hasChartData">
         <v-chart :option="chartOption" autoresize class="chart"/>
@@ -97,12 +129,13 @@ interface OptionItem {
 
 interface StatCard {
   label: string;
-  icon: string;
+  icon?: string;
   value: string;
   unit?: string;
   hint?: string;
   rawTitle?: string;
   accent: string;
+  accentSoft: string;
 }
 
 const timeOptions: OptionItem[] = [
@@ -122,7 +155,13 @@ const dataTypeFilterSelected = ref("traffic");
 const isLoading = ref(false);
 const mediaSummaryData = ref({} as MediaSummary);
 
-const sum = (list?: number[]): number => (list || []).reduce((total, item) => total + (item || 0), 0);
+const sum = (list?: number[]): number => (list || []).reduce((total, item) => total + (Number(item) || 0), 0);
+
+/** 期末值：订阅总数是每日累计快照，取最后一天，不能求和 */
+const lastValue = (list?: number[]): number => {
+  if (!list || !list.length) return 0;
+  return Number(list[list.length - 1]) || 0;
+};
 
 const formatCount = (num: number): string => {
   if (!Number.isFinite(num) || num <= 0) {
@@ -149,109 +188,129 @@ const currentTimeLabel = computed(() => {
 });
 
 const playTotal = computed(() => sum(mediaSummaryData.value.playCount));
-const uniqueUserTotal = computed(() => sum(mediaSummaryData.value.uniqueUsers));
+const chartDays = computed(() => (mediaSummaryData.value.playDate || []).length);
+const avgPlay = computed(() => (chartDays.value ? Math.round(playTotal.value / chartDays.value) : 0));
 
-const trafficCards = computed<StatCard[]>(() => {
-  const play = playTotal.value;
-  return [
-    {
-      label: "播放量",
+const uniqueTotal = computed(() => sum(mediaSummaryData.value.uniqueUsers));
+const subscriptionTotal = computed(() => lastValue(mediaSummaryData.value.subscriptionCount));
+const incSubscription = computed(() => sum(mediaSummaryData.value.incSubscriptionCount));
+const decSubscription = computed(() => sum(mediaSummaryData.value.decSubscriptionCount));
+const netSubscription = computed(() => incSubscription.value - decSubscription.value);
+
+const palette = {
+  primary: {accent: "var(--primary)", accentSoft: "rgba(238, 91, 63, 0.10)"},
+  orange: {accent: "#f5a623", accentSoft: "rgba(245, 166, 35, 0.10)"},
+  blue: {accent: "#5b8def", accentSoft: "rgba(91, 141, 239, 0.10)"},
+  green: {accent: "#2fb88a", accentSoft: "rgba(47, 184, 138, 0.10)"},
+  purple: {accent: "#8b6fe8", accentSoft: "rgba(139, 111, 232, 0.10)"},
+  gray: {accent: "#9aa3af", accentSoft: "rgba(154, 163, 175, 0.10)"},
+};
+
+const heroCard = computed<StatCard>(() => {
+  if (dataTypeFilterSelected.value === "traffic") {
+    const play = playTotal.value;
+    return {
+      label: "总播放量",
       icon: "play-circle-o",
       value: formatCount(play),
       rawTitle: `${play}`,
-      accent: "var(--primary)",
+      hint: `触达 ${formatCount(uniqueTotal.value)} 人`,
+      ...palette.primary,
+    };
+  }
+  const total = subscriptionTotal.value;
+  return {
+    label: "订阅总数",
+    icon: "friends-o",
+    value: formatCount(total),
+    rawTitle: `${total}`,
+    hint: `本期净增 ${netSubscription.value >= 0 ? "+" : ""}${formatCount(Math.abs(netSubscription.value))}`,
+    ...palette.green,
+  };
+});
+
+const trafficCards = computed<StatCard[]>(() => {
+  const play = playTotal.value;
+  const finish = sum(mediaSummaryData.value.finishPlayCount);
+  return [
+    {
+      label: "完播率",
+      value: formatRate(finish, play),
+      unit: "%",
+      hint: `完播 ${formatCount(finish)} 次`,
+      ...palette.primary,
     },
     {
       label: "点赞量",
-      icon: "like-o",
       value: formatCount(sum(mediaSummaryData.value.praisedCounts)),
-      accent: "#f7a072",
+      ...palette.orange,
     },
     {
       label: "评论量",
-      icon: "comment-o",
       value: formatCount(sum(mediaSummaryData.value.commentCounts)),
-      accent: "#6c8ffd",
+      ...palette.blue,
     },
     {
       label: "收藏量",
-      icon: "star-o",
       value: formatCount(sum(mediaSummaryData.value.favoritesCounts)),
-      accent: "#f6c445",
+      ...palette.purple,
     },
     {
       label: "分享量",
-      icon: "share-o",
       value: formatCount(sum(mediaSummaryData.value.shareCounts)),
-      accent: "#52b788",
+      ...palette.green,
     },
     {
-      label: "完播率",
-      icon: "clock-o",
-      value: formatRate(sum(mediaSummaryData.value.finishPlayCount), play),
-      unit: "%",
-      accent: "var(--primary)",
+      label: "曝光量",
+      value: formatCount(sum(mediaSummaryData.value.exposureCounts)),
+      hint: "内容曝光次数",
+      ...palette.gray,
     },
   ];
 });
 
 const subscriptionCards = computed<StatCard[]>(() => {
-  const unique = uniqueUserTotal.value;
-  const play = playTotal.value;
+  const unique = uniqueTotal.value;
   const incFans = sum(mediaSummaryData.value.incFansCounts);
   const decFans = sum(mediaSummaryData.value.decFansCounts);
-  const noInterested = sum(mediaSummaryData.value.noInterestedCounts);
-
+  const returning = sum(mediaSummaryData.value.returningListenUsers);
   return [
     {
-      label: "吸粉量",
-      icon: "friends-o",
-      value: formatCount(incFans),
-      rawTitle: `${incFans}`,
-      accent: "#52b788",
+      label: "新增订阅",
+      value: formatCount(incSubscription.value),
+      ...palette.green,
     },
     {
-      label: "吸粉率",
-      icon: "arrow-up",
-      value: formatRate(incFans, unique),
-      unit: "%",
-      hint: "吸粉量 / 触达用户",
-      accent: "#52b788",
+      label: "取消订阅",
+      value: formatCount(decSubscription.value),
+      ...palette.orange,
+    },
+    {
+      label: "净增订阅",
+      value: `${netSubscription.value >= 0 ? "+" : "-"}${formatCount(Math.abs(netSubscription.value))}`,
+      hint: "新增 − 取消",
+      ...palette.primary,
+    },
+    {
+      label: "新增粉丝",
+      value: formatCount(incFans),
+      ...palette.blue,
+    },
+    {
+      label: "复听用户",
+      value: formatCount(returning),
+      hint: `触达 ${formatCount(unique)} 人`,
+      ...palette.purple,
     },
     {
       label: "脱粉量",
-      icon: "arrow-down",
       value: formatCount(decFans),
-      rawTitle: `${decFans}`,
-      accent: "#f7a072",
-    },
-    {
-      label: "脱粉率",
-      icon: "arrow-down",
-      value: formatRate(decFans, unique),
-      unit: "%",
-      hint: "脱粉量 / 触达用户",
-      accent: "#f7a072",
-    },
-    {
-      label: "不感兴趣量",
-      icon: "close",
-      value: formatCount(noInterested),
-      rawTitle: `${noInterested}`,
-      accent: "#a0a6b1",
-    },
-    {
-      label: "不感兴趣率",
-      icon: "question-o",
-      value: formatRate(noInterested, play),
-      unit: "%",
-      hint: "不感兴趣量 / 播放量",
-      accent: "#a0a6b1",
+      ...palette.gray,
     },
   ];
 });
 
-const statsCards = computed<StatCard[]>(() => {
+const gridCards = computed<StatCard[]>(() => {
   return dataTypeFilterSelected.value === "traffic" ? trafficCards.value : subscriptionCards.value;
 });
 
@@ -259,17 +318,21 @@ const hasChartData = computed(() => {
   return (mediaSummaryData.value.playDate || []).length > 0;
 });
 
+const chartSubLabel = computed(() => {
+  return dataTypeFilterSelected.value === "traffic"
+      ? `${currentTimeLabel.value} · 播放 / 完播趋势`
+      : `${currentTimeLabel.value} · 订阅趋势`;
+});
+
 const shortenAxisLabel = (value: string): string => {
-  if (!value) {
-    return "";
-  }
+  if (!value) return "";
   return String(value).replace(/^\d{4}[-/]/, "");
 };
 
 const chartOption = computed(() => {
-  const primary = "#d23931";
+  const primary = "#ee5b3f";
   const orange = "#f5a623";
-  const gray = "#9aa0a6";
+  const gray = "#9aa3af";
 
   const baseSeries = {
     type: "line",
@@ -297,39 +360,60 @@ const chartOption = computed(() => {
             x2: 0,
             y2: 1,
             colorStops: [
-              {offset: 0, color: "rgba(210, 57, 49, 0.22)"},
-              {offset: 1, color: "rgba(210, 57, 49, 0.02)"},
+              {offset: 0, color: "rgba(238, 91, 63, 0.24)"},
+              {offset: 1, color: "rgba(238, 91, 63, 0.01)"},
             ],
           },
         },
+      },
+      {
+        ...baseSeries,
+        name: "完播量",
+        data: mediaSummaryData.value.finishPlayCount || [],
+        itemStyle: {color: orange},
+        lineStyle: {width: 2, type: "dashed"},
       },
     ];
   } else {
     seriesData = [
       {
         ...baseSeries,
-        name: "订阅量",
+        name: "订阅总数",
         data: mediaSummaryData.value.subscriptionCount || [],
         itemStyle: {color: primary},
+        areaStyle: {
+          color: {
+            type: "linear",
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              {offset: 0, color: "rgba(238, 91, 63, 0.20)"},
+              {offset: 1, color: "rgba(238, 91, 63, 0.01)"},
+            ],
+          },
+        },
       },
       {
         ...baseSeries,
         name: "新增订阅",
         data: mediaSummaryData.value.incSubscriptionCount || [],
-        itemStyle: {color: orange},
+        itemStyle: {color: "#2fb88a"},
       },
       {
         ...baseSeries,
         name: "取消订阅",
         data: mediaSummaryData.value.decSubscriptionCount || [],
         itemStyle: {color: gray},
+        lineStyle: {width: 2, type: "dashed"},
       },
     ];
   }
 
   return {
     color: [primary, orange, gray],
-    grid: {left: 6, right: 12, top: 26, bottom: 30, containLabel: true},
+    grid: {left: 4, right: 10, top: 28, bottom: 30, containLabel: true},
     tooltip: {
       trigger: "axis",
       backgroundColor: "rgba(23, 26, 32, 0.92)",
@@ -338,7 +422,7 @@ const chartOption = computed(() => {
       textStyle: {color: "#fff", fontSize: 11},
       axisPointer: {
         type: "line",
-        lineStyle: {color: "rgba(210, 57, 49, 0.35)", width: 1, type: "dashed"},
+        lineStyle: {color: "rgba(238, 91, 63, 0.35)", width: 1, type: "dashed"},
       },
     },
     legend: {
@@ -366,6 +450,7 @@ const chartOption = computed(() => {
     },
     yAxis: {
       type: "value",
+      minInterval: 1,
       axisLine: {show: false},
       axisTick: {show: false},
       splitLine: {lineStyle: {color: "rgba(140, 146, 158, 0.14)", type: "dashed"}},
@@ -391,6 +476,8 @@ async function loadData() {
     } else if (selectedTimeRange.value === "1year") {
       mediaSummaryData.value = await latestOneYearDayPlayStats(albumCreatorMemberId, albumId);
     }
+  } catch (e: any) {
+    mediaSummaryData.value = {} as MediaSummary;
   } finally {
     isLoading.value = false;
   }
@@ -417,11 +504,10 @@ onMounted(() => {
 .basic-data-container {
   display: flex;
   flex-direction: column;
-  gap: 0.8rem;
+  gap: 0.7rem;
 
   .filter-area {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
@@ -430,7 +516,7 @@ onMounted(() => {
   .segmented {
     display: inline-flex;
     align-items: center;
-    padding: 0.18rem;
+    padding: 0.16rem;
     border-radius: 999px;
     background-color: var(--body-bg, #f2f3f5);
 
@@ -438,9 +524,9 @@ onMounted(() => {
       border: 0;
       outline: none;
       background: transparent;
-      padding: 0.32rem 0.68rem;
+      padding: 0.34rem 0.62rem;
       border-radius: 999px;
-      font-size: 0.68rem;
+      font-size: 0.66rem;
       line-height: 1.1;
       color: var(--text-secondary, #8b909a);
       white-space: nowrap;
@@ -448,27 +534,73 @@ onMounted(() => {
       cursor: pointer;
 
       &.active {
-        color: var(--primary, #d23931);
+        color: var(--primary, #ee5b3f);
         font-weight: 600;
-        background-color: var(--module-bg, #fff);
-        box-shadow: 0 0.08rem 0.24rem rgba(0, 0, 0, 0.08);
+        background-color: #fff;
+        box-shadow: 0 0.08rem 0.2rem rgba(0, 0, 0, 0.08);
       }
+    }
+  }
+
+  .type-segmented {
+    background-color: rgba(238, 91, 63, 0.08);
+
+    .seg-item.active {
+      color: #fff;
+      background-color: var(--primary, #ee5b3f);
+      box-shadow: 0 0.1rem 0.24rem rgba(238, 91, 63, 0.28);
+    }
+  }
+
+  .overview-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    padding: 0.6rem 0.5rem;
+    border-radius: 0.6rem;
+    background: linear-gradient(135deg, #fff 0%, #fff8f6 100%);
+    border: 1px solid rgba(238, 91, 63, 0.08);
+
+    .overview-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.18rem;
+      flex: 1;
+
+      .overview-label {
+        font-size: 0.56rem;
+        color: var(--text-secondary, #9aa0a6);
+      }
+
+      .overview-value {
+        font-size: 0.86rem;
+        font-weight: 700;
+        color: var(--text, #1f2329);
+        font-variant-numeric: tabular-nums;
+      }
+    }
+
+    .overview-divider {
+      width: 1px;
+      height: 1.5rem;
+      background-color: rgba(0, 0, 0, 0.06);
     }
   }
 
   .stat-section,
   .chart-section {
-    background-color: var(--module-bg, #fff);
-    border: 1px solid var(--border, #eceef2);
-    border-radius: 0.6rem;
-    padding: 0.7rem 0.7rem 0.8rem;
+    background-color: #fff;
+    border-radius: 0.7rem;
+    padding: 0.8rem 0.75rem 0.9rem;
+    box-shadow: 0 0.12rem 0.4rem rgba(0, 0, 0, 0.04);
   }
 
   .section-header {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    padding-bottom: 0.5rem;
+    padding-bottom: 0.6rem;
 
     .section-title {
       position: relative;
@@ -483,65 +615,125 @@ onMounted(() => {
         left: 0;
         top: 50%;
         transform: translateY(-50%);
-        width: 0.12rem;
+        width: 0.14rem;
         height: 0.62rem;
-        border-radius: 0.06rem;
-        background-color: var(--primary, #d23931);
+        border-radius: 0.07rem;
+        background-color: var(--primary, #ee5b3f);
       }
     }
 
     .section-sub {
-      font-size: 0.62rem;
+      font-size: 0.58rem;
       color: var(--text-secondary, #9aa0a6);
+    }
+  }
+
+  .hero-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.7rem 0.75rem;
+    margin-bottom: 0.55rem;
+    border-radius: 0.6rem;
+    overflow: hidden;
+    background: linear-gradient(120deg, #ee5b3f 0%, #f5855f 100%);
+    color: #fff;
+
+    &::after {
+      content: "";
+      position: absolute;
+      right: -1.2rem;
+      top: -1.2rem;
+      width: 5rem;
+      height: 5rem;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .hero-icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 2rem;
+      width: 2rem;
+      height: 2rem;
+      border-radius: 0.55rem;
+      background: rgba(255, 255, 255, 0.18);
+      font-size: 1rem;
+    }
+
+    .hero-body {
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+      flex: 1;
+      min-width: 0;
+
+      .hero-label {
+        font-size: 0.62rem;
+        opacity: 0.9;
+      }
+
+      .hero-value {
+        font-size: 1.5rem;
+        font-weight: 700;
+        line-height: 1.15;
+        font-variant-numeric: tabular-nums;
+
+        .hero-unit {
+          margin-left: 0.1rem;
+          font-size: 0.7rem;
+          font-weight: 500;
+          opacity: 0.9;
+        }
+      }
+    }
+
+    .hero-hint {
+      position: relative;
+      z-index: 1;
+      align-self: flex-end;
+      font-size: 0.56rem;
+      opacity: 0.9;
+      white-space: nowrap;
     }
   }
 
   .stat-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0.45rem;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.5rem;
   }
 
   .stat-card {
     position: relative;
-    overflow: hidden;
-    padding: 0.55rem 0.5rem 0.5rem;
-    border-radius: 0.45rem;
-    background-color: var(--body-bg, #f6f7f9);
-    transition: transform 0.18s ease;
-
-    &::after {
-      content: "";
-      position: absolute;
-      left: 0;
-      top: 0;
-      width: 100%;
-      height: 0.06rem;
-      background: linear-gradient(90deg, var(--accent), transparent);
-      opacity: 0.85;
-    }
+    padding: 0.55rem 0.6rem 0.5rem;
+    border-radius: 0.5rem;
+    background-color: var(--body-bg, #f7f8fa);
+    border: 1px solid rgba(0, 0, 0, 0.02);
 
     .stat-card-head {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      gap: 0.28rem;
+
+      .stat-dot {
+        width: 0.3rem;
+        height: 0.3rem;
+        border-radius: 50%;
+        background-color: var(--accent);
+      }
 
       .stat-label {
         font-size: 0.62rem;
         color: var(--text-secondary, #8b909a);
-        letter-spacing: 0.01rem;
-      }
-
-      .stat-icon {
-        font-size: 0.62rem;
-        color: var(--accent);
-        opacity: 0.7;
       }
     }
 
     .stat-value {
-      margin-top: 0.28rem;
-      font-size: 1.06rem;
+      margin-top: 0.3rem;
+      font-size: 1.02rem;
       font-weight: 700;
       line-height: 1.1;
       color: var(--text, #1f2329);
@@ -557,23 +749,21 @@ onMounted(() => {
     }
 
     .stat-hint {
-      margin-top: 0.2rem;
+      margin-top: 0.22rem;
       font-size: 0.52rem;
       line-height: 1.2;
-      color: var(--text-secondary, #b0b5bf);
-      transform: scale(0.94);
-      transform-origin: left top;
+      color: var(--text-secondary, #a8aeb8);
     }
   }
 
   .chart-section {
     .chart-wrap {
-      margin-top: 0.2rem;
+      margin-top: 0.1rem;
     }
 
     .chart {
       width: 100%;
-      height: 260px;
+      height: 240px;
     }
 
     .chart-placeholder,
@@ -581,7 +771,7 @@ onMounted(() => {
       display: flex;
       align-items: center;
       justify-content: center;
-      height: 230px;
+      height: 220px;
     }
   }
 }

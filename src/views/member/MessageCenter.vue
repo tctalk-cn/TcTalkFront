@@ -168,7 +168,7 @@ fetchPage(true);
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #eef4ff;
+    background: #ffede8;
     color: $blue;
     font-size: 1rem;
   }
@@ -193,7 +193,7 @@ fetchPage(true);
     width: 0.3rem;
     height: 0.3rem;
     border-radius: 50%;
-    background: #ee0a24;
+    background: #d9432c;
     flex: none;
   }
 

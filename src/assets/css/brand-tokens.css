@@ -1,0 +1,57 @@
+/* ===================================================================
+ * 全站品牌变量（普通 CSS，必须在 vant 官方样式之后引入才能生效）
+ * 主色：珊瑚橙红 #ee5b3f；深色 #d9432c；浅色 #ff7a45
+ * 目的：vant 组件默认主色是蓝色，这里一次性改到品牌色，
+ *      避免按钮、开关、勾选、Tabs、进度条等地随机冒出蓝色。
+ * =================================================================== */
+:root,
+html:root {
+  /* 主色 */
+  --van-primary-color: #ee5b3f;
+  --van-button-primary-background: #ee5b3f;
+  --van-button-primary-border-color: #ee5b3f;
+  --van-button-primary-background--active: #d9432c;
+  --van-button-primary-border-color--active: #d9432c;
+  --van-link-color: #ee5b3f;
+  --van-tabs-bottom-bar-color: #ee5b3f;
+  --van-tab-active-text-color: #ee5b3f;
+  --van-tabbar-item-active-color: #ee5b3f;
+  --van-checkbox-checked-icon-color: #ee5b3f;
+  --van-radio-checked-icon-color: #ee5b3f;
+  --van-switch-on-background: #ee5b3f;
+  --van-slider-active-background: #ee5b3f;
+  --van-progress-color: #ee5b3f;
+  --van-loading-spinner-color: #ee5b3f;
+  --van-tag-primary-color: #ee5b3f;
+  --van-badge-background: #ee5b3f;
+  --van-dropdown-menu-title-active-text-color: #ee5b3f;
+  --van-pagination-desc-color: #4e5461;
+
+  /* 功能色（只在这些语义里出现） */
+  --van-danger-color: #f04438;
+  --van-warning-color: #f79009;
+  --van-success-color: #12b76a;
+
+  /* 中性文字 */
+  --van-text-color: #1f2329;
+  --van-text-color-2: #7b828e;
+  --van-nav-bar-icon-color: #1f2329;
+  --van-nav-bar-text-color: #1f2329;
+}
+
+/* van-search：全局 input{width:100%} 会把输入框顶到左侧放大镜上，统一回到 flex 流 */
+.van-search .van-field__body {
+  display: flex;
+  align-items: center;
+}
+
+.van-search .van-field__left-icon {
+  flex-shrink: 0;
+  margin-right: 6px;
+}
+
+.van-search .van-field__control {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}

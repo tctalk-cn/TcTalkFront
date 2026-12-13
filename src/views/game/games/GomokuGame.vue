@@ -240,17 +240,17 @@ reset();
 
   &-level {
     font-size: 0.66rem;
-    color: #1f6fd0;
+    color: #ee5b3f;
     border: none;
-    background: #eef4ff;
+    background: #ffede8;
     border-radius: 0.5rem;
     padding: 0.14rem 0.3rem;
   }
 
   &-btn {
     border: none;
-    background: #eef4ff;
-    color: #1f6fd0;
+    background: #ffede8;
+    color: #ee5b3f;
     font-size: 0.66rem;
     padding: 0.16rem 0.55rem;
     border-radius: 0.5rem;

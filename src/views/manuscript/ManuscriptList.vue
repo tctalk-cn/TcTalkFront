@@ -307,7 +307,7 @@ const onDelete = async (item: MemberManuscript) => {
         await showConfirmDialog({
             title: '删除稿件',
             message: `确定删除「${item.title || '未命名稿件'}」吗？删除后不可恢复。`,
-            confirmButtonColor: '#d23931',
+            confirmButtonColor: '#ee5b3f',
         })
     } catch (e) {
         return
@@ -540,7 +540,7 @@ const onDelete = async (item: MemberManuscript) => {
         }
 
         &--danger {
-            color: #d23931;
+            color: #ee5b3f;
         }
     }
 }

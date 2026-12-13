@@ -43,7 +43,7 @@ import Title from '@/components/common/Title.vue'
 import AlbumCard from '@/components/common/AlbumCard.vue'
 import SuddenPopularRecommend from '@/views/recommend/SuddenPopularRecommend.vue'
 import {useHottestFreeReviewsRecommendAlbums} from '@/api/recommend/recommend_api.ts'
-import {demoAlbums, withDemo} from '@/mocks/home_mock.ts'
+import {withEmptyFallback} from '@/utils/request_fallback.ts'
 
 const PAGE_SIZE = 9
 
@@ -66,15 +66,15 @@ const toCardShape = (raw: any) => ({
 
 const loadMore = async () => {
   try {
-    const list = await withDemo(
+    const list = await withEmptyFallback(
         async () => {
           const {data} = await useHottestFreeReviewsRecommendAlbums(pageNum.value, PAGE_SIZE)
           return data?.list ?? []
         },
-        () => (pageNum.value === 1 ? demoAlbums(PAGE_SIZE, 'hot') : []),
+        () => [] as any[],
     )
     freeAlbums.value = freeAlbums.value.concat(list.map(toCardShape))
-    // 不足一页即到底；演示数据只有第一页
+    // 不足一页即到底；接口失败时返回空数组，同样按到底处理
     if (list.length < PAGE_SIZE) {
       finished.value = true
     } else {

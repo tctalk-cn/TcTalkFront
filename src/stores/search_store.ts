@@ -10,7 +10,7 @@ import {
 import {useRecentlySearchLog} from "@/api/recommend/search_history_api.ts";
 import {useClearSearchLog} from "@/api/member/search_history_api.ts";
 import {useSearchSuggest} from "@/api/recommend/recommend_api.ts";
-import {withDemo, demoHotSearch, demoSuggestWords, demoSearchAlbums} from "@/mocks/home_mock.ts";
+import {withEmptyFallback} from "@/utils/request_fallback.ts";
 
 export const useSearchStore = defineStore("search", {
         state: () => {
@@ -31,27 +31,27 @@ export const useSearchStore = defineStore("search", {
             },
             // 获取个性化相关专辑
             async searchHotDetail(keyword: string, channelId: string) {
-                return withDemo(
+                return withEmptyFallback(
                     async () => (await useSearchHotDetail(keyword, channelId, 10)).data,
-                    demoHotSearch,
+                    () => [] as any[],
                 );
             },
             async recentlySearchLog() {
-                return withDemo(
+                return withEmptyFallback(
                     async () => (await useRecentlySearchLog()).data,
                     () => [] as string[],
                 );
             },
             async suggestSearch(keyword: string, channelId: string) {
-                return withDemo(
+                return withEmptyFallback(
                     async () => (await useSuggestSearch(keyword, channelId, 10)).data,
-                    demoSuggestWords,
+                    () => [] as string[],
                 );
             },
             async searchByKeyword(keyword: string, channelId: string) {
-                return withDemo(
+                return withEmptyFallback(
                     async () => (await useSearchByKeyword(keyword, channelId, 15)).data,
-                    () => demoSearchAlbums(keyword, 1, 15).list,
+                    () => [] as any[],
                 );
             },
             async clearSearchLog() {
@@ -63,16 +63,18 @@ export const useSearchStore = defineStore("search", {
                 }
             },
             async realSearchByKeyword(keyword: string, channelId: string, pageNum: number, pageSize: number) {
-                const page = await withDemo(
+                const page = await withEmptyFallback(
                     async () => (await useRealSearchByKeyword(keyword, channelId, pageNum, pageSize)).data,
-                    () => demoSearchAlbums(keyword, pageNum, pageSize),
+                    // 与分页响应同结构，调用方拿 page.list 不会拿到 undefined
+                    () => ({list: [] as any[], total: 0, pageNum, pageSize}),
                 );
                 return (page as any)?.list || [];
             },
             async bestSearchByKeyword(keyword: string, channelId: string) {
-                return withDemo(
+                return withEmptyFallback(
                     async () => (await useBestSearchByKeyword(keyword, channelId)).data,
-                    () => demoSearchAlbums(keyword, 1, 1).list[0],
+                    // 无最佳匹配时返回 null，调用方按 falsy 分支处理（不会误跳到专辑详情）
+                    () => null as any,
                 );
             },
         }

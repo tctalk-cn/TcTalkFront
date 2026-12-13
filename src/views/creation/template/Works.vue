@@ -41,7 +41,7 @@
                 模板 #{{ item.templateId }} · v{{ item.templateVersion }}
               </p>
               <p v-if="item.status === RenderJobStatus.RENDERING" class="work-card__progress">
-                <van-progress :percentage="item.progress || 0" :show-pivot="false" stroke-width="4" color="#1f6fd0"/>
+                <van-progress :percentage="item.progress || 0" :show-pivot="false" stroke-width="4" color="#ee5b3f"/>
               </p>
               <p v-if="item.failReason" class="work-card__fail">{{ item.failReason }}</p>
 
@@ -271,7 +271,7 @@ onMounted(() => {
 
   &--active {
     border-color: transparent;
-    background: linear-gradient(135deg, #4aa3f5, #1f6fd0);
+    background: linear-gradient(135deg, #ff7a45, #ee5b3f);
     color: #fff;
     font-weight: 600;
   }
@@ -375,7 +375,7 @@ onMounted(() => {
 
     &--pending {
       background: #eef3fb;
-      color: #1f6fd0;
+      color: #ee5b3f;
     }
   }
 

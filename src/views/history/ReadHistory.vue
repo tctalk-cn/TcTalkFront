@@ -187,7 +187,7 @@ const clearAll = async () => {
     await showConfirmDialog({
       title: '清空历史',
       message: '确定清空已加载的收听记录吗？该操作不可恢复。',
-      confirmButtonColor: '#d23931',
+      confirmButtonColor: '#ee5b3f',
     })
   } catch (e) {
     return
@@ -352,7 +352,7 @@ onMounted(reload)
   height: 100%;
   width: 3.2rem;
   border: 0;
-  background: #d23931;
+  background: #ee5b3f;
   color: #fff;
   font-size: 0.68rem;
 }

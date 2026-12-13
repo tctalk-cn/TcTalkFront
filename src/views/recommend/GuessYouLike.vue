@@ -66,7 +66,12 @@ const groupedAlbums = computed(() => {
   return result;
 });
 onMounted(async () => {
-  recommendAlbums.value = await guessYouLikeRecommend(9,[]);
+  try {
+    recommendAlbums.value = (await guessYouLikeRecommend(9, [])) || [];
+  } catch (e) {
+    console.warn('load guess you like failed', e);
+    recommendAlbums.value = [];
+  }
 });
 
 // 当 slide 发生变化时，更新 isLastSlide 状态

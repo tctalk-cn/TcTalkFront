@@ -83,12 +83,12 @@ const planHasBenefit = (plan: Plan, benefit: Benefit) => {
     margin-bottom: 8px;
     font-size: 15px;
     font-weight: 700;
-    color: #1f2937;
+    color: #1f2329;
 
     .benefit-tip {
       font-size: 10px;
       font-weight: 400;
-      color: #9aa4b2;
+      color: #93989f;
     }
   }
 
@@ -115,9 +115,9 @@ const planHasBenefit = (plan: Plan, benefit: Benefit) => {
     text-align: center;
     white-space: nowrap;
     font-weight: 600;
-    color: #4a525f;
-    background: #f7f9fc;
-    border-bottom: 1px solid #e8edf4;
+    color: #4a5058;
+    background: #f7f8fa;
+    border-bottom: 1px solid #eef0f3;
 
     &.col-name {
       text-align: left;
@@ -132,23 +132,23 @@ const planHasBenefit = (plan: Plan, benefit: Benefit) => {
   tbody td {
     padding: 8px 6px;
     text-align: center;
-    color: #6b7480;
-    border-bottom: 1px solid #f1f4f8;
+    color: #6b7078;
+    border-bottom: 1px solid #f2f4f6;
 
     &.col-name {
       text-align: left;
       white-space: nowrap;
       font-weight: 500;
-      color: #39424f;
+      color: #23272e;
     }
 
     &.active-column {
-      background: #f6f9ff;
+      background: #fff7f4;
     }
 
     .check {
       font-weight: 700;
-      color: #2f6fd0;
+      color: #ee5b3f;
     }
   }
 

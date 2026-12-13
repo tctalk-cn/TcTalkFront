@@ -111,20 +111,9 @@ onMounted(fetchCurrent);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 0.4rem;
-  padding: 0.5rem 0.6rem;
-  border-radius: 0.5rem;
-  color: $fc;
-  background: rgba(255, 255, 255, 0.15);
-  box-shadow: 0 0.1rem 0.24rem rgba(0, 0, 0, 0.14);
-
-  &--active {
-    background: linear-gradient(135deg, #2b2b3a 0%, #4a3b1a 100%);
-  }
-
-  &--idle {
-    background: rgba(255, 255, 255, 0.15);
-  }
+  padding: 0.15rem 0.15rem 0.4rem;
+  color: $ink-900;
+  background: transparent;
 
   &__left {
     display: flex;
@@ -137,11 +126,17 @@ onMounted(fetchCurrent);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    @include wh(1.8rem, 1.8rem);
-    border-radius: 50%;
+    @include wh(1.9rem, 1.9rem);
+    border-radius: 0.6rem;
     margin-right: 0.5rem;
-    background: rgba(255, 255, 255, 0.18);
-    color: #ffd98a;
+    background: linear-gradient(135deg, #ffe9c0, $gold-500);
+    color: #4a3312;
+
+    /* 未开通用中性灰，避免一上来就是金色会员感 */
+    .vip-card--idle & {
+      background: $surface-sunken;
+      color: $ink-400;
+    }
   }
 
   &__text {
@@ -149,39 +144,42 @@ onMounted(fetchCurrent);
   }
 
   &__title {
-    font-size: $font-size;
+    font-size: 0.86rem;
     font-weight: 700;
-    line-height: 1.2;
+    line-height: 1.25;
+    color: $ink-900;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
   &__sub {
-    margin-top: 0.18rem;
+    margin-top: 0.16rem;
     font-size: $font-size-sm;
-    opacity: 0.85;
-    line-height: 1.2;
+    color: $ink-500;
+    line-height: 1.3;
   }
 
   &__sep {
     margin: 0 0.2rem;
-    opacity: 0.6;
+    color: $ink-300;
   }
 
   &__btn {
     flex: none;
     margin-left: 0.5rem;
-    padding: 0.28rem 0.7rem;
+    padding: 0.3rem 0.72rem;
     border: none;
     border-radius: 1rem;
     font-size: $font-size-sm;
     font-weight: 600;
-    color: #5a3d00;
-    background: linear-gradient(135deg, #ffe08a 0%, #ffca4d 100%);
+    color: #fff;
+    background: $brand-gradient;
+    box-shadow: 0 2px 6px rgba(217, 67, 44, 0.24);
 
     &:disabled {
       opacity: 0.6;
+      box-shadow: none;
     }
 
     &:active {

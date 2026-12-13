@@ -46,7 +46,7 @@
               :percentage="quotaPercent(item)"
               :show-pivot="false"
               stroke-width="5"
-              color="linear-gradient(90deg,#5ec2f2,#2a6fd6)"
+              color="linear-gradient(90deg,#ffa48f,#ee5b3f)"
           />
         </div>
 
@@ -193,7 +193,7 @@ onMounted(load)
   margin: 0.55rem 0.6rem 0;
   padding: 0.8rem 0.9rem;
   border-radius: 0.9rem;
-  background: linear-gradient(135deg, #5ec2f2 0%, #2a6fd6 100%);
+  background: linear-gradient(135deg, #ff7a45 0%, #ee5b3f 100%);
   color: #fff;
 
   h3 {
@@ -224,7 +224,7 @@ onMounted(load)
     &.is-active {
       border-color: rgba(42, 111, 214, 0.25);
       background: rgba(42, 111, 214, 0.08);
-      color: #2a6fd6;
+      color: #ee5b3f;
       font-weight: 600;
     }
   }

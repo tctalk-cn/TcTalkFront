@@ -126,7 +126,7 @@ type Shortcut = { key: string; text: string; icon: string; bg: string; disabled?
 
 // 顶部四个主入口：扫码 / 钱包 / 券码 / 消息
 const shortcuts: Shortcut[] = [
-  {key: 'scan', text: '扫一扫', icon: 'scan', bg: 'linear-gradient(135deg,#4aa3f5,#1f6fd0)'},
+  {key: 'scan', text: '扫一扫', icon: 'scan', bg: 'linear-gradient(135deg,#ff7a45,#ee5b3f)'},
   {key: 'wallet', text: '我的钱包', icon: 'balance-o', bg: 'linear-gradient(135deg,#ffb27a,#ff7a1a)'},
   {key: 'coupon', text: '券码', icon: 'coupon-o', bg: 'linear-gradient(135deg,#ff9db1,#f2516b)'},
   {key: 'message', text: '消息通知', icon: 'bell', bg: 'linear-gradient(135deg,#8ed09a,#31a05f)'},
@@ -178,7 +178,7 @@ const handleShortcut = (item: Shortcut) => {
   .panel-head {
     position: relative;
     padding: 1rem 0.9rem 0.9rem;
-    background: linear-gradient(135deg, #3190e8 0%, #1f6fd0 100%);
+    background: linear-gradient(135deg, #ff7a45 0%, #ee5b3f 100%);
     color: #fff;
     display: flex;
     align-items: center;
@@ -334,7 +334,7 @@ const handleShortcut = (item: Shortcut) => {
       align-items: center;
       justify-content: center;
       background: #f1f5fb;
-      color: #3190e8;
+      color: #ee5b3f;
       transition: transform 0.15s;
     }
 

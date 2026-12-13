@@ -491,7 +491,7 @@ const formatDate = (value?: string) => {
 
     &:active {
       background-color: rgba(49, 144, 232, 0.12);
-      color: #3190e8;
+      color: #ee5b3f;
     }
 
     &--icon {

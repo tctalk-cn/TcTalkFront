@@ -234,7 +234,7 @@ function goAlbum() {
 .album-card__fee {
   margin: 3px 0 0;
   font-size: 12px;
-  color: #ff4444;
+  color: #ee5b3f;
 }
 
 .album-card__state {
@@ -288,7 +288,7 @@ function goAlbum() {
 
 .action {
   font-size: 12px;
-  color: #ff4444;
+  color: #ee5b3f;
 }
 
 .action--disabled {

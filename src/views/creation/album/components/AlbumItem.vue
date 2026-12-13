@@ -15,8 +15,8 @@
         <van-tag
             v-if="feeTypeText"
             round
-            :color="feeType === 'FREE' ? '#eef6ff' : '#fff3e0'"
-            :text-color="feeType === 'FREE' ? '#3178c6' : '#c26a00'"
+            :color="feeTagColor.bg"
+            :text-color="feeTagColor.text"
         >{{ feeTypeText }}</van-tag>
         <span class="album-card__time">{{ formatDateTime(updateTime) }}</span>
       </div>
@@ -100,6 +100,13 @@ const feeTypeText = computed(() => {
   if (props.feeType === 'PAID') return '付费'
   if (props.feeType === 'VIP') return 'VIP专享'
   return '免费'
+})
+
+// 标签配色：免费=中性灰，付费=品牌橙，VIP=会员金，全部走设计令牌
+const feeTagColor = computed(() => {
+  if (props.feeType === 'VIP') return {bg: '#fbf3e2', text: '#b8863b'}
+  if (props.feeType === 'PAID') return {bg: '#ffede8', text: '#b93a24'}
+  return {bg: '#f2f3f5', text: '#7b828e'}
 })
 
 const formatDateTime = (time?: string) => {
@@ -263,8 +270,8 @@ const navigateToDetail = () => {
     }
 
     &--primary {
-      border-color: var(--primary, #d23931);
-      background: var(--primary, #d23931);
+      border-color: var(--primary, #ee5b3f);
+      background: var(--primary, #ee5b3f);
       color: #fff;
     }
 

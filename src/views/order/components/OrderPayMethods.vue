@@ -85,7 +85,7 @@ defineEmits<{
   transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
 
   &.active {
-    border-color: #ff4444;
+    border-color: #ee5b3f;
     background: #fff6f5;
     box-shadow: 0 2px 8px rgba(255, 68, 68, 0.12);
   }
@@ -120,7 +120,7 @@ defineEmits<{
 
 .pay-method-checked {
   flex: 0 0 auto;
-  color: #ff4444;
+  color: #ee5b3f;
 }
 
 .pay-method-unchecked {

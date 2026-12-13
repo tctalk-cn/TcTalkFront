@@ -115,7 +115,7 @@
               <span class="course-progress__count">{{ item.finishedItems }}/{{ item.totalItems }}</span>
             </div>
             <van-progress :percentage="item.percent" :show-pivot="false" stroke-width="5"
-                          color="linear-gradient(90deg,#5ec2f2,#2a6fd6)"/>
+                          color="linear-gradient(90deg,#5ec2f2,#ee5b3f)"/>
           </li>
         </ul>
         <van-empty v-else description="本周还没有课程学习记录"/>
@@ -365,7 +365,7 @@ onMounted(load)
     display: block;
     font-size: 1.05rem;
     font-weight: 700;
-    color: #2a6fd6;
+    color: #ee5b3f;
   }
 
   span {
@@ -432,7 +432,7 @@ onMounted(load)
   &__bar {
     width: 100%;
     border-radius: 0.3rem;
-    background: linear-gradient(180deg, #7ed0f5, #2a6fd6);
+    background: linear-gradient(180deg, #7ed0f5, #ee5b3f);
     transition: height 0.3s ease;
   }
 
@@ -473,7 +473,7 @@ onMounted(load)
 
   &__count {
     font-size: 0.66rem;
-    color: #2a6fd6;
+    color: #ee5b3f;
     margin-left: 0.4rem;
   }
 }
@@ -612,7 +612,7 @@ onMounted(load)
   button {
     border: none;
     background: transparent;
-    color: #2a6fd6;
+    color: #ee5b3f;
     font-size: 0.7rem;
     display: inline-flex;
     align-items: center;

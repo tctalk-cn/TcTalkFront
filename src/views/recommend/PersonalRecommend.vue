@@ -63,7 +63,13 @@ watch(() => props.albums, (albums) => {
   if (albums) recommendAlbums.value = albums;
 }, {immediate: true});
 onMounted(async () => {
-  if (!props.albums) recommendAlbums.value = await recommendForUserTopK(9);
+  if (props.albums) return;
+  try {
+    recommendAlbums.value = (await recommendForUserTopK(9)) || [];
+  } catch (e) {
+    console.warn('load personal recommend failed', e);
+    recommendAlbums.value = [];
+  }
 });
 
 // 当 slide 发生变化时，更新 isLastSlide 状态

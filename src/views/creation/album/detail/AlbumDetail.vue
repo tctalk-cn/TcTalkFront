@@ -7,9 +7,6 @@
       </template>
     </HeaderTop>
     <header class="album-detail-header">
-      <div class="header_cover_img_con">
-        <img :src="albumInfo.coverUrl" class="header_cover_img" alt=""/>
-      </div>
       <div class="description_header">
         <div class="description_top">
           <section class="description_left">
@@ -36,7 +33,7 @@
                      :key="index"
                      class="ml-1"
                      mark
-                     color="#ffe1e1" text-color="#ad0000"
+                     color="#ffede8" text-color="#b93a24"
                      type="primary">
               {{ attrWithVal.attributeValueName }}
             </van-tag>
@@ -369,33 +366,18 @@ const onAlbumShareSelect = (option) => {
 <style lang="scss" scoped>
 .album-detail-container {
   padding-bottom: 3rem;
-  background-color: #202020;
-  height: 100vh;
+  background-color: $page-bg;
+  min-height: 100vh;
 
   .album-detail-header {
     position: relative;
 
-    .header_cover_img_con {
-      height: 100%;
-      overflow: hidden;
-      position: absolute;
-      width: 100%;
-
-      .header_cover_img {
-        width: 100%;
-        position: absolute;
-        top: 0;
-        left: 0;
-        z-index: 9;
-        filter: blur(10px);
-      }
-    }
-
     .description_header {
       position: relative;
       z-index: 10;
-      background-color: rgba(119, 103, 137, .43);
-      padding: 0.4rem 0 0.4rem 0.4rem;
+      background: $brand-gradient-soft;
+      border-radius: 0 0 1rem 1rem;
+      padding: 0.75rem 0.75rem 0.7rem;
       width: 100%;
       overflow: hidden;
 
@@ -406,41 +388,44 @@ const onAlbumShareSelect = (option) => {
           margin-right: 0.3rem;
 
           img {
-            @include wh(5.9rem, 5.9rem);
+            @include wh(5.4rem, 5.4rem);
             display: block;
-            border-radius: 0.15rem;
-            box-shadow: 0 0.3rem 0.8rem rgba(0, 0, 0, 0.1);
+            border-radius: 0.5rem;
+            box-shadow: 0 0.25rem 0.6rem rgba(31, 41, 55, 0.14);
           }
         }
 
         .description_right {
           flex: 1;
-          margin-left: 0.5rem;
+          min-width: 0;
+          margin-left: 0.35rem;
 
           .description_title {
-            @include sc(1rem, #fff);
-            font-weight: bold;
+            @include sc(0.95rem, $ink-900);
+            font-weight: 700;
             width: 100%;
-            margin-bottom: 0.3rem;
+            margin-bottom: 0.28rem;
+            line-height: 1.32;
           }
 
           .description_text {
 
             img {
-              @include wh(1.5rem, 1.5rem);
+              @include wh(1.4rem, 1.4rem);
               display: inline-block;
               border-radius: 50%;
               vertical-align: middle;
               margin-right: 0.2rem;
+              background: $surface;
             }
 
-            @include sc(.8rem, #fff);
-            margin-bottom: 0.3rem;
+            @include sc(.72rem, $ink-600);
+            margin-bottom: 0.24rem;
           }
 
           .description_promotion {
-            @include sc(.5rem, #fff);
-            width: 11.5rem;
+            @include sc(.66rem, $ink-400);
+            line-height: 1.4;
           }
         }
 
@@ -453,8 +438,10 @@ const onAlbumShareSelect = (option) => {
 
       .description_statistics {
         position: relative;
-        margin-top: 1.2rem;
-        margin-bottom: 0.8rem;
+        margin-top: 0.55rem;
+        margin-bottom: 0;
+        padding-top: 0.5rem;
+        border-top: 1px solid rgba(238, 91, 63, 0.14);
         width: 100%;
         display: flex;
         justify-content: space-between;
@@ -465,55 +452,55 @@ const onAlbumShareSelect = (option) => {
           display: flex;
           flex-direction: column;
           align-items: center;
-          @include sc(1rem, #fff);
+          @include sc(0.92rem, $ink-900);
           font-weight: 700;
 
           span {
             margin-left: 0;
-            margin-top: 0.15rem;
+            margin-top: 0.12rem;
             font-size: 0.6rem;
             font-weight: 400;
-            color: rgba(255, 255, 255, 0.65);
+            color: $ink-400;
           }
         }
       }
 
       .description_footer {
         @include fj;
-        margin-top: 0.8rem;
-        padding-right: 1rem;
+        margin-top: 0.55rem;
+        padding-right: 0;
       }
 
-      // 专辑客服常驻入口：浅色胶囊，弱化于播放按钮但不隐藏
+      // 专辑客服常驻入口：浅品牌胶囊，弱化于主按钮但不隐藏
       .album-service-pill {
         display: inline-flex;
         align-items: center;
         gap: 0.12rem;
-        margin-top: 0.4rem;
-        padding: 0.14rem 0.34rem;
-        border: 1px solid rgba(160, 200, 255, 0.35);
+        margin-top: 0.45rem;
+        padding: 0.16rem 0.36rem;
+        border: 1px solid $brand-100;
         border-radius: 999px;
-        background: rgba(120, 175, 255, 0.14);
-        color: #cfe2ff;
+        background: $surface;
+        color: $brand-700;
         line-height: 1.2;
         cursor: pointer;
 
         &:active {
-          background: rgba(120, 175, 255, 0.26);
+          background: $brand-50;
         }
 
         .van-icon {
           font-size: 0.5rem;
-          color: #9fc7ff;
+          color: $brand-500;
         }
 
         &__label {
-          @include sc(0.46rem, #e6f0ff);
+          @include sc(0.6rem, $brand-700);
           font-weight: 600;
         }
 
         &__desc {
-          @include sc(0.38rem, #93b3dd);
+          @include sc(0.56rem, $ink-400);
         }
       }
     }
@@ -521,56 +508,59 @@ const onAlbumShareSelect = (option) => {
 
   .album-detail-content {
     position: relative;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    padding: 1.25rem;
+    margin: 0.4rem 0.6rem 0;
+    padding: 0.7rem 0.75rem;
+    background: $surface;
+    border-radius: 0.7rem;
+    box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
 
     .album-detail-title {
       text-align: left;
-      font-size: $font-size-lg;
-      font-weight: bold;
-      color: #fff;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: $ink-900;
     }
 
     .album-detail-text {
-      margin-top: 0.5rem;
+      margin-top: 0.35rem;
       text-align: left;
-      font-size: $font-size-md;
-      color: #f8f8f8;
+      font-size: 0.72rem;
+      line-height: 1.55;
+      color: $ink-600;
+      font-weight: 400;
     }
   }
 
   .album-creator-team {
     position: relative;
-    margin: 0 1rem 0.5rem;
-    padding: 0.6rem 0.8rem;
-    background-color: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 0.6rem;
+    margin: 0.4rem 0.6rem 0.5rem;
+    padding: 0.6rem 0.7rem;
+    background: $surface;
+    border-radius: 0.7rem;
+    box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
 
     span {
       display: block;
       text-align: left;
-      font-weight: 600;
-      @include sc(0.8rem, #fff);
+      font-weight: 700;
+      @include sc(0.74rem, $ink-900);
       margin-bottom: 0.4rem;
     }
 
     .creator-team-text {
       display: flex;
       align-items: center;
-      @include sc(0.75rem, rgba(255, 255, 255, 0.85));
+      @include sc(0.7rem, $ink-600);
       margin-bottom: 0;
 
       img {
-        @include wh(2rem, 2rem);
+        @include wh(1.9rem, 1.9rem);
         display: inline-block;
         border-radius: 50%;
         vertical-align: middle;
         margin-right: 0.4rem;
         flex: none;
+        background: $surface-sunken;
       }
     }
   }
@@ -667,15 +657,15 @@ const onAlbumShareSelect = (option) => {
     flex: 1;
     min-width: 0;
     color: #fff;
-    background: linear-gradient(135deg, #4a8cf7 0%, #3182e8 100%);
-    box-shadow: 0 2px 8px rgba(49, 144, 232, 0.35);
+    background: $brand-gradient;
+    box-shadow: 0 2px 8px rgba(238, 91, 63, 0.28);
   }
 
   &--sub {
     flex: none;
-    color: #3182e8;
-    background: #eef5fe;
-    box-shadow: inset 0 0 0 1px rgba(49, 130, 232, 0.25);
+    color: $brand-600;
+    background: $brand-50;
+    box-shadow: inset 0 0 0 1px $brand-200;
   }
 
   &--subbed {
@@ -711,15 +701,15 @@ const onAlbumShareSelect = (option) => {
   }
 
   :deep(.van-tab--active) {
-    background: #eef5fe;
+    background: $brand-100;
 
     .van-tab__text {
       font-weight: 600;
-      color: #3182e8;
+      color: $brand-600;
     }
 
     .tab-title .van-icon {
-      color: #3182e8;
+      color: $brand-600;
     }
   }
 

@@ -40,7 +40,7 @@
                 @click="reason = item"
             >
               <span class="reason-text">{{ item }}</span>
-              <van-radio :name="item" checked-color="#ff4444"/>
+              <van-radio :name="item" checked-color="#ee5b3f"/>
             </div>
           </div>
         </van-radio-group>
@@ -71,7 +71,7 @@
         <van-button
             round
             type="primary"
-            color="#ff4444"
+            color="#ee5b3f"
             class="btn-submit"
             :loading="submitLoading"
             :disabled="submitLoading"
@@ -244,7 +244,7 @@ const handleSubmit = () => {
           margin-left: 4px;
           font-size: 16px;
           font-weight: 700;
-          color: #ff4444;
+          color: #ee5b3f;
         }
       }
     }

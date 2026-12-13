@@ -95,8 +95,8 @@ const onTabClick = (tab: { name: string }) => {
     z-index: 50;
     --van-tabs-nav-background: #ffffff;
     --van-tab-text-color: #666666;
-    --van-tab-active-text-color: #ff4444;
-    --van-tabs-bottom-bar-color: #ff4444;
+    --van-tab-active-text-color: #ee5b3f;
+    --van-tabs-bottom-bar-color: #ee5b3f;
     --van-tabs-bottom-bar-width: 24px;
     --van-tabs-bottom-bar-height: 3px;
     --van-tab-font-size: 14px;

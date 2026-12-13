@@ -236,7 +236,7 @@ onMounted(() => {
 
   &--active {
     border-color: transparent;
-    background: linear-gradient(135deg, #4aa3f5, #1f6fd0);
+    background: linear-gradient(135deg, #ff7a45, #ee5b3f);
     color: #fff;
     font-weight: 600;
     box-shadow: 0 0.15rem 0.4rem rgba(31, 111, 208, 0.28);
@@ -256,7 +256,7 @@ onMounted(() => {
 
   &--active {
     background: #e6f0ff;
-    color: #1f6fd0;
+    color: #ee5b3f;
     font-weight: 600;
   }
 }
@@ -309,7 +309,7 @@ onMounted(() => {
     padding: 0.1rem 0.4rem;
     border-radius: 0.5rem;
     background: rgba(255, 255, 255, 0.92);
-    color: #1f6fd0;
+    color: #ee5b3f;
     font-size: 0.55rem;
     font-weight: 600;
   }

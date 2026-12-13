@@ -153,7 +153,7 @@ const onDelete = async (item: MemberNote) => {
     await showConfirmDialog({
       title: '删除笔记',
       message: `确定删除「${item.title}」吗？删除后不可恢复。`,
-      confirmButtonColor: '#d23931',
+      confirmButtonColor: '#ee5b3f',
     })
   } catch (e) {
     return // 用户取消
@@ -320,7 +320,7 @@ const onDelete = async (item: MemberNote) => {
     border: 1px solid rgba(210, 57, 49, 0.35);
     border-radius: 999px;
     background: transparent;
-    color: #d23931;
+    color: #ee5b3f;
     font-size: 0.62rem;
     line-height: 1;
 

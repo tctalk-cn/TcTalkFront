@@ -52,6 +52,56 @@ $modal-index: 1000;
 // 动态主题配色
 $gary: #afafaf;
 
+/* ===================== 全站设计令牌（统一色调） =====================
+ * 主品牌：珊瑚橙红。全站页面主色只用这一支，
+ * 会员身份用金色做点缀，功能色只在对应语义处出现。
+ */
+// 品牌主色阶
+$brand-700: #b93a24;
+$brand-600: #d9432c;
+$brand-500: #ee5b3f; // 全站唯一主色
+$brand-400: #ff7a45;
+$brand-300: #ffa48f;
+$brand-200: #ffd4ca;
+$brand-100: #ffede8;
+$brand-50: #fff7f4;
+$brand-gradient: linear-gradient(135deg, #ff7a45 0%, #ee5b3f 100%);
+// 头部大色块专用：起点与全局导航条同色（无缝衔接），向下压深一档避免整片发飘
+$brand-hero: linear-gradient(168deg, #ee5b3f 0%, #e3543a 50%, #d9432c 100%);
+$brand-gradient-soft: linear-gradient(160deg, #fff2ee 0%, #ffffff 70%);
+
+// 会员身份金：仅用于 VIP 徽标/权益标记，不铺整页
+$gold-600: #b8863b;
+$gold-500: #c9a25e;
+$gold-200: #f3e2c1;
+$gold-100: #fbf3e2;
+
+// 中性色
+$ink-900: #1f2329;
+$ink-800: #2c3138;
+$ink-700: #4e5461;
+$ink-600: #61666d;
+$ink-500: #7b828e;
+$ink-400: #9aa0aa;
+$ink-300: #c8ccd4;
+$line: #eef0f3;
+$line-strong: #e6e8ec;
+$surface: #ffffff;
+$page-bg: #f6f7f9;
+$surface-sunken: #f7f8fa;
+
+// 功能色（只在语义处使用）
+$success: #12b76a;
+$warning: #f79009;
+$danger: #f04438;
+$info: #ee5b3f;
+
+// 深色场景（直播间等）以中性冷灰为底，主色只做点缀
+$dark-surface: #1c1f26;
+$dark-surface-2: #262a33;
+$dark-text: #f2f3f5;
+
+
 $body-bg: var(--body-bg);
 $text: var(--text);
 $text-reversal: var(--text-reversal);
@@ -70,6 +120,7 @@ $transition: all 0.4s ease-in-out;
 $player-height: 60px;
 
 // 全局基础样式
+
 * {
   padding: 0;
   margin: 0;
@@ -389,7 +440,8 @@ textarea {
   }
 }
 
-$blue: #3190e8;
+// 兼容旧变量：历史页面里大量 $blue 引用，统一指向品牌主色，避免全站出现第二种主色
+$blue: $brand-500;
 $bc: #e4e4e4;
 $fc: #fff;
 
@@ -519,10 +571,10 @@ $fc: #fff;
             $text-reversal: #fff,
             $text-nav: #5d5d5d,
             $text-secondary: #888,
-            $primary: #d23931,
+            $primary: #ee5b3f,
               //active
-            $link-bg: #f34d3f,
-            $header-bg: #da3d34,
+            $link-bg: #ff7a45,
+            $header-bg: #ee5b3f,
             $body-bg: #f0f0f0,
             $module-bg: #fff,
             $border: #ccc
@@ -535,7 +587,7 @@ $fc: #fff;
             $text-reversal: #333,
             $text-nav: #d7d7d7,
             $text-secondary: #ccc,
-            $primary: #f1423d,
+            $primary: #ff7a45,
             $link-bg: #414141,
             $header-bg: #414141,
             $body-bg: #262626,
@@ -578,10 +630,10 @@ $fc: #fff;
             $text-reversal: #fff,
             $text-nav: #5d5d5d,
             $text-secondary: #888,
-            $primary: #d23931,
+            $primary: #ee5b3f,
               //active
-            $link-bg: #f34d3f,
-            $header-bg: #da3d34,
+            $link-bg: #ff7a45,
+            $header-bg: #ee5b3f,
             $body-bg: #f0f0f0,
             $module-bg: #fff,
             $border: #ccc
@@ -594,7 +646,7 @@ $fc: #fff;
             $text-reversal: #333,
             $text-nav: #d7d7d7,
             $text-secondary: #ccc,
-            $primary: #f1423d,
+            $primary: #ff7a45,
             $link-bg: #414141,
             $header-bg: #414141,
             $body-bg: #262626,

@@ -63,16 +63,20 @@ const banners = ref<Banner[]>([
 ]);
 
 onMounted(async () => {
-  const data = await recommendForUserTopK(3);
-  if (!data?.length) return;
-  banners.value = data.slice(0, 3).map((album: AlbumForRecallResp, index: number) => ({
-    id: album.albumId,
-    kicker: ['今日精选', '编辑推荐', '限时免费'][index],
-    title: album.albumTitle,
-    subtitle: album.albumDesc || `${album.categoryLevel1Name || '有声书'} · 每天一点好声音`,
-    bg: palette[index % palette.length],
-    album,
-  }));
+  try {
+    const data = await recommendForUserTopK(3);
+    if (!data?.length) return;
+    banners.value = data.slice(0, 3).map((album: AlbumForRecallResp, index: number) => ({
+      id: album.albumId,
+      kicker: ['今日精选', '编辑推荐', '限时免费'][index],
+      title: album.albumTitle,
+      subtitle: album.albumDesc || `${album.categoryLevel1Name || '有声书'} · 每天一点好声音`,
+      bg: palette[index % palette.length],
+      album,
+    }));
+  } catch (e) {
+    console.warn('load hero banners failed', e);
+  }
 });
 
 const play = (album: AlbumForRecallResp) => {

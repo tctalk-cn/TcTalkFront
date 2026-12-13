@@ -52,6 +52,8 @@ import {
 } from 'vant';
 
 import 'vant/lib/index.css';
+// 必须在 vant 官方样式之后：把 vant 主色等 CSS 变量统一改成品牌色
+import '@/assets/css/brand-tokens.css';
 import "vant/es/toast/style";
 // 使用 es 目录导入语言包
 import locale from 'element-plus/es/locale/lang/zh-cn';

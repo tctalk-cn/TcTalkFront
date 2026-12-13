@@ -76,7 +76,7 @@ const displayStatusText = computed(() => {
 
     .expire-countdown {
       font-size: 14px;
-      color: #ff4444;
+      color: #ee5b3f;
       font-weight: bold;
     }
 
@@ -104,7 +104,7 @@ const displayStatusText = computed(() => {
     margin: 8px 0;
 
     .price-now {
-      color: #ff4444;
+      color: #ee5b3f;
       font-weight: bold;
     }
 
@@ -116,7 +116,7 @@ const displayStatusText = computed(() => {
 
   .promo-tag {
     background: #ffece8;
-    color: #ff4444;
+    color: #ee5b3f;
     font-size: 12px;
     padding: 2px 6px;
     border-radius: 4px;

@@ -16,124 +16,121 @@ import {
     useGuessYouLikeNovelRecommendAlbums,
     useGuessYouLikeChildrenRecommendAlbums
 } from "@/api/recommend/recommend_api.ts";
-import {demoAlbums, demoHistories, demoSubscriptions, withDemo} from "@/mocks/home_mock.ts";
+import {withEmptyFallback} from "@/utils/request_fallback.ts";
 
 /**
  * 推荐数据 Store。
- * 所有请求统一走 withDemo：开发环境接口不可用时自动降级为演示数据，
- * 生产环境保持原行为（异常继续抛出，由调用方处理）。
+ *
+ * 所有请求统一走 withEmptyFallback：接口超时或未登录时降级为空数组，
+ * 调用方不必再判空，页面拿到的结构与真实返回一致。
  */
 export const useRecommendStore = defineStore({
     id: "recommend",
     state: () => ({}),
     actions: {
         async listListenHistory(toHistoryId: string, pageSize: number) {
-            return withDemo(async () => {
+            return withEmptyFallback(async () => {
                 const {data} = await useListListenHistory(toHistoryId, pageSize);
                 return data.list;
-            }, () => demoHistories.slice(0, pageSize));
+            }, () => [] as any[]);
         },
         async listAlbumSubscriptions(toAlbumSubscriptionId: string, pageSize: number) {
-            return withDemo(async () => {
+            return withEmptyFallback(async () => {
                 const {data} = await useLoadAlbumSubscriptions(toAlbumSubscriptionId, pageSize);
                 return Array.isArray(data) ? data : [];
-            }, () => demoSubscriptions.slice(0, pageSize));
+            }, () => [] as any[]);
         },
         async childhoodAlbums() {
-            return withDemo(async () => {
+            return withEmptyFallback(async () => {
                 const {data} = await useChildhoodAlbums(1, 10);
                 return data.list;
-            }, () => demoAlbums(10).slice(2, 10));
+            }, () => [] as any[]);
         },
         async personalRecommendAlbums() {
-            return withDemo(async () => {
+            return withEmptyFallback(async () => {
                 const {data} = await usePersonalRecommendAlbums(1, 10);
                 return data.list;
-            }, () => demoAlbums(10, 'personal'));
+            }, () => [] as any[]);
         },
         async childrenRecommendAlbums() {
-            return withDemo(async () => {
+            return withEmptyFallback(async () => {
                 const {data} = await useChildrenRecommendAlbums(1, 10);
                 return data.list;
-            }, () => demoAlbums(8, 'children'));
+            }, () => [] as any[]);
         },
         async musicRecommendAlbums() {
-            return withDemo(async () => {
+            return withEmptyFallback(async () => {
                 const {data} = await useMusicRecommendAlbums(1, 10);
                 return data.list;
-            }, () => demoAlbums(8, 'music'));
+            }, () => [] as any[]);
         },
         async popularRecommendAlbums() {
-            return withDemo(async () => {
+            return withEmptyFallback(async () => {
                 const {data} = await usePopularRecommendAlbums(null, 1, 10);
                 return data.list;
-            }, () => demoAlbums(8, 'popular'));
+            }, () => [] as any[]);
         },
         async latestHotRecommendAlbums() {
-            return withDemo(async () => {
+            return withEmptyFallback(async () => {
                 const {data} = await useLatestHotRecommendAlbums(null, 1, 10);
                 return data.list;
-            }, () => demoAlbums(8, 'hot'));
+            }, () => [] as any[]);
         },
         async mostPositiveReviewsRecommendAlbums() {
-            return withDemo(async () => {
+            return withEmptyFallback(async () => {
                 const {data} = await useMostPositiveReviewsRecommendAlbums(1, 10);
                 return data.list;
-            }, () => demoAlbums(8, 'good'));
+            }, () => [] as any[]);
         },
         async hottestFreeReviewsRecommendAlbums() {
-            return withDemo(async () => {
+            return withEmptyFallback(async () => {
                 const {data} = await useHottestFreeReviewsRecommendAlbums(1, 10);
                 return data.list;
-            }, () => demoAlbums(8, 'free'));
+            }, () => [] as any[]);
         },
         async guessYouLikeRecommendAlbums(pageNum: number, pageSize: number) {
-            return withDemo(async () => {
+            return withEmptyFallback(async () => {
                 const {data} = await useGuessYouLikeRecommendAlbums(pageNum, pageSize);
                 return data.list;
-            }, () => {
-                const start = Math.max(0, (pageNum - 1) * pageSize);
-                const all = demoAlbums(60, 'feed');
-                return start >= all.length ? [] : all.slice(start, start + pageSize);
-            });
+            }, () => [] as any[]);
         },
         async finishedNovelRecommendAlbums() {
-            return withDemo(async () => {
+            return withEmptyFallback(async () => {
                 const {data} = await useFinishedNovelRecommendAlbums(1, 6);
                 return data.list;
-            }, () => demoAlbums(6, 'finished'));
+            }, () => [] as any[]);
         },
         async hitFreeNovelRecommendAlbums() {
-            return withDemo(async () => {
+            return withEmptyFallback(async () => {
                 const {data} = await useHitFreeNovelRecommendAlbums(1, 6);
                 return data.list;
-            }, () => demoAlbums(6, 'free-novel'));
+            }, () => [] as any[]);
         },
         async hotNovelRecommendAlbums(filterAttributeValId: string) {
-            return withDemo(async () => {
+            return withEmptyFallback(async () => {
                 const {data} = await useHotNovelRecommendAlbums(filterAttributeValId, 1, 6);
                 return data.list;
-            }, () => demoAlbums(6, 'hot-novel'));
+            }, () => [] as any[]);
         },
         async guessYouLikeNovelRecommendAlbums(pageNum: number, pageSize: number,
                                                sortType: number, filterType: number, novelType: number,
                                                preachingType: number, paidType: number, finishedType: number,
                                                newNovel: number) {
-            return withDemo(async () => {
+            return withEmptyFallback(async () => {
                 const {data} = await useGuessYouLikeNovelRecommendAlbums(pageNum, pageSize,
                     sortType, filterType, novelType, preachingType, paidType, finishedType, newNovel);
                 return data.list;
-            }, () => demoAlbums(pageSize, 'novel'));
+            }, () => [] as any[]);
         },
         async guessYouLikeChildrenRecommendAlbums(channelId: string, pageNum: number, pageSize: number,
                                                   sortType: number, filterType: number, novelType: number,
                                                   preachingType: number, paidType: number, finishedType: number,
                                                   newNovel: number) {
-            return withDemo(async () => {
+            return withEmptyFallback(async () => {
                 const {data} = await useGuessYouLikeChildrenRecommendAlbums(channelId, pageNum, pageSize,
                     sortType, filterType, novelType, preachingType, paidType, finishedType, newNovel);
                 return data.list;
-            }, () => demoAlbums(pageSize, 'children-feed'));
+            }, () => [] as any[]);
         },
     }
 });

@@ -1221,7 +1221,7 @@ function generateClientMsgId() {
     height: 32px;
     border-radius: 50%;
     background: rgba(238, 10, 36, 0.08);
-    color: #ee0a24;
+    color: #d9432c;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1320,13 +1320,13 @@ function generateClientMsgId() {
     }
 
     &.dot--off {
-      background: #ee0a24;
+      background: #d9432c;
     }
   }
 
   .text-btn {
     font-size: 12px;
-    color: #ee0a24;
+    color: #d9432c;
     cursor: pointer;
 
     &--human {
@@ -1455,7 +1455,7 @@ function generateClientMsgId() {
       .quick-reply {
         padding: 5px 10px;
         font-size: 12px;
-        color: #ee0a24;
+        color: #d9432c;
         background: #fff;
         border: 1px solid rgba(238, 10, 36, 0.28);
         border-radius: 12px;
@@ -1553,13 +1553,13 @@ function generateClientMsgId() {
       }
 
       .bubble--member {
-        background: #ee0a24;
+        background: #d9432c;
         color: #fff;
       }
 
       .bubble--failed {
         background: #fde2e5;
-        color: #ee0a24;
+        color: #d9432c;
       }
 
       .message-meta {
@@ -1574,7 +1574,7 @@ function generateClientMsgId() {
         }
 
         .failed {
-          color: #ee0a24;
+          color: #d9432c;
           cursor: pointer;
         }
 
@@ -1601,7 +1601,7 @@ function generateClientMsgId() {
     align-items: center;
     padding: 5px 10px;
     font-size: 12px;
-    color: #ee0a24;
+    color: #d9432c;
     background: #fff;
     border-radius: 14px;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
@@ -1642,7 +1642,7 @@ function generateClientMsgId() {
       cursor: pointer;
 
       &--active {
-        color: #ee0a24;
+        color: #d9432c;
       }
     }
 

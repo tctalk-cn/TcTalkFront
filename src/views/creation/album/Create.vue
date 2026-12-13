@@ -422,7 +422,7 @@
               :percentage="rulePercent(rule)"
               :show-pivot="false"
               stroke-width="6"
-              color="#f75b52"
+              color="#ee5b3f"
               track-color="#f0f2f7"
           />
         </div>
@@ -1294,7 +1294,7 @@ const onChange = (val: boolean) => {
 .album-create {
   // 本页配色统一走局部变量：全局主题变量当前未注入，会退化成父容器的灰色底
   --hairline: rgba(20, 32, 56, 0.06);
-  --ac-primary: #f75b52;
+  --ac-primary: #ee5b3f;
   --ac-text: #25272c;
   --ac-text-sub: #8a93a3;
   --ac-text-placeholder: #b9c1cd;
@@ -1553,7 +1553,7 @@ const onChange = (val: boolean) => {
 
   // 分类弹窗：头 / 列表 / 底部按钮三段纵向布局，列表可滚动，按钮常驻可见
   .category-popup {
-    --ac-primary: #f75b52;
+    --ac-primary: #ee5b3f;
     --ac-text: #25272c;
     --ac-text-sub: #8a93a3;
     display: flex;
@@ -1681,7 +1681,7 @@ const onChange = (val: boolean) => {
   transition: all 0.2s ease;
 
   &.active {
-    border-color: #f75b52;
+    border-color: #ee5b3f;
     background: rgba(247, 91, 82, 0.05);
   }
 
@@ -1725,7 +1725,7 @@ const onChange = (val: boolean) => {
   }
 
   &__check {
-    color: #f75b52;
+    color: #ee5b3f;
     font-size: 1.05rem;
   }
 
@@ -1820,8 +1820,8 @@ const onChange = (val: boolean) => {
   }
 
   :deep(.van-button--primary) {
-    background-color: #f75b52;
-    border-color: #f75b52;
+    background-color: #ee5b3f;
+    border-color: #ee5b3f;
   }
 }
 
@@ -1848,7 +1848,7 @@ const onChange = (val: boolean) => {
   background: #fafbfd;
 
   &.active {
-    border-color: #f75b52;
+    border-color: #ee5b3f;
     background: rgba(247, 91, 82, 0.05);
   }
 
@@ -1870,7 +1870,7 @@ const onChange = (val: boolean) => {
   }
 
   &__check {
-    color: #f75b52;
+    color: #ee5b3f;
     font-size: 1rem;
   }
 }
@@ -1927,8 +1927,8 @@ const onChange = (val: boolean) => {
     color: #4c5866;
 
     &.active {
-      border-color: #f75b52;
-      color: #f75b52;
+      border-color: #ee5b3f;
+      color: #ee5b3f;
       background: rgba(247, 91, 82, 0.06);
     }
   }
@@ -1974,8 +1974,8 @@ const onChange = (val: boolean) => {
     color: #6d7684;
 
     &.active {
-      border-color: #f75b52;
-      color: #f75b52;
+      border-color: #ee5b3f;
+      color: #ee5b3f;
       background: rgba(247, 91, 82, 0.06);
     }
   }
@@ -2076,7 +2076,7 @@ const onChange = (val: boolean) => {
   border-radius: 999px;
   font-size: 0.6rem;
   font-weight: 400;
-  color: #f75b52;
+  color: #ee5b3f;
   background: rgba(247, 91, 82, 0.1);
 
   &--pending {

@@ -108,7 +108,7 @@ onMounted(async () => {
       width: 3.6rem;
       height: 3.6rem;
       border-radius: 50%;
-      background: linear-gradient(135deg, #4aa3f5, #1f6fd0);
+      background: linear-gradient(135deg, #ff7a45, #ee5b3f);
       color: #fff;
       font-size: 1.2rem;
       display: flex;
@@ -123,7 +123,7 @@ onMounted(async () => {
       padding: 0.02rem 0.24rem;
       font-size: 0.55rem;
       color: #fff;
-      background: #ff5a3c;
+      background: #ee5b3f;
       border-radius: 0.5rem;
       line-height: 1.3;
       white-space: nowrap;

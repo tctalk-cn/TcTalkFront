@@ -72,28 +72,24 @@ const latestHotAlbums = ref<Album[]>();
 const mostPositiveReviewsAlbums = ref<Album[]>();
 const hottestFreeReviewsAlbums = ref<Album[]>();
 
+/** 单个榜单加载失败时置空，避免未捕获的 Promise rejection */
+const loadRanking = async (loader: () => Promise<any>, target: { value: any[] }) => {
+  try {
+    target.value = (await loader()) || [];
+  } catch (e) {
+    console.warn('load ranking failed', e);
+    target.value = [];
+  }
+};
+
 onMounted(() => {
-  personalRecommendAlbums().then(res => {
-    recommendAlbums.value = res;
-  });
-  childrenRecommendAlbums().then(res => {
-    childrenAlbums.value = res;
-  });
-  musicRecommendAlbums().then(res => {
-    musicAlbums.value = res;
-  });
-  popularRecommendAlbums().then(res => {
-    popularAlbums.value = res;
-  });
-  latestHotRecommendAlbums().then(res => {
-    latestHotAlbums.value = res;
-  });
-  mostPositiveReviewsRecommendAlbums().then(res => {
-    mostPositiveReviewsAlbums.value = res;
-  });
-  hottestFreeReviewsRecommendAlbums().then(res => {
-    hottestFreeReviewsAlbums.value = res;
-  });
+  loadRanking(personalRecommendAlbums, recommendAlbums);
+  loadRanking(childrenRecommendAlbums, childrenAlbums);
+  loadRanking(musicRecommendAlbums, musicAlbums);
+  loadRanking(popularRecommendAlbums, popularAlbums);
+  loadRanking(latestHotRecommendAlbums, latestHotAlbums);
+  loadRanking(mostPositiveReviewsRecommendAlbums, mostPositiveReviewsAlbums);
+  loadRanking(hottestFreeReviewsRecommendAlbums, hottestFreeReviewsAlbums);
 })
 
 </script>

@@ -246,7 +246,7 @@
               :stroke-width="70"
               size="110px"
               layer-color="#eef2f7"
-              color="#1f6fd0"
+              color="#ee5b3f"
           >
             <div class="progress-panel__rate">{{ renderRate }}%</div>
           </van-circle>
@@ -779,7 +779,7 @@ onUnmounted(() => {
     padding: 0.05rem 0.3rem;
     border-radius: 0.3rem;
     background: #e6f0ff;
-    color: #1f6fd0;
+    color: #ee5b3f;
     font-size: 0.55rem;
     font-weight: 600;
   }
@@ -816,7 +816,7 @@ onUnmounted(() => {
   text-align: left;
 
   &--active {
-    outline: 2px solid #1f6fd0;
+    outline: 2px solid #ee5b3f;
     outline-offset: -2px;
   }
 
@@ -843,7 +843,7 @@ onUnmounted(() => {
     width: 0.9rem;
     height: 0.9rem;
     border-radius: 50%;
-    background: #1f6fd0;
+    background: #ee5b3f;
     color: #fff;
     font-size: 0.5rem;
     line-height: 0.9rem;
@@ -910,7 +910,7 @@ onUnmounted(() => {
 
   &--active {
     border-color: transparent;
-    background: linear-gradient(135deg, #3d8bfd, #1f6fd0);
+    background: linear-gradient(135deg, #3d8bfd, #ee5b3f);
     color: #fff;
     font-weight: 600;
     box-shadow: 0 4px 10px rgba(31, 111, 208, 0.24);
@@ -1003,7 +1003,7 @@ onUnmounted(() => {
   }
 
   .van-icon {
-    color: #1f6fd0;
+    color: #ee5b3f;
   }
 }
 
@@ -1033,7 +1033,7 @@ onUnmounted(() => {
   &__rate {
     font-size: $font-size-mx;
     font-weight: 700;
-    color: #1f6fd0;
+    color: #ee5b3f;
   }
 
   &__video {

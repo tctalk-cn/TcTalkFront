@@ -17,7 +17,7 @@
           type="primary"
           block
           round
-          color="#ff4444"
+          color="#ee5b3f"
           :disabled="!agree || submitting"
           :loading="submitting"
           @click="$emit('submit-order')"
@@ -73,7 +73,7 @@ defineEmits<{
     color: #1a1a1a;
 
     .total-price {
-      color: #ff4444;
+      color: #ee5b3f;
       font-size: 22px;
       font-weight: 700;
     }
@@ -88,7 +88,7 @@ defineEmits<{
 
     .agree-checkbox {
       --van-checkbox-icon-size: 16px;
-      --van-checkbox-checked-icon-color: #ff4444;
+      --van-checkbox-checked-icon-color: #ee5b3f;
       font-size: 13px;
       line-height: 1.5;
     }

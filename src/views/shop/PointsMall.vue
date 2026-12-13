@@ -94,7 +94,7 @@ import {
   POINTS_GOODS_CATEGORIES,
   type PointsExchangeRecord,
   type PointsGoods,
-} from '@/mocks/points_mall_mock.ts'
+} from '@/constants/points_mall.ts'
 
 const recordsKey = 'points_mall_records'
 const signKey = 'points_mall_sign_date'

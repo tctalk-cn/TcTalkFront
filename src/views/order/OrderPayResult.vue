@@ -16,7 +16,7 @@
         </div>
 
         <div v-else-if="status === 'fail'" class="fail-wrapper">
-          <van-icon name="cross" size="64px" color="#ff4444" />
+          <van-icon name="cross" size="64px" color="#ee5b3f" />
           <div class="status-text">支付失败</div>
         </div>
 
@@ -83,7 +83,7 @@
           <div class="benefit-section-title">权益明细</div>
           <div v-if="benefits.length" class="benefit-list">
             <div v-for="(benefit, index) in benefits" :key="index" class="benefit-item">
-              <van-icon name="passed" color="#ff4444" size="16"/>
+              <van-icon name="passed" color="#ee5b3f" size="16"/>
               <div class="benefit-content">
                 <span class="benefit-name">{{ benefit.benefitName }}</span>
                 <span v-if="benefit.benefitDesc" class="benefit-desc">{{ benefit.benefitDesc }}</span>
@@ -98,7 +98,7 @@
         </div>
       </div>
       <div class="popup-footer">
-        <van-button type="primary" block round color="#ff4444" @click="onGoMemberCenter">
+        <van-button type="primary" block round color="#ee5b3f" @click="onGoMemberCenter">
           查看会员中心
         </van-button>
       </div>
@@ -340,7 +340,7 @@ const onRetry = () => router.replace('/order/pay' + window.location.search);
         margin-bottom: 8px;
       }
 
-      .fail-info { color: #ff4444; }
+      .fail-info { color: #ee5b3f; }
     }
 
     .button-group { margin-top: 16px; }

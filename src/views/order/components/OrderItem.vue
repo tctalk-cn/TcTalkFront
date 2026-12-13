@@ -108,7 +108,7 @@
             size="small"
             type="primary"
             round
-            color="#ff4444"
+            color="#ee5b3f"
             @click="$emit('pay', order)"
         >去支付
         </van-button>
@@ -141,7 +141,7 @@
             v-if="showCommentBtn"
             size="small"
             round
-            color="linear-gradient(to right, #ff6034, #ee0a24)"
+            color="linear-gradient(to right, #ee5b3f, #d9432c)"
             @click="$emit('comment', order)"
         >{{ order.commentStatus === 0 ? '立即评价' : '追加评价' }}
         </van-button>
@@ -472,10 +472,9 @@ const showCommentStar = computed(() => {
       color: #8a8f99;
     }
 
-    .amount-pay b {
+    .amount-box .amount-pay b {
       color: #8a8f99;
-    }
-  }
+    }  }
 
   .order-header {
     padding-bottom: 10px;
@@ -527,7 +526,7 @@ const showCommentStar = computed(() => {
       }
 
       &.processing {
-        color: #1677ff;
+        color: #ee5b3f;
         background: rgba(22, 119, 255, 0.1);
       }
 
@@ -668,7 +667,7 @@ const showCommentStar = computed(() => {
         color: #8a5a4a;
 
         .van-icon {
-          color: #ff6b45;
+          color: #ee5b3f;
         }
 
         b {
@@ -711,7 +710,7 @@ const showCommentStar = computed(() => {
             padding: 0 4px;
             font-style: normal;
             font-size: 10px;
-            color: #ff6b45;
+            color: #ee5b3f;
             background: rgba(255, 107, 69, 0.1);
             border-radius: 3px;
           }
@@ -754,7 +753,7 @@ const showCommentStar = computed(() => {
       b {
         font-size: 17px;
         font-weight: 700;
-        color: #ff4444;
+        color: #ee5b3f;
       }
     }
   }
@@ -805,7 +804,7 @@ const showCommentStar = computed(() => {
     }
 
     &.refunding {
-      color: #1677ff;
+      color: #ee5b3f;
       background: rgba(22, 119, 255, 0.08);
     }
   }
@@ -857,7 +856,7 @@ const showCommentStar = computed(() => {
 
       .after-sale-btn {
         border-color: rgba(255, 68, 68, 0.35);
-        color: #ff4444;
+        color: #ee5b3f;
       }
     }
   }

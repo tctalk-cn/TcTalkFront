@@ -93,7 +93,7 @@
           :percentage="goalPercent"
           :show-pivot="false"
           stroke-width="7"
-          color="linear-gradient(90deg,#ffb457,#ff7a45)"
+          color="linear-gradient(90deg,#ffb457,#ee5b3f)"
       />
       <p class="goal-card__tip">{{ goalTip }}</p>
     </section>
@@ -108,7 +108,7 @@
         <h3>{{ continueItem.title }}</h3>
         <p>{{ continueItem.courseTitle }} · 已听 {{ Math.round(continueItem.positionMs / 1000) }} 秒</p>
       </div>
-      <van-icon name="arrow" size="14" color="#c2cad6"/>
+      <van-icon name="arrow" size="14" color="#c8ccd4"/>
     </section>
 
     <!-- 年龄段 -->
@@ -122,6 +122,19 @@
           @click="ageBand = item.value"
       >{{ item.label }}</button>
     </div>
+
+    <!-- 会员权益条：非会员是转化入口，会员是权益状态 -->
+    <section class="vip-bar" :class="{'vip-bar--on': isVip}" @click="goVipPlans">
+      <span class="vip-bar__icon">
+        <van-icon :name="isVip ? 'passed' : 'vip-card-o'" size="18"/>
+      </span>
+      <div class="vip-bar__text">
+        <h3>{{ isVip ? `${tierName} · 全站课程畅听中` : '开通会员，畅听全部课程' }}</h3>
+        <p v-if="isVip">有效期至 {{ vipEndText || '—' }}，会员期内新上课程同步解锁</p>
+        <p v-else>非会员可试听每门课前几节，开通后不限节数学习</p>
+      </div>
+      <span class="vip-bar__cta">{{ isVip ? '查看权益' : '去开通' }}</span>
+    </section>
 
     <!-- 搜索与筛选 -->
     <div class="filter-bar">
@@ -151,7 +164,7 @@
                 <div class="cover-fallback"><van-icon name="bookmark-o" size="20"/></div>
               </template>
             </van-image>
-            <span v-if="item.freeItemCount" class="course-item__free">前{{ item.freeItemCount }}节免费</span>
+            <span v-if="freeCount(item)" class="course-item__free">前{{ freeCount(item) }}节免费</span>
             <button
                 type="button"
                 class="course-item__favorite"
@@ -163,10 +176,14 @@
             </button>
           </div>
           <div class="course-item__body">
-            <h3>{{ item.title }}</h3>
+            <div class="course-item__title-row">
+              <h3>{{ item.title }}</h3>
+              <span class="course-item__tag" :class="tagClass(item)">{{ tagText(item) }}</span>
+            </div>
             <p class="course-item__sub">{{ item.subtitle || '分级课程 · 边听边学' }}</p>
             <p class="course-item__meta">
               <span>{{ item.totalItems }} 节</span>
+              <span v-if="hasPaidPart(item)">试听 {{ freeCount(item) }} 节</span>
               <span v-if="item.totalDurationSec">{{ Math.round(item.totalDurationSec / 60) }} 分钟</span>
               <span v-if="item.levelCode">{{ item.levelCode }}</span>
             </p>
@@ -226,9 +243,14 @@ import {
   setDailyGoal,
   toggleFavorite
 } from '@/utils/learn_local.ts'
+import {useVipStatus} from '@/composables/useVipStatus.ts'
+import {useProfileStore} from '@/stores/member_store.ts'
+import {Pages} from '@/router/pages.ts'
 
 const router = useRouter()
 const learnStore = useLearnStore()
+const profileStore = useProfileStore()
+const {isVip, tierName, endDateText: vipEndText, ensure: ensureVip, refresh: refreshVip} = useVipStatus()
 
 const curriculums = ref<Curriculum[]>([])
 const report = ref<WeeklyReport | null>(null)
@@ -362,7 +384,7 @@ const loadFavorites = () => {
 }
 
 const onRefresh = async () => {
-  await Promise.all([loadCourses(), loadReport(), loadContinue()])
+  await Promise.all([loadCourses(), loadReport(), loadContinue(), refreshVip()])
   loadFavorites()
 }
 
@@ -401,6 +423,52 @@ const goContinue = () => {
 }
 
 const isFavoriteId = (id: number) => favoriteIds.value.includes(id)
+
+/** 是否存在需要会员/购买才能听的部分（免费额度 < 总节数） */
+const hasPaidPart = (item: Curriculum) => {
+  const total = item.totalItems ?? 0
+  if (!total) return false
+  return (item.freeItemCount ?? 0) < total
+}
+
+/**
+ * 免费试听节数：整门课都在免费额度内时返回 0（表示"全免费"，不显示"试听 N 节"）
+ */
+const freeCount = (item: Curriculum) => {
+  if (!hasPaidPart(item)) return 0
+  return item.freeItemCount ?? 0
+}
+
+const tagText = (item: Curriculum) => {
+  if (!hasPaidPart(item)) return '免费'
+  return isVip.value ? '会员畅听' : '会员专享'
+}
+
+const tagClass = (item: Curriculum) => ({
+  'is-free': !hasPaidPart(item),
+  'is-locked': hasPaidPart(item) && !isVip.value,
+  'is-unlocked': hasPaidPart(item) && isVip.value,
+})
+
+/** 会员开通入口：优先儿童会员分类，拿不到就落到会员页 */
+const goVipPlans = async () => {
+  try {
+    const cats = await profileStore.listEnabledPlanCategory()
+    const target = (cats || []).find(c => (c.categoryCode || '').toUpperCase() === 'KIDS')
+        || (cats || [])[0]
+    if (target) {
+      router.push({
+        name: Pages.planCategory,
+        params: {id: target.id},
+        query: {categoryCode: target.categoryCode},
+      })
+      return
+    }
+  } catch (e) {
+    // 分类拉取失败时退回会员首页
+  }
+  router.push({name: Pages.profile})
+}
 
 const onFavorite = async (item: Curriculum) => {
   try {
@@ -441,6 +509,8 @@ onMounted(async () => {
     showToast('学习偏好加载失败')
   }
   favoriteIds.value = getFavoriteIds(userId.value)
+  // 会员状态只拉一次，全站共享缓存
+  ensureVip()
   // 默认跟随当前孩子的年龄段
   if (currentChild.value?.ageBand) ageBand.value = currentChild.value.ageBand as string
   if (currentChild.value?.id) dailyGoal.value = getDailyGoal(currentChild.value.id)
@@ -470,6 +540,123 @@ watch(ageBand, () => loadCourses())
   background: var(--body-bg, #f5f6f8);
 }
 
+/* 会员权益条 */
+.vip-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0.55rem 0.6rem 0;
+  padding: 0.6rem 0.7rem;
+  border-radius: 0.8rem;
+  background: linear-gradient(135deg, #fff6f1 0%, #ffede8 100%);
+  border: 1px solid rgba(238, 91, 63, 0.22);
+
+  &__icon {
+    flex-shrink: 0;
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #ee5b3f;
+    color: #fff;
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+
+    h3 {
+      margin: 0;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #b93a24;
+    }
+
+    p {
+      margin: 0.16rem 0 0;
+      font-size: 0.64rem;
+      color: #9a6a5c;
+      line-height: 1.35;
+    }
+  }
+
+  &__cta {
+    flex-shrink: 0;
+    padding: 0.26rem 0.6rem;
+    border-radius: 1rem;
+    background: #ee5b3f;
+    color: #fff;
+    font-size: 0.66rem;
+    font-weight: 600;
+  }
+
+  &--on {
+    background: linear-gradient(135deg, #fbf3e2 0%, #fdf8ee 100%);
+    border-color: rgba(201, 162, 94, 0.45);
+
+    .vip-bar__icon {
+      background: linear-gradient(135deg, #ffe9c0, #c9a25e);
+      color: #4a3312;
+    }
+
+    .vip-bar__text h3 {
+      color: #7a5a20;
+    }
+
+    .vip-bar__text p {
+      color: #9c8452;
+    }
+
+    .vip-bar__cta {
+      background: rgba(185, 138, 59, 0.12);
+      color: #8a6626;
+    }
+  }
+}
+
+/* 课程卡标题行的会员标识 */
+.course-item__title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+
+  h3 {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.course-item__tag {
+  flex-shrink: 0;
+  font-size: 0.58rem;
+  line-height: 1;
+  padding: 0.16rem 0.3rem;
+  border-radius: 0.26rem;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &.is-locked {
+    color: #b93a24;
+    background: #ffede8;
+    border: 1px solid rgba(238, 91, 63, 0.35);
+  }
+
+  &.is-unlocked {
+    color: #8a6626;
+    background: #fbf3e2;
+    border: 1px solid rgba(201, 162, 94, 0.45);
+  }
+
+  &.is-free {
+    color: #1d7a4d;
+    background: #e9f7f0;
+    border: 1px solid rgba(18, 183, 106, 0.3);
+  }
+}
+
 .child-card {
   display: flex;
   align-items: center;
@@ -477,12 +664,12 @@ watch(ageBand, () => loadCourses())
   margin: 0.55rem 0.6rem 0;
   padding: 0.75rem 0.8rem;
   border-radius: 0.9rem;
-  background: linear-gradient(135deg, #5ec2f2 0%, #3d8ef0 100%);
-  box-shadow: 0 0.2rem 0.7rem rgba(56, 138, 226, 0.25);
+  background: linear-gradient(135deg, #ee5b3f 0%, #d9432c 100%);
+  box-shadow: 0 0.2rem 0.7rem rgba(217, 67, 44, 0.22);
   color: #fff;
 
   &--empty {
-    background: linear-gradient(135deg, #9aa8bd 0%, #6d7c93 100%);
+    background: linear-gradient(135deg, #ffa48f 0%, #ee5b3f 100%);
     justify-content: space-between;
   }
 
@@ -564,20 +751,20 @@ watch(ageBand, () => loadCourses())
     display: block;
     font-size: 1.15rem;
     font-weight: 700;
-    color: #2a6fd6;
+    color: #d9432c;
 
     i {
       font-size: 0.62rem;
       font-style: normal;
       margin-left: 0.1rem;
-      color: #8a94a6;
+      color: #9aa0aa;
       font-weight: 400;
     }
   }
 
   span {
     font-size: 0.66rem;
-    color: #8a94a6;
+    color: #9aa0aa;
   }
 }
 
@@ -588,7 +775,7 @@ watch(ageBand, () => loadCourses())
   gap: 0.15rem;
   margin: 0.35rem 0.7rem 0;
   font-size: 0.7rem;
-  color: #2a6fd6;
+  color: #d9432c;
 }
 
 .age-chips {
@@ -601,15 +788,15 @@ watch(ageBand, () => loadCourses())
     flex-shrink: 0;
     border: 1px solid transparent;
     background: var(--module-bg, #fff);
-    color: #5b6472;
+    color: #4e5461;
     font-size: 0.72rem;
     padding: 0.28rem 0.65rem;
     border-radius: 1rem;
 
     &.is-active {
-      background: rgba(42, 111, 214, 0.1);
-      color: #2a6fd6;
-      border-color: rgba(42, 111, 214, 0.3);
+      background: rgba(238, 91, 63, 0.1);
+      color: #d9432c;
+      border-color: rgba(238, 91, 63, 0.3);
       font-weight: 600;
     }
   }
@@ -644,7 +831,7 @@ watch(ageBand, () => loadCourses())
     border-radius: 0.6rem;
     overflow: hidden;
     flex-shrink: 0;
-    background: #eef2f8;
+    background: #f7f8fa;
   }
 
   &__free {
@@ -655,7 +842,7 @@ watch(ageBand, () => loadCourses())
     text-align: center;
     font-size: 0.58rem;
     color: #fff;
-    background: rgba(42, 111, 214, 0.8);
+    background: rgba(238, 91, 63, 0.85);
     padding: 0.08rem 0;
   }
 
@@ -667,7 +854,7 @@ watch(ageBand, () => loadCourses())
       font-size: 0.85rem;
       font-weight: 600;
       margin: 0;
-      color: #1f2530;
+      color: #1f2329;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -677,7 +864,7 @@ watch(ageBand, () => loadCourses())
   &__sub {
     margin: 0.18rem 0 0;
     font-size: 0.7rem;
-    color: #7b8595;
+    color: #7b828e;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -688,11 +875,11 @@ watch(ageBand, () => loadCourses())
     gap: 0.45rem;
     margin: 0.28rem 0 0;
     font-size: 0.64rem;
-    color: #9aa4b4;
+    color: #9aa0aa;
   }
 
   &__arrow {
-    color: #c2cad6;
+    color: #c8ccd4;
     flex-shrink: 0;
   }
 }
@@ -708,7 +895,7 @@ watch(ageBand, () => loadCourses())
 
 .sheet-desc {
   font-size: 0.72rem;
-  color: #8a94a6;
+  color: #9aa0aa;
 }
 
 .quick-grid {
@@ -727,12 +914,12 @@ watch(ageBand, () => loadCourses())
     border: none;
     border-radius: 0.75rem;
     background: var(--module-bg, #fff);
-    color: #2a6fd6;
+    color: #d9432c;
     box-shadow: 0 0.1rem 0.4rem rgba(0, 0, 0, 0.04);
 
     span {
       font-size: 0.66rem;
-      color: #5b6472;
+      color: #4e5461;
     }
 
     &:active {
@@ -757,13 +944,13 @@ watch(ageBand, () => loadCourses())
     h3 {
       margin: 0;
       font-size: 0.78rem;
-      color: #1f2530;
+      color: #1f2329;
     }
 
     p {
       margin: 0.18rem 0 0;
       font-size: 0.66rem;
-      color: #9aa4b4;
+      color: #9aa0aa;
     }
 
     button {
@@ -773,8 +960,8 @@ watch(ageBand, () => loadCourses())
       border: none;
       border-radius: 1rem;
       padding: 0.24rem 0.5rem;
-      background: rgba(255, 122, 69, 0.1);
-      color: #e96b32;
+      background: rgba(238, 91, 63, 0.1);
+      color: #d9432c;
       font-size: 0.64rem;
     }
   }
@@ -782,7 +969,7 @@ watch(ageBand, () => loadCourses())
   &__tip {
     margin: 0.42rem 0 0;
     font-size: 0.64rem;
-    color: #9aa4b4;
+    color: #9aa0aa;
   }
 }
 
@@ -793,15 +980,15 @@ watch(ageBand, () => loadCourses())
   margin: 0.55rem 0.6rem 0;
   padding: 0.6rem 0.7rem;
   border-radius: 0.8rem;
-  background: linear-gradient(135deg, #fff8ef 0%, #fff 100%);
-  border: 1px solid rgba(255, 147, 61, 0.2);
+  background: linear-gradient(135deg, #fff7f4 0%, #fff 100%);
+  border: 1px solid rgba(238, 91, 63, 0.2);
 
   &__icon {
     width: 2.2rem;
     height: 2.2rem;
     border-radius: 50%;
-    background: rgba(255, 122, 69, 0.12);
-    color: #ff7a45;
+    background: rgba(238, 91, 63, 0.12);
+    color: #ee5b3f;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -814,14 +1001,14 @@ watch(ageBand, () => loadCourses())
 
     span {
       font-size: 0.62rem;
-      color: #e96b32;
+      color: #d9432c;
     }
 
     h3 {
       margin: 0.12rem 0 0;
       font-size: 0.8rem;
       font-weight: 600;
-      color: #1f2530;
+      color: #1f2329;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -830,7 +1017,7 @@ watch(ageBand, () => loadCourses())
     p {
       margin: 0.18rem 0 0;
       font-size: 0.64rem;
-      color: #9aa4b4;
+      color: #9aa0aa;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -860,15 +1047,15 @@ watch(ageBand, () => loadCourses())
   button {
     border: 1px solid transparent;
     background: var(--module-bg, #fff);
-    color: #7b8595;
+    color: #7b828e;
     font-size: 0.68rem;
     padding: 0.24rem 0.6rem;
     border-radius: 1rem;
 
     &.is-active {
-      border-color: rgba(42, 111, 214, 0.25);
-      background: rgba(42, 111, 214, 0.08);
-      color: #2a6fd6;
+      border-color: rgba(238, 91, 63, 0.25);
+      background: rgba(238, 91, 63, 0.08);
+      color: #d9432c;
       font-weight: 600;
     }
   }
@@ -900,13 +1087,13 @@ watch(ageBand, () => loadCourses())
   h3 {
     margin: 0;
     font-size: 0.88rem;
-    color: #1f2530;
+    color: #1f2329;
   }
 
   p {
     margin: 0.3rem 0 0.8rem;
     font-size: 0.68rem;
-    color: #9aa4b4;
+    color: #9aa0aa;
   }
 
   :deep(.van-stepper) {

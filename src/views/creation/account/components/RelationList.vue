@@ -150,7 +150,7 @@ const onAction = async (row: RelationRow) => {
       await showConfirmDialog({
         title: '取消关注',
         message: `确定不再关注「${row.nickname || '该用户'}」吗？`,
-        confirmButtonColor: '#d23931',
+        confirmButtonColor: '#ee5b3f',
       });
     } catch (e) {
       return;

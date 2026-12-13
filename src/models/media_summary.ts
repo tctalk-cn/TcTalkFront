@@ -77,7 +77,7 @@ export interface MediaSummary {
     praisedCounts: number[];
 
     /**
-     * 评论数
+     * 收藏数
      */
     favoritesCounts: number[];
 

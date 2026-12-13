@@ -38,10 +38,12 @@
     </section>
 
     <!-- 会员套餐 -->
-    <section class="block">
+    <section ref="plansSectionRef" class="block">
       <div class="sec-head">
         <span class="sec-head__title">会员套餐</span>
-        <span v-if="activeCategoryLabel" class="sec-head__sub">{{ activeCategoryLabel }}</span>
+        <!-- 当前分类已是自己开通的类型时，副标题直接说明"无需重复购买"，避免用户误以为还要再买一次 -->
+        <span v-if="isOwnedCategory" class="sec-head__sub sec-head__sub--owned">已开通 · 无需重复购买</span>
+        <span v-else-if="activeCategoryLabel" class="sec-head__sub">{{ activeCategoryLabel }}</span>
       </div>
 
       <div v-if="categories.length" class="cats">
@@ -53,7 +55,9 @@
             @click="selectCategory(c.categoryCode)"
         >
           <span class="cat__name">{{ c.categoryName }}</span>
-          <span v-if="c.bestPlanPromotionLabel" class="cat__label">{{ c.bestPlanPromotionLabel }}</span>
+          <!-- 已开通的类型在 tab 上就打标，用户在选套餐前就能看到 -->
+          <span v-if="isOwnedCategoryOf(c)" class="cat__owned">已开通</span>
+          <span v-else-if="c.bestPlanPromotionLabel" class="cat__label">{{ c.bestPlanPromotionLabel }}</span>
         </button>
       </div>
 
@@ -65,10 +69,16 @@
             v-for="(p, idx) in plans"
             :key="p.memberPlan?.id || idx"
             class="plan"
-            :class="{ active: idx === activeIndex }"
-            @click="activeIndex = idx"
+            :class="{ active: idx === activeIndex, 'plan--owned': isOwnedCategory }"
+            @click="onSelectPlan(idx)"
         >
-          <div class="plan__flag">已选</div>
+          <!-- 已开通类型不再给"已选"角标，改成身份角标：当前正在生效的套餐 / 同类型其它时长 -->
+          <template v-if="isOwnedCategory">
+            <div class="plan__badge" :class="{ 'plan__badge--current': isCurrentPlan(p) }">
+              {{ isCurrentPlan(p) ? '当前套餐' : '已开通' }}
+            </div>
+          </template>
+          <div v-else class="plan__flag">已选</div>
           <div v-if="showType(p.memberPlan)" class="plan__type">{{ p.memberPlan.planType }}</div>
           <div class="plan__name">{{ p.memberPlan.planName }}</div>
           <div class="plan__price">
@@ -77,8 +87,8 @@
             <span v-if="p.memberPlan.originalPrice" class="orig">￥{{ p.memberPlan.originalPrice }}</span>
           </div>
           <div v-if="showRenew(p.memberPlan)" class="plan__renew">续费价 ￥{{ p.memberPlan.renewPrice }}</div>
-          <div v-if="p.memberPlan.promotionLabelDesc" class="plan__promo">{{ p.memberPlan.promotionLabelDesc }}</div>
-          <div v-if="p.memberPlan.priceHintDesc" class="plan__hint">{{ p.memberPlan.priceHintDesc }}</div>
+          <div v-if="p.memberPlan.promotionLabelDesc && !isOwnedCategory" class="plan__promo">{{ p.memberPlan.promotionLabelDesc }}</div>
+          <div v-if="p.memberPlan.priceHintDesc && !isOwnedCategory" class="plan__hint">{{ p.memberPlan.priceHintDesc }}</div>
         </div>
       </div>
       <van-empty v-else description="该分类暂无可开通的会员方案"/>
@@ -98,6 +108,33 @@
     <!-- 权益对比 -->
     <section v-if="plans.length > 1" class="block block--flush">
       <MemberBenefitsCompare :memberPlans="plans" :activeIndex="activeIndex"/>
+    </section>
+
+    <!-- 其它会员类型推荐：已开通某类型时，购买入口让位给"还能买什么"，而不是继续推同一类型 -->
+    <section v-if="recommendCategories.length" ref="recommendSectionRef" class="block block--rec">
+      <div class="sec-head">
+        <span class="sec-head__title">{{ isOwnedCategory ? '已开通 · 更多权益推荐' : '更多会员权益' }}</span>
+        <span class="sec-head__sub">{{ isOwnedCategory ? '不同类型可叠加，权益不冲突' : '不同类型覆盖不同权益' }}</span>
+      </div>
+      <div class="rec-list">
+        <div v-for="c in recommendCategories" :key="c.id" class="rec" @click="goCategory(c)">
+          <div class="rec__head">
+            <span class="rec__name">{{ c.categoryName }}</span>
+            <span v-if="c.bestPlanPromotionLabel" class="rec__tag">{{ c.bestPlanPromotionLabel }}</span>
+          </div>
+          <p v-if="c.categoryDesc" class="rec__desc">{{ c.categoryDesc }}</p>
+          <div v-if="recommendBenefitNames(c).length" class="rec__benefits">
+            <span v-for="name in recommendBenefitNames(c)" :key="name" class="rec__benefit">✓ {{ name }}</span>
+          </div>
+          <div class="rec__foot">
+            <span v-if="recommendBestPlan(c)" class="rec__price">
+              <span class="sym">￥</span>{{ recommendBestPlan(c)?.memberPlan?.promotionPrice }}<span class="unit"> 起</span>
+            </span>
+            <span v-else class="rec__price rec__price--empty">查看方案</span>
+            <span class="rec__btn">去开通</span>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- 会员专享：付费专辑（会员与非会员都展示，非会员点击去详情页试听） filterType=1 即 NovelFilterType.MEMBER -->
@@ -146,29 +183,52 @@
       <van-empty v-else description="暂无新上架内容"/>
     </section>
 
-    <!-- 底部开通栏 -->
+    <!-- 底部开通栏：已开通当前类型时不再出现购买按钮，改为状态说明 + 引导看其它权益 -->
     <section class="footer">
-      <label class="agreement">
-        <input type="checkbox" v-model="checkedAgreement"/>
-        <span>我已阅读并同意</span>
-        <button class="link" type="button" @click.stop="goProtocol">《会员服务协议》</button>
-      </label>
-      <van-button
-          type="primary"
-          block
-          round
-          :disabled="!checkedAgreement || !selectedPlan"
-          :loading="submitting"
-          @click="onSubscribe"
-      >
-        {{ ctaText }}
-      </van-button>
+      <template v-if="isOwnedCategory">
+        <div class="owned">
+          <p class="owned__title">「{{ activeCategoryLabel || tierName }}」已开通</p>
+          <p class="owned__meta">
+            <span v-if="endDateText">有效期至 {{ endDateText }}</span>
+            <span v-if="vip.remainDays">剩余 {{ vip.remainDays }} 天</span>
+            <span v-if="vip.planName">{{ vip.planName }}</span>
+          </p>
+          <p class="owned__tip">同一类型无需重复购买，会员期内的权益已生效</p>
+        </div>
+        <van-button
+            v-if="recommendCategories.length"
+            type="primary"
+            block
+            round
+            @click="scrollToRecommend"
+        >
+          看看其它会员权益（{{ recommendCategories.length }}）
+        </van-button>
+        <van-button v-else type="primary" block round disabled>该类型已开通</van-button>
+      </template>
+      <template v-else>
+        <label class="agreement">
+          <input type="checkbox" v-model="checkedAgreement"/>
+          <span>我已阅读并同意</span>
+          <button class="link" type="button" @click.stop="goProtocol">《会员服务协议》</button>
+        </label>
+        <van-button
+            type="primary"
+            block
+            round
+            :disabled="!checkedAgreement || !selectedPlan"
+            :loading="submitting"
+            @click="onSubscribe"
+        >
+          {{ ctaText }}
+        </van-button>
+      </template>
     </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import {computed, onMounted, reactive, ref} from 'vue';
+import {computed, nextTick, onMounted, reactive, ref, watch} from 'vue';
 import {storeToRefs} from 'pinia';
 import {useRoute, useRouter} from 'vue-router';
 import {format} from 'date-fns';
@@ -207,6 +267,12 @@ const loadingVipAlbums = ref(false);
 const latestAlbums = ref<Album[]>([]);
 const loadingLatestAlbums = ref(false);
 
+// 套餐区 / 推荐区的锚点：底部"看看其它权益"与推荐卡跳转都要滚到对应区块
+const plansSectionRef = ref<HTMLElement | null>(null);
+const recommendSectionRef = ref<HTMLElement | null>(null);
+// 推荐位所需的其它分类方案（categoryCode -> 方案列表）。分类是懒加载的，这里按分类缓存，避免来回切 tab 重复请求
+const recommendPlansMap = reactive<Record<string, MemberPlanRespModel[]>>({});
+
 const vip = reactive<MemberVipCurrent>({vip: false, remainDays: 0, autoRenew: false});
 
 // 头像兜底
@@ -233,6 +299,48 @@ const activeCategoryLabel = computed(() => {
   const cat = categories.value.find((c) => c.categoryCode === activeCategoryCode.value);
   return cat?.categoryName || '';
 });
+
+// 已开通的会员类型（后端只返回当前生效的一条订阅，故只有一个类型算"已购"）
+const ownedCategoryCode = computed(() => (vip.vip ? String(vip.categoryCode ?? '') : ''));
+
+// 当前 tab 是否就是自己已开通的类型：是则整块套餐只做展示，不给购买入口
+const isOwnedCategory = computed(
+    () => !!ownedCategoryCode.value && ownedCategoryCode.value === activeCategoryCode.value,
+);
+
+const isOwnedCategoryOf = (c: MemberPlanCategory) =>
+    !!ownedCategoryCode.value && ownedCategoryCode.value === c.categoryCode;
+
+// 该方案是否就是当前生效的套餐（同类型下的不同时长卡要区分"当前套餐"与"同类型已开通"）
+const isCurrentPlan = (p: MemberPlanRespModel) => {
+  const planId = p?.memberPlan?.id;
+  if (planId === undefined || planId === null || vip.planId === undefined || vip.planId === null) return false;
+  return String(planId) === String(vip.planId);
+};
+
+// 推荐位：排除已开通类型与当前正在浏览的类型，避免"推荐自己"
+const recommendCategories = computed(() =>
+    categories.value.filter(
+        (c) => c.categoryCode !== ownedCategoryCode.value && c.categoryCode !== activeCategoryCode.value,
+    ),
+);
+
+// 推荐位按"最低促销价"选方案（与"￥x 起"文案口径一致），价格异常时退回列表首个
+const recommendBestPlan = (c: MemberPlanCategory): MemberPlanRespModel | null => {
+  const list = recommendPlansMap[c.categoryCode] || [];
+  if (!list.length) return null;
+  return list.reduce((min, cur) => {
+    const curPrice = Number(cur?.memberPlan?.promotionPrice);
+    const minPrice = Number(min?.memberPlan?.promotionPrice);
+    if (!Number.isFinite(curPrice)) return min;
+    if (!Number.isFinite(minPrice)) return cur;
+    return curPrice < minPrice ? cur : min;
+  }, list[0]);
+};
+
+// 推荐位最多展示 3 条权益名，避免卡片被撑高
+const recommendBenefitNames = (c: MemberPlanCategory) =>
+    (recommendBestPlan(c)?.benefits || []).slice(0, 3).map((b) => b.benefitName);
 
 // 会员价值点：全部对应当前系统真实能力，不写无法兑现的承诺
 const valuePoints = computed(() => {
@@ -318,7 +426,11 @@ const loadPlans = async (code: string) => {
   loadingPlans.value = true;
   try {
     plans.value = (await listEnabledPlans(code)) || [];
-    activeIndex.value = 0;
+    // 顺手写入推荐位缓存：用户从这个分类切走后，推荐卡不必再发一次同样的请求
+    recommendPlansMap[code] = plans.value;
+    // 已开通类型默认选中"当前正在生效"的套餐，权益区展示的才是用户真正买到的东西
+    const ownedIdx = plans.value.findIndex((p) => isCurrentPlan(p));
+    activeIndex.value = ownedIdx >= 0 ? ownedIdx : 0;
   } catch (e) {
     console.info(e);
     plans.value = [];
@@ -333,6 +445,23 @@ const selectCategory = (code: string) => {
   activeCategoryCode.value = code;
   checkedAgreement.value = false;
   loadPlans(code);
+};
+
+// 已开通类型的套餐卡片只做展示，不允许改选（否则底部 CTA、续费价会误导成"再买一次"）
+const onSelectPlan = (idx: number) => {
+  if (isOwnedCategory.value) return;
+  activeIndex.value = idx;
+};
+
+// 推荐卡点击：切到目标分类并滚到套餐区，用户不必自己找 tab
+const goCategory = async (c: MemberPlanCategory) => {
+  selectCategory(c.categoryCode);
+  await nextTick();
+  plansSectionRef.value?.scrollIntoView({behavior: 'smooth', block: 'start'});
+};
+
+const scrollToRecommend = () => {
+  recommendSectionRef.value?.scrollIntoView({behavior: 'smooth', block: 'start'});
 };
 
 const loadCategories = async () => {
@@ -395,6 +524,11 @@ const loadLatestAlbums = async () => {
 };
 
 const onSubscribe = async () => {
+  // 双保险：已开通类型即使被脚本触发也不允许再下单
+  if (isOwnedCategory.value) {
+    showToast('该会员类型已开通，无需重复购买');
+    return;
+  }
   if (!checkedAgreement.value) {
     showToast('请先阅读并同意会员服务协议');
     return;
@@ -430,30 +564,58 @@ const onSubscribe = async () => {
   }
 };
 
+// 推荐位方案懒加载：只补新出现的分类，已缓存的直接复用，避免切 tab 反复请求
+const loadRecommendPlans = async () => {
+  const codes = recommendCategories.value.map((c) => c.categoryCode);
+  await Promise.all(
+      codes
+          .filter((code) => !recommendPlansMap[code])
+          .map(async (code) => {
+            try {
+              recommendPlansMap[code] = (await listEnabledPlans(code)) || [];
+            } catch (e) {
+              console.info(e);
+              // 缓存空数组：失败的分类不在每次渲染时重复请求
+              recommendPlansMap[code] = [];
+            }
+          }),
+  );
+};
+
 onMounted(async () => {
   await loadVip();
   // 会员专享与抢先听对会员/非会员都展示（会员看"已解锁"，非会员看"解锁入口"）
   loadVipAlbums().then(() => loadLatestAlbums());
   await loadCategories();
 });
+
+// 分类加载完成 / 切换 tab / 会员态变化都会改变推荐集合，联动补齐推荐方案
+watch(
+    () => recommendCategories.value.map((c) => c.categoryCode).join(','),
+    () => loadRecommendPlans(),
+    {immediate: true},
+);
 </script>
 
 <style lang="scss" scoped>
 .member-hub {
   min-height: 100%;
   padding: 8px 8px 20px;
-  background: #f5f6f8;
+  background: $page-bg;
 }
 
 /* 顶部会员状态 */
 .hero {
-  border-radius: 14px;
+  border-radius: 16px;
   padding: 16px 14px;
   color: #fff;
-  background: linear-gradient(150deg, #2b2f3a 0%, #3d3a45 55%, #23262e 100%);
+  background: $brand-gradient;
+  box-shadow: 0 10px 24px rgba(217, 67, 44, 0.2);
 
   &--vip {
-    background: linear-gradient(150deg, #221b12 0%, #3b2f1f 56%, #16110b 100%);
+    /* 会员态用主色 + 一层金色内高光，不再整块变棕 */
+    background: $brand-gradient;
+    box-shadow: 0 10px 24px rgba(217, 67, 44, 0.24), inset 0 0 0 1px rgba(255, 220, 150, 0.35);
   }
 
   &__user {
@@ -498,9 +660,9 @@ onMounted(async () => {
   &__tier {
     padding: 0 0.4rem;
     border-radius: 0.6rem;
-    color: #2b2013;
+    color: #4a3312;
     font-weight: 600;
-    background: linear-gradient(120deg, #f8e7bf, #dcbd84);
+    background: linear-gradient(120deg, #ffe9c0, $gold-500);
     opacity: 1;
   }
 
@@ -530,8 +692,8 @@ onMounted(async () => {
 .block {
   margin-top: 10px;
   padding: 12px 10px;
-  background: #fff;
-  border-radius: 12px;
+  background: $surface;
+  border-radius: 14px;
   box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
 
   &--flush {
@@ -541,14 +703,14 @@ onMounted(async () => {
   }
 
   &--value {
-    background: linear-gradient(160deg, #fffaf0 0%, #ffffff 62%);
-    border: 1px solid #f3e4c6;
+    background: $brand-gradient-soft;
+    border: 1px solid $brand-100;
   }
 
   &__title {
     font-size: 0.86rem;
     font-weight: 700;
-    color: #222;
+    color: $ink-900;
     margin-bottom: 10px;
   }
 }
@@ -564,13 +726,19 @@ onMounted(async () => {
   &__title {
     font-size: 0.88rem;
     font-weight: 800;
-    color: #24190c;
+    color: $ink-900;
   }
 
   &__sub {
     flex: none;
     font-size: 0.6rem;
-    color: #a08a63;
+    color: $ink-400;
+  }
+
+  /* 已开通状态的副标题：用主色强调，和普通分类名区分开 */
+  &__sub--owned {
+    color: $brand-600;
+    font-weight: 600;
   }
 }
 
@@ -584,8 +752,8 @@ onMounted(async () => {
 .value-item {
   padding: 10px 10px 9px;
   border-radius: 10px;
-  background: #fff;
-  border: 1px solid #f6ecda;
+  background: $surface;
+  border: 1px solid $line;
 
   &__icon {
     font-size: 0.9rem;
@@ -595,14 +763,14 @@ onMounted(async () => {
     margin-top: 4px;
     font-size: 0.74rem;
     font-weight: 700;
-    color: #2c1f0f;
+    color: $ink-900;
   }
 
   &__desc {
     margin-top: 2px;
     font-size: 0.6rem;
     line-height: 1.4;
-    color: #8b7c63;
+    color: $ink-500;
   }
 }
 
@@ -633,10 +801,10 @@ onMounted(async () => {
   gap: 2px;
   min-width: 4.2rem;
   padding: 7px 10px;
-  border: 1px solid #e6e8ec;
+  border: 1px solid $line-strong;
   border-radius: 10px;
-  background: #f7f8fa;
-  color: #444;
+  background: $surface-sunken;
+  color: $ink-700;
   cursor: pointer;
 
   &__name {
@@ -646,13 +814,20 @@ onMounted(async () => {
 
   &__label {
     font-size: 0.58rem;
-    color: #ee5b3f;
+    color: $brand-600;
+  }
+
+  /* 已开通标记：绿色，和促销标签（主色）视觉上区分 */
+  &__owned {
+    font-size: 0.58rem;
+    font-weight: 600;
+    color: $success;
   }
 
   &.active {
-    border-color: #dcbd84;
-    background: linear-gradient(150deg, #2b2318, #3d3020);
-    color: #f8e7bf;
+    border-color: $brand-500;
+    background: $brand-100;
+    color: $brand-700;
   }
 }
 
@@ -671,14 +846,14 @@ onMounted(async () => {
   box-sizing: border-box;
   padding: 12px 12px 10px;
   border-radius: 12px;
-  border: 1px solid #e6e8ec;
-  background: #fff;
+  border: 1px solid $line-strong;
+  background: $surface;
   cursor: pointer;
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
 
   &.active {
-    border-color: #dcbd84;
-    box-shadow: 0 0 0 1.5px #dcbd84, 0 6px 16px rgba(120, 90, 30, 0.16);
+    border-color: $brand-500;
+    box-shadow: 0 0 0 1.5px $brand-500, 0 6px 16px rgba(217, 67, 44, 0.16);
   }
 
   &__flag {
@@ -689,8 +864,8 @@ onMounted(async () => {
     padding: 2px 8px;
     font-size: 0.58rem;
     font-weight: 600;
-    color: #2b2013;
-    background: linear-gradient(120deg, #f8e7bf, #dcbd84);
+    color: #fff;
+    background: $brand-gradient;
     border-radius: 0 12px 0 10px;
   }
 
@@ -698,20 +873,61 @@ onMounted(async () => {
     display: block;
   }
 
+  /* 已开通类型：卡片降级成"身份展示"，去掉可点击的选中态与价格对比 */
+  &--owned {
+    cursor: default;
+
+    &.active {
+      border-color: $line-strong;
+      box-shadow: none;
+    }
+
+    .plan__name {
+      color: $ink-700;
+    }
+
+    .plan__price .num,
+    .plan__price .sym {
+      color: $ink-500;
+    }
+
+    .plan__price .orig {
+      display: none;
+    }
+  }
+
+  /* 已开通类型的身份角标：常驻显示，不再依赖选中态 */
+  &__badge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding: 2px 8px;
+    font-size: 0.58rem;
+    font-weight: 600;
+    color: $ink-500;
+    background: $surface-sunken;
+    border-radius: 0 12px 0 10px;
+
+    &--current {
+      color: #4a3312;
+      background: linear-gradient(120deg, #ffe9c0, $gold-500);
+    }
+  }
+
   &__type {
     display: inline-block;
     padding: 1px 7px;
     font-size: 0.6rem;
     border-radius: 8px;
-    color: #8a6d3b;
-    background: #fbf3e2;
+    color: $brand-600;
+    background: $brand-100;
   }
 
   &__name {
     margin-top: 4px;
     font-size: 0.82rem;
     font-weight: 700;
-    color: #222;
+    color: $ink-900;
   }
 
   &__price {
@@ -722,28 +938,28 @@ onMounted(async () => {
     .sym {
       font-size: 0.72rem;
       font-weight: 600;
-      color: #ee5b3f;
+      color: $brand-600;
     }
 
     .num {
       font-size: 1.5rem;
       font-weight: 800;
       line-height: 1.05;
-      color: #ee5b3f;
+      color: $brand-600;
     }
 
     .orig {
       margin-left: 6px;
       font-size: 0.66rem;
       text-decoration: line-through;
-      color: #9aa0a6;
+      color: $ink-400;
     }
   }
 
   &__renew {
     margin-top: 2px;
     font-size: 0.62rem;
-    color: #888;
+    color: $ink-500;
   }
 
   &__promo {
@@ -752,14 +968,118 @@ onMounted(async () => {
     padding: 2px 7px;
     font-size: 0.6rem;
     border-radius: 6px;
-    color: #8a6d3b;
-    background: #fbf3e2;
+    color: $brand-600;
+    background: $brand-100;
   }
 
   &__hint {
     margin-top: 4px;
     font-size: 0.6rem;
-    color: #9aa0a6;
+    color: $ink-400;
+  }
+}
+
+/* 其它会员类型推荐（已开通时承接购买入口） */
+.block--rec {
+  background: $brand-gradient-soft;
+  border: 1px solid $brand-100;
+}
+
+.rec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rec {
+  padding: 10px 10px 9px;
+  border-radius: 12px;
+  background: $surface;
+  border: 1px solid $line;
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+
+  &:active {
+    border-color: $brand-200;
+    box-shadow: 0 4px 12px rgba(217, 67, 44, 0.1);
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &__name {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: $ink-900;
+  }
+
+  &__tag {
+    padding: 1px 6px;
+    font-size: 0.56rem;
+    font-weight: 600;
+    border-radius: 6px;
+    color: $brand-600;
+    background: $brand-100;
+  }
+
+  &__desc {
+    margin-top: 3px;
+    font-size: 0.62rem;
+    line-height: 1.45;
+    color: $ink-500;
+  }
+
+  &__benefits {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    margin-top: 6px;
+  }
+
+  &__benefit {
+    font-size: 0.6rem;
+    color: $ink-700;
+  }
+
+  &__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+  }
+
+  &__price {
+    font-size: 0.8rem;
+    font-weight: 800;
+    color: $brand-600;
+
+    .sym {
+      font-size: 0.66rem;
+    }
+
+    .unit {
+      font-size: 0.6rem;
+      font-weight: 500;
+      color: $ink-400;
+    }
+
+    &--empty {
+      font-size: 0.66rem;
+      font-weight: 500;
+      color: $ink-400;
+    }
+  }
+
+  &__btn {
+    padding: 3px 10px;
+    font-size: 0.62rem;
+    font-weight: 600;
+    color: #fff;
+    border-radius: 10px;
+    background: $brand-gradient;
   }
 }
 
@@ -776,12 +1096,12 @@ onMounted(async () => {
   gap: 5px;
   padding: 6px 10px;
   border-radius: 8px;
-  background: #f7f8fa;
+  background: $surface-sunken;
   font-size: 0.7rem;
-  color: #333;
+  color: $ink-800;
 
   &__dot {
-    color: #c9a25e;
+    color: $brand-500;
     font-weight: 700;
   }
 }
@@ -825,13 +1145,13 @@ onMounted(async () => {
     padding: 1px 6px;
     font-size: 0.54rem;
     font-weight: 700;
-    color: #2b2013;
-    background: linear-gradient(120deg, #f8e7bf, #dcbd84);
+    color: #4a3312;
+    background: linear-gradient(120deg, #ffe9c0, $gold-500);
     border-radius: 8px;
 
     &--new {
       color: #fff;
-      background: linear-gradient(120deg, #ff8a5c, #ee5b3f);
+      background: $brand-gradient;
     }
   }
 
@@ -839,7 +1159,7 @@ onMounted(async () => {
     margin-top: 6px;
     font-size: 0.72rem;
     font-weight: 600;
-    color: #222;
+    color: $ink-900;
     line-height: 1.3;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -850,7 +1170,7 @@ onMounted(async () => {
   &__meta {
     margin-top: 2px;
     font-size: 0.6rem;
-    color: #9aa0a6;
+    color: $ink-400;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -862,10 +1182,10 @@ onMounted(async () => {
     padding: 1px 8px;
     font-size: 0.58rem;
     font-weight: 600;
-    color: #7a5c22;
-    border: 1px solid #e9d5ad;
+    color: $brand-600;
+    border: 1px solid $brand-200;
     border-radius: 9px;
-    background: #fffaf0;
+    background: $brand-50;
   }
 }
 
@@ -873,8 +1193,8 @@ onMounted(async () => {
 .footer {
   margin-top: 12px;
   padding: 12px 12px 14px;
-  background: #fff;
-  border-radius: 12px;
+  background: $surface;
+  border-radius: 14px;
   box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
 
   .agreement {
@@ -883,32 +1203,59 @@ onMounted(async () => {
     gap: 5px;
     margin-bottom: 10px;
     font-size: 0.7rem;
-    color: #666;
+    color: $ink-600;
 
     input[type='checkbox'] {
       width: 14px;
       height: 14px;
-      accent-color: #c9a25e;
+      accent-color: $brand-500;
     }
 
     .link {
       padding: 0;
       border: none;
       background: none;
-      color: #c9a25e;
+      color: $brand-600;
       font-size: 0.7rem;
       cursor: pointer;
     }
   }
 
+  /* 已开通状态面板：替代购买按钮，说明当前生效的会员信息 */
+  .owned {
+    margin-bottom: 10px;
+
+    &__title {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: $ink-900;
+    }
+
+    &__meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+      font-size: 0.63rem;
+      color: $brand-600;
+    }
+
+    &__tip {
+      margin-top: 3px;
+      font-size: 0.6rem;
+      color: $ink-400;
+    }
+  }
+
   :deep(.van-button) {
-    height: 40px;
+    height: 42px;
     border: none;
+    border-radius: 12px;
     font-size: 0.86rem;
     font-weight: 600;
-    color: #33240f;
-    background: linear-gradient(120deg, #f4dfb4, #c9a25e);
-    box-shadow: 0 4px 12px rgba(120, 90, 30, 0.18);
+    color: #fff;
+    background: $brand-gradient;
+    box-shadow: 0 6px 16px rgba(217, 67, 44, 0.24);
 
     &.van-button--disabled {
       opacity: 0.55;

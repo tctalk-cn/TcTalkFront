@@ -237,7 +237,7 @@ const handleCancel = async (order: VipOrderDTO) => {
       title: '取消订单',
       message: '取消后本单占用的优惠将释放，确定取消吗？',
       confirmButtonText: '确定取消',
-      confirmButtonColor: '#ff4444',
+      confirmButtonColor: '#ee5b3f',
     })
   } catch (e) {
     return

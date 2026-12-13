@@ -102,7 +102,7 @@ const play = (key: string) => {
     margin-bottom: 0.9rem;
 
     b {
-      color: #1f6fd0;
+      color: #ee5b3f;
     }
   }
 

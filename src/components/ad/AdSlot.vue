@@ -6,7 +6,11 @@
       @mouseenter="paused = true"
       @mouseleave="paused = false"
   >
-    <div class="ad-slot__viewport" :class="`ad-slot__viewport--${dots.length > 1 ? 'multi' : 'single'}`">
+    <div
+        class="ad-slot__viewport"
+        :class="`ad-slot__viewport--${dots.length > 1 ? 'multi' : 'single'}`"
+        :style="viewportStyle"
+    >
       <Transition :name="transitionName">
         <div
             v-if="activeAd"
@@ -15,8 +19,8 @@
             :class="{
               'ad-card--media': !!imageOf(activeAd) && !broken[activeAd.id],
               'ad-card--plain': !imageOf(activeAd) || broken[activeAd.id],
-              'ad-card--left': elementLayout(activeAd) === 'left',
-              'ad-card--textonly': elementLayout(activeAd) === 'text',
+              'ad-card--left': slotLayout === 'left',
+              'ad-card--textonly': slotLayout === 'text',
               [`ad-anim--${animationOf(activeAd)}`]: true,
             }"
             :style="themeStyle(activeAd)"
@@ -25,7 +29,7 @@
           <div
               v-if="imageOf(activeAd) && !broken[activeAd.id]"
               class="ad-card__cover"
-              :style="coverStyle(activeAd)"
+              :style="coverStyle()"
           >
             <img
                 class="ad-card__img"
@@ -109,7 +113,7 @@ const paused = ref(false);
 let timer: ReturnType<typeof setInterval> | null = null;
 
 const THEME_COLORS: Record<string, string> = {
-  blue: "#2563eb",
+  blue: "#ee5b3f",
   orange: "#f97316",
   red: "#e53935",
   green: "#16a34a",
@@ -153,6 +157,28 @@ const elementLayout = (ad: AdItem) => {
   return ["left", "top", "text"].includes(value) ? value : "top";
 };
 
+/**
+ * 整个广告位统一用一套版式（取首条广告的 layout）。
+ * 关键：多条广告若各自 layout 不同（left/top/text），卡片结构不同→高度不同→轮播跳动。
+ * 统一后所有 slide 结构一致。
+ */
+const slotLayout = computed(() => (ads.value.length ? elementLayout(ads.value[0]) : "top"));
+
+/** 是否处于多条轮播（需要固定高度锁死跳动） */
+const isMulti = computed(() => props.carousel && ads.value.length > 1);
+
+/** 轮播时给视口固定高度：不同素材/有无图片都占同一块，彻底不跳 */
+const viewportStyle = computed(() => {
+  if (!isMulti.value) return {};
+  const map: Record<string, string> = {
+    banner: "10.5rem",
+    feed: "8.5rem",
+    card: "8.5rem",
+    text: "3.4rem",
+  };
+  return {height: map[props.layout] || "8.5rem"};
+});
+
 const badgeStyleOf = (ad: AdItem) => {
   const value = styleOf(ad).badgeStyle;
   return ["dark", "solid", "outline"].includes(value) ? value : "dark";
@@ -168,15 +194,17 @@ const themeStyle = (ad: AdItem) => {
 };
 
 const effectClass = (ad: AdItem) =>
-    `ad-slot--layout-${elementLayout(ad)} ad-slot--badge-${badgeStyleOf(ad)}`;
+    `ad-slot--layout-${slotLayout.value} ad-slot--badge-${badgeStyleOf(ad)}`;
 
-/** 封面比例：横幅统一 5:2，轮播切换时高度不会跳 */
-const coverStyle = (ad: AdItem) => {
-  if (props.layout === "banner") {
-    return {aspectRatio: "5 / 2"};
-  }
-  const ratio = ad.width && ad.height ? ad.width / ad.height : 0;
-  return {aspectRatio: ratio >= 0.8 && ratio <= 2.2 ? `${ad.width} / ${ad.height}` : "16 / 9"};
+/**
+ * 统一封面比例：同一广告位轮播时，所有素材用同一个比例，
+ * 保证多条广告切换时卡片高度一致、不再上下跳动（横幅 5:2，其余 16:9）。
+ */
+const unifiedCoverRatio = computed(() => (props.layout === "banner" ? "5 / 2" : "16 / 9"));
+
+/** 封面样式：轮播固定高度时由 flex 撑满（不设比例），单条时按比例 */
+const coverStyle = () => {
+  return isMulti.value ? {} : {aspectRatio: unifiedCoverRatio.value};
 };
 
 const canRotate = computed(() => props.carousel && ads.value.length > 1);
@@ -255,6 +283,32 @@ onBeforeUnmount(stopTimer);
   }
 }
 
+/* 多条轮播：视口固定高度（见 viewportStyle），卡片撑满，切换时高度恒定不跳 */
+.ad-slot__viewport--multi {
+  .ad-card {
+    height: 100%;
+  }
+
+  /* 上图下文：封面占满正文以外的剩余高度 */
+  .ad-card--media:not(.ad-card--left) .ad-card__cover {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  /* 左图右文：封面按整卡高度铺满 */
+  .ad-card--left .ad-card__cover {
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+  }
+
+  /* 无图 / 纯文字：正文占满，避免卡片塌陷变矮 */
+  .ad-card--plain .ad-card__body {
+    flex: 1 1 auto;
+  }
+}
+
 /* 轮播指示点 */
 .ad-slot__dots {
   grid-area: dots;
@@ -277,7 +331,7 @@ onBeforeUnmount(stopTimer);
   &--active {
     width: 0.6rem;
     border-radius: 0.12rem;
-    background: var(--ad-theme, #2563eb);
+    background: var(--ad-theme, #ee5b3f);
   }
 }
 
@@ -330,9 +384,9 @@ onBeforeUnmount(stopTimer);
     }
 
     &--outline {
-      color: var(--ad-theme, #2563eb);
+      color: var(--ad-theme, #ee5b3f);
       background: transparent;
-      border: 0.5px solid var(--ad-theme, #2563eb);
+      border: 0.5px solid var(--ad-theme, #ee5b3f);
     }
   }
 
@@ -368,6 +422,8 @@ onBeforeUnmount(stopTimer);
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+    /* 预留两行高度：单行/双行/无描述时卡片总高一致，轮播不跳 */
+    min-height: 1.92rem;
   }
 
   &__foot {

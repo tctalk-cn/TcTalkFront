@@ -217,7 +217,7 @@ watch(currentChildId, () => load())
     &.is-active {
       border-color: rgba(42, 111, 214, 0.25);
       background: rgba(42, 111, 214, 0.08);
-      color: #2a6fd6;
+      color: #ee5b3f;
       font-weight: 600;
     }
   }
@@ -239,7 +239,7 @@ watch(currentChildId, () => load())
   strong {
     display: block;
     font-size: 1.05rem;
-    color: #2a6fd6;
+    color: #ee5b3f;
   }
 
   span {
@@ -283,7 +283,7 @@ watch(currentChildId, () => load())
     height: 1.9rem;
     border-radius: 50%;
     background: rgba(42, 111, 214, 0.08);
-    color: #2a6fd6;
+    color: #ee5b3f;
     display: flex;
     align-items: center;
     justify-content: center;

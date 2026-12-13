@@ -1,6 +1,6 @@
 <template>
   <div class="audio-page">
-    <HeaderTop go-back="true" variant="dark" :head-title="'声音详情'">
+    <HeaderTop go-back="true" variant="brand" :head-title="'声音详情'">
       <template #actions>
         <van-icon class="head-action" name="arrow-down" @click="handleMinimize"/>
         <van-icon class="head-action" name="share-o" @click="handleShare"/>
@@ -1275,7 +1275,7 @@ onBeforeUnmount(() => {
 .audio-page {
   min-height: 100vh;
   padding-bottom: 1.4rem;
-  background: #f4f5f8;
+  background: #f6f7f9;
 }
 
 .head-action {
@@ -1289,14 +1289,14 @@ onBeforeUnmount(() => {
   padding: 3rem 0;
 }
 
-/* ① 播放区：与深色顶栏连成一片，顶栏不再是压在暗色舞台上的蓝色横条 */
+/* ① 播放区：浅色舞台，与其他页面同一套「品牌浅渐变 + 白卡」语言 */
 .stage {
   margin: 0 0 0.85rem;
   padding: 0.95rem 0.95rem 1rem;
   border-radius: 0 0 1.2rem 1.2rem;
-  background: linear-gradient(160deg, #2a3140 0%, #1d222c 100%);
-  box-shadow: 0 10px 26px rgba(23, 28, 38, 0.28);
-  color: #fff;
+  background: linear-gradient(165deg, #fff1ec 0%, #fffdfc 62%, #ffffff 100%);
+  box-shadow: 0 8px 22px rgba(120, 45, 25, 0.08);
+  color: #1f2329;
 
   &__top {
     display: flex;
@@ -1309,8 +1309,9 @@ onBeforeUnmount(() => {
     height: 6.3rem;
     border-radius: 1rem;
     overflow: hidden;
-    border: 0.16rem solid rgba(255, 255, 255, 0.16);
-    background: #2a303c;
+    border: 0.16rem solid #ffffff;
+    background: #f0f2f5;
+    box-shadow: 0 6px 16px rgba(31, 35, 41, 0.16);
 
     &.is-playing {
       animation: cover-pulse 3.4s ease-in-out infinite;
@@ -1346,7 +1347,7 @@ onBeforeUnmount(() => {
   &__album {
     margin: 0.32rem 0 0;
     font-size: 0.68rem;
-    color: rgba(255, 255, 255, 0.62);
+    color: #6b7078;
     display: inline-flex;
     align-items: center;
     gap: 0.2rem;
@@ -1357,7 +1358,7 @@ onBeforeUnmount(() => {
     gap: 0.7rem;
     margin-top: 0.42rem;
     font-size: 0.66rem;
-    color: rgba(255, 255, 255, 0.58);
+    color: #93989f;
 
     span {
       display: inline-flex;
@@ -1370,7 +1371,7 @@ onBeforeUnmount(() => {
     margin: 0.6rem 0 0;
     text-align: center;
     font-size: 0.68rem;
-    color: rgba(255, 255, 255, 0.55);
+    color: #93989f;
   }
 }
 
@@ -1384,13 +1385,13 @@ onBeforeUnmount(() => {
   margin-top: 0.9rem;
   padding: 0.65rem 0.7rem;
   border-radius: 0.85rem;
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(238, 91, 63, 0.06);
 
   &__head {
     display: flex;
     justify-content: space-between;
     font-size: 0.66rem;
-    color: rgba(255, 255, 255, 0.55);
+    color: #6b7078;
   }
 
   &__body {
@@ -1410,13 +1411,13 @@ onBeforeUnmount(() => {
     border-radius: 0.45rem;
     font-size: 0.75rem;
     line-height: 1.5;
-    color: rgba(255, 255, 255, 0.5);
+    color: #5a6067;
     transition: color 0.2s ease, background-color 0.2s ease;
 
     &.is-active {
-      color: #fff;
+      color: #1f2329;
       font-weight: 600;
-      background: rgba(255, 143, 192, 0.18);
+      background: rgba(238, 91, 63, 0.12);
     }
   }
 
@@ -1425,11 +1426,11 @@ onBeforeUnmount(() => {
     padding-top: 0.04rem;
     font-style: normal;
     font-size: 0.6rem;
-    color: rgba(255, 255, 255, 0.35);
+    color: #b9bec4;
     font-variant-numeric: tabular-nums;
 
     .is-active & {
-      color: rgba(255, 255, 255, 0.7);
+      color: #6b7078;
     }
   }
 
@@ -1441,16 +1442,16 @@ onBeforeUnmount(() => {
     margin-top: 0.4rem;
     font-size: 0.7rem;
     line-height: 1.5;
-    color: rgba(255, 255, 255, 0.65);
+    color: #5a6067;
   }
 
   &__retry {
     margin-left: 0.2rem;
     padding: 0.12rem 0.45rem;
-    border: 1px solid rgba(255, 255, 255, 0.28);
+    border: 1px solid rgba(31, 35, 41, 0.18);
     border-radius: 0.5rem;
-    background: transparent;
-    color: #fff;
+    background: #ffffff;
+    color: #1f2329;
     font-size: 0.62rem;
 
     &:active {
@@ -1462,7 +1463,7 @@ onBeforeUnmount(() => {
     margin-top: 0.32rem;
     font-size: 0.76rem;
     line-height: 1.55;
-    color: rgba(255, 255, 255, 0.86);
+    color: #23272e;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -1475,7 +1476,7 @@ onBeforeUnmount(() => {
   display: flex;
   margin-top: 0.9rem;
   padding-top: 0.7rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  border-top: 1px solid rgba(31, 35, 41, 0.08);
 
   &__item {
     flex: 1;
@@ -1485,7 +1486,7 @@ onBeforeUnmount(() => {
     gap: 0.16rem;
     border: none;
     background: transparent;
-    color: rgba(255, 255, 255, 0.75);
+    color: #5a6067;
     font-size: 0.64rem;
 
     .van-icon {
@@ -1493,7 +1494,7 @@ onBeforeUnmount(() => {
     }
 
     &.active {
-      color: #ffd166;
+      color: #ee5b3f;
     }
   }
 }
@@ -1509,7 +1510,7 @@ onBeforeUnmount(() => {
     flex: none;
     min-width: 2.1rem;
     font-size: 0.62rem;
-    color: rgba(255, 255, 255, 0.55);
+    color: #93989f;
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
@@ -1519,7 +1520,7 @@ onBeforeUnmount(() => {
     height: 0.2rem;
     appearance: none;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.22);
+    background: rgba(31, 35, 41, 0.12);
     outline: none;
 
     &::-webkit-slider-thumb {
@@ -1527,8 +1528,8 @@ onBeforeUnmount(() => {
       width: 0.6rem;
       height: 0.6rem;
       border-radius: 50%;
-      background: #fff;
-      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
+      background: #ee5b3f;
+      box-shadow: 0 0 0 2px rgba(238, 91, 63, 0.18);
     }
   }
 }
@@ -1549,7 +1550,7 @@ onBeforeUnmount(() => {
     min-width: 2.3rem;
     border: none;
     background: transparent;
-    color: rgba(255, 255, 255, 0.7);
+    color: #5a6067;
     font-size: 0.6rem;
 
     .van-icon {
@@ -1566,8 +1567,8 @@ onBeforeUnmount(() => {
     height: 2.05rem;
     border: none;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.12);
-    color: #fff;
+    background: #f2f4f6;
+    color: #23272e;
 
     .van-icon {
       font-size: 0.95rem;
@@ -1584,7 +1585,7 @@ onBeforeUnmount(() => {
       bottom: 0.2rem;
       font-size: 0.42rem;
       font-style: normal;
-      color: rgba(255, 255, 255, 0.8);
+      color: #6b7078;
     }
   }
 
@@ -1596,16 +1597,17 @@ onBeforeUnmount(() => {
     height: 3.2rem;
     border: none;
     border-radius: 50%;
-    color: #202531;
-    background: #fff;
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+    color: #ffffff;
+    background: linear-gradient(135deg, #ff7a45 0%, #ee5b3f 100%);
+    box-shadow: 0 8px 18px rgba(238, 91, 63, 0.32);
 
     .van-icon {
       font-size: 1.25rem;
     }
 
     &:disabled {
-      background: rgba(255, 255, 255, 0.4);
+      background: #f2f4f6;
+      color: #b9bec4;
       box-shadow: none;
     }
   }
@@ -1625,15 +1627,15 @@ onBeforeUnmount(() => {
   margin: 0 0.7rem 0.55rem;
   padding: 0.45rem 0.6rem;
   border-radius: 0.6rem;
-  background: rgba(255, 233, 189, 0.16);
-  border: 1px solid rgba(255, 208, 138, 0.45);
-  color: #ffe0ad;
+  background: #fdf7ea;
+  border: 1px solid #f2e3c2;
+  color: #8a6a25;
   font-size: 0.72rem;
 
   &--trial {
-    background: rgba(255, 255, 255, 0.08);
-    border-color: rgba(255, 255, 255, 0.18);
-    color: rgba(255, 255, 255, 0.85);
+    background: #fff7f4;
+    border-color: #ffd9cd;
+    color: #b93a24;
   }
 
   &__text {
@@ -1672,19 +1674,19 @@ onBeforeUnmount(() => {
       margin: 0;
       font-size: 0.86rem;
       font-weight: 700;
-      color: #1f2b3d;
+      color: #1f2329;
     }
   }
 
   &__sub {
     font-size: 0.64rem;
-    color: #9aa4b2;
+    color: #93989f;
 
     &--link {
       display: inline-flex;
       align-items: center;
       gap: 0.06rem;
-      color: #ff4d88;
+      color: #ee5b3f;
       font-weight: 600;
     }
   }
@@ -1693,7 +1695,7 @@ onBeforeUnmount(() => {
     margin: 0 0 0.5rem;
     font-size: 0.74rem;
     line-height: 1.65;
-    color: #5d6a7e;
+    color: #5a6067;
     white-space: pre-wrap;
   }
 }
@@ -1703,11 +1705,11 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   padding: 0.26rem 0;
   font-size: 0.7rem;
-  color: #8d97a6;
+  color: #8b9199;
 
   span:last-child {
     max-width: 62%;
-    color: #3d4a5d;
+    color: #4a5058;
     text-align: right;
     word-break: break-all;
   }
@@ -1727,7 +1729,7 @@ onBeforeUnmount(() => {
   gap: 0.7rem;
   padding: 0.55rem;
   border-radius: 0.8rem;
-  background: #f7f9fc;
+  background: #f7f8fa;
 
   &__cover {
     flex: none;
@@ -1735,7 +1737,7 @@ onBeforeUnmount(() => {
     height: 3.2rem;
     border-radius: 0.65rem;
     object-fit: cover;
-    background: #eef1f6;
+    background: #eef0f3;
   }
 
   &__info {
@@ -1746,7 +1748,7 @@ onBeforeUnmount(() => {
       margin: 0;
       font-size: 0.82rem;
       font-weight: 600;
-      color: #1f2b3d;
+      color: #1f2329;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1758,12 +1760,12 @@ onBeforeUnmount(() => {
     gap: 0.55rem;
     margin: 0.3rem 0 0;
     font-size: 0.64rem;
-    color: #9aa4b2;
+    color: #93989f;
   }
 
   &__arrow {
     flex: none;
-    color: #c3cad6;
+    color: #c3c7cc;
   }
 }
 
@@ -1779,10 +1781,10 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.18rem;
   padding: 0.5rem 0;
-  border: 1px solid #ffe0ec;
+  border: 1px solid #ffd9cd;
   border-radius: 0.75rem;
-  background: #fff6fa;
-  color: #ff4d88;
+  background: #fff7f4;
+  color: #ee5b3f;
   font-size: 0.66rem;
 
   .van-icon {
@@ -1790,8 +1792,8 @@ onBeforeUnmount(() => {
   }
 
   &.is-on {
-    border-color: #ff4d88;
-    background: #ff4d88;
+    border-color: #ee5b3f;
+    background: #ee5b3f;
     color: #fff;
   }
 
@@ -1824,13 +1826,13 @@ onBeforeUnmount(() => {
     border-radius: 50%;
     object-fit: cover;
     border: 1px solid #f0f2f6;
-    background: #eef1f6;
+    background: #eef0f3;
   }
 
   &__name {
     margin: 0.28rem 0 0;
     font-size: 0.66rem;
-    color: #1f2b3d;
+    color: #1f2329;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1839,7 +1841,7 @@ onBeforeUnmount(() => {
   &__meta {
     margin: 0.1rem 0 0;
     font-size: 0.58rem;
-    color: #9aa4b2;
+    color: #93989f;
   }
 }
 
@@ -1888,14 +1890,14 @@ onBeforeUnmount(() => {
     align-items: center;
     justify-content: space-between;
     padding: 0.8rem 0.9rem 0.5rem;
-    border-bottom: 1px solid #f2f4f8;
+    border-bottom: 1px solid #f0f2f5;
     font-size: 0.82rem;
     font-weight: 600;
-    color: #1f2b3d;
+    color: #1f2329;
 
     .van-icon {
       font-size: 0.9rem;
-      color: #9aa4b2;
+      color: #93989f;
     }
   }
 
@@ -1920,24 +1922,24 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.3rem;
   padding: 0.4rem 0.6rem;
-  border: 1px solid #e8ecf3;
+  border: 1px solid #e6e8ec;
   border-radius: 999px;
-  background: #f8fafc;
+  background: #f8f9fb;
   font-size: 0.7rem;
-  color: #4a5768;
+  color: #4a5058;
 
   &__count {
-    color: #9aa4b2;
+    color: #93989f;
     font-size: 0.64rem;
   }
 
   &.is-voted {
-    border-color: #ffc7de;
-    background: #fff0f7;
-    color: #e2559a;
+    border-color: #ffbda9;
+    background: #fff7f4;
+    color: #d9432c;
 
     .vote__count {
-      color: #e2559a;
+      color: #d9432c;
     }
   }
 }
@@ -1948,12 +1950,12 @@ onBeforeUnmount(() => {
   gap: 0.45rem;
   margin-top: 0.7rem;
   padding-top: 0.6rem;
-  border-top: 1px dashed #eef1f6;
+  border-top: 1px dashed #eef0f3;
 
   &__label {
     flex: none;
     font-size: 0.72rem;
-    color: #8d97a6;
+    color: #8b9199;
   }
 
   &__amounts {
@@ -1966,16 +1968,16 @@ onBeforeUnmount(() => {
   &__amount {
     flex: none;
     padding: 0.26rem 0.5rem;
-    border: 1px solid #e8ecf3;
+    border: 1px solid #e6e8ec;
     border-radius: 999px;
     background: #fff;
     font-size: 0.68rem;
-    color: #4a5768;
+    color: #4a5058;
 
     &.is-active {
-      border-color: #ffb3d1;
-      color: #e2559a;
-      background: #fff6fa;
+      border-color: #ffbda9;
+      color: #d9432c;
+      background: #fff7f4;
     }
   }
 
@@ -1984,7 +1986,7 @@ onBeforeUnmount(() => {
     padding: 0.34rem 0.8rem;
     border: none;
     border-radius: 999px;
-    background: linear-gradient(135deg, #ff8fc0 0%, #ea5a9b 100%);
+    background: linear-gradient(135deg, #ff7a45 0%, #d9432c 100%);
     color: #fff;
     font-size: 0.7rem;
     font-weight: 600;
@@ -2008,13 +2010,13 @@ onBeforeUnmount(() => {
     height: 5rem;
     border-radius: 0.7rem;
     object-fit: cover;
-    background: #eef1f6;
+    background: #eef0f3;
   }
 
   &__name {
     margin: 0.3rem 0 0;
     font-size: 0.7rem;
-    color: #2f3a4b;
+    color: #23272e;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -2024,7 +2026,7 @@ onBeforeUnmount(() => {
   &__meta {
     margin: 0.16rem 0 0;
     font-size: 0.62rem;
-    color: #9aa4b2;
+    color: #93989f;
   }
 }
 
@@ -2034,7 +2036,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.6rem;
   padding: 0.45rem 0;
-  border-bottom: 1px solid #f2f4f8;
+  border-bottom: 1px solid #f0f2f5;
 
   &:last-child {
     border-bottom: none;
@@ -2046,7 +2048,7 @@ onBeforeUnmount(() => {
     height: 2.6rem;
     border-radius: 0.55rem;
     object-fit: cover;
-    background: #eef1f6;
+    background: #eef0f3;
   }
 
   &__info {
@@ -2057,7 +2059,7 @@ onBeforeUnmount(() => {
   &__title {
     margin: 0;
     font-size: 0.76rem;
-    color: #2f3a4b;
+    color: #23272e;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2068,12 +2070,12 @@ onBeforeUnmount(() => {
     gap: 0.5rem;
     margin: 0.2rem 0 0;
     font-size: 0.62rem;
-    color: #9aa4b2;
+    color: #93989f;
   }
 
   &__play {
     flex: none;
-    color: #ff8fc0;
+    color: #ff7a45;
     font-size: 1.1rem;
   }
 }
@@ -2087,7 +2089,7 @@ onBeforeUnmount(() => {
     font-size: 0.84rem;
     font-weight: 600;
     text-align: center;
-    color: #1f2b3d;
+    color: #1f2329;
   }
 
   &__item {
@@ -2095,13 +2097,13 @@ onBeforeUnmount(() => {
     width: 100%;
     padding: 0.65rem 0;
     border: none;
-    border-bottom: 1px solid #f4f6f9;
+    border-bottom: 1px solid #f2f4f6;
     background: transparent;
     font-size: 0.8rem;
-    color: #3d4a5d;
+    color: #4a5058;
 
     &.is-active {
-      color: #e2559a;
+      color: #d9432c;
       font-weight: 600;
     }
   }
@@ -2109,7 +2111,7 @@ onBeforeUnmount(() => {
   &__note {
     margin: 0.6rem 0 0;
     font-size: 0.68rem;
-    color: #9aa4b2;
+    color: #93989f;
     text-align: center;
   }
 
@@ -2123,12 +2125,12 @@ onBeforeUnmount(() => {
     align-items: center;
     gap: 0.5rem;
     padding: 0.55rem 0.1rem;
-    border-bottom: 1px solid #f4f6f9;
+    border-bottom: 1px solid #f2f4f6;
     font-size: 0.76rem;
-    color: #3d4a5d;
+    color: #4a5058;
 
     &.is-active {
-      color: #e2559a;
+      color: #d9432c;
       font-weight: 600;
     }
   }
@@ -2137,7 +2139,7 @@ onBeforeUnmount(() => {
     flex: none;
     width: 3.2rem;
     font-size: 0.62rem;
-    color: #e2559a;
+    color: #d9432c;
   }
 
   &__name {
@@ -2151,7 +2153,7 @@ onBeforeUnmount(() => {
   &__time {
     flex: none;
     font-size: 0.64rem;
-    color: #9aa4b2;
+    color: #93989f;
   }
 }
 

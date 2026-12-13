@@ -355,7 +355,7 @@ onMounted(() => {
 /* 资料卡 */
 .hero {
   padding: 0.5rem 0.5rem 0.1rem;
-  background: linear-gradient(150deg, #5aa0f0 0%, #3190e8 55%, #2f6fd6 100%);
+  background: linear-gradient(150deg, #ff8452 0%, #ee5b3f 48%, #d9432c 100%);
   color: $fc;
 
   &__top {

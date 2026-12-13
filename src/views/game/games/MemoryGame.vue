@@ -118,14 +118,14 @@ build();
     margin-bottom: 0.7rem;
 
     b {
-      color: #1f6fd0;
+      color: #ee5b3f;
     }
   }
 
   .memory-reset {
     border: none;
-    background: #eef4ff;
-    color: #1f6fd0;
+    background: #ffede8;
+    color: #ee5b3f;
     font-size: 0.68rem;
     padding: 0.16rem 0.6rem;
     border-radius: 0.6rem;
@@ -144,7 +144,7 @@ build();
     align-items: center;
     justify-content: center;
     border-radius: 0.5rem;
-    background: linear-gradient(135deg, #4aa3f5, #1f6fd0);
+    background: linear-gradient(135deg, #ff7a45, #ee5b3f);
     color: #fff;
     font-size: 1.2rem;
     cursor: pointer;

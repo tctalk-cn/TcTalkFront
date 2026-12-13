@@ -136,5 +136,39 @@ export async function useCreateAlbumOrder(params: { orderType: string, skuId: st
     }>("/oms_api/order/create/", params);
 }
 
+/**
+ * 课程购买：取（必要时初始化）learn bizSku 对应的 OMS SKU（价格以 talk-learn 为准）
+ */
+export interface LearnSkuResp {
+    bizSkuId: number | string;
+    productId: number | string;
+    skuId: number | string;
+    productName: string;
+    skuName: string;
+    originPrice: number;
+    price: number;
+    periodDays?: number;
+    trialDays?: number;
+}
+
+export async function useLearnSku(bizSkuId: string | number) {
+    return await http.get<{
+        code: string,
+        message: string,
+        data: LearnSkuResp,
+    }>("/oms_api/order/learn/sku", {bizSkuId});
+}
+
+/**
+ * 创建课程购买订单（走会员同一套下单）
+ */
+export async function useCreateLearnOrder(params: { skuId: string, orderSource?: string }) {
+    return await http.post<{
+        code: string,
+        message: string,
+        data: OrderDTO,
+    }>("/oms_api/order/create/", {orderType: 'LEARN', ...params});
+}
+
 
 

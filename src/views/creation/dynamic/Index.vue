@@ -160,7 +160,7 @@ const onDelete = async (item: MemberDynamic) => {
     await showConfirmDialog({
       title: '删除动态',
       message: '确定删除这条动态吗？删除后不可恢复。',
-      confirmButtonColor: '#d23931',
+      confirmButtonColor: '#ee5b3f',
     })
   } catch (e) {
     return // 用户取消
@@ -203,7 +203,7 @@ const onDelete = async (item: MemberDynamic) => {
     width: 2rem;
     height: 2rem;
     border-radius: 50%;
-    background: linear-gradient(135deg, #4aa3f5, #1f6fd0);
+    background: linear-gradient(135deg, #ff7a45, #ee5b3f);
     color: #fff;
     font-size: 0.8rem;
     font-weight: 600;
@@ -241,7 +241,7 @@ const onDelete = async (item: MemberDynamic) => {
     border: 1px solid rgba(210, 57, 49, 0.35);
     border-radius: 999px;
     background: transparent;
-    color: #d23931;
+    color: #ee5b3f;
     font-size: 0.62rem;
     line-height: 1;
 

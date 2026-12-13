@@ -222,7 +222,7 @@ watch(() => player.track?.cover, () => {
 
 
 .van-tabbar-item--active {
-  color: #F75B52 !important;
+  color: $brand-500 !important;
 }
 
 .van-tabbar-item:active {
@@ -248,8 +248,8 @@ watch(() => player.track?.cover, () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #ffb27a 0%, #ff7a1a 100%);
-  box-shadow: 0 0.15rem 0.4rem rgba(255, 122, 26, 0.35);
+  background: $brand-gradient;
+  box-shadow: 0 0.15rem 0.4rem rgba(240, 68, 42, 0.35);
   overflow: hidden;
 
   &__cover {

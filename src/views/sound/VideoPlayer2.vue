@@ -162,7 +162,7 @@
                      left-icon="user"
                      class="media-barrage-input-field">
              <template #button>
-               <van-icon name="guide-o" size="20" color="#ee0a24" @click="sendBarrage"/>
+               <van-icon name="guide-o" size="20" color="#d9432c" @click="sendBarrage"/>
             </template>
         </van-field>
         </span>
