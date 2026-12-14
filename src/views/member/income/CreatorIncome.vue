@@ -217,10 +217,10 @@ import {
 
 const PAGE_SIZE = 10
 
-/** 收益类型：编码 -> 名称/简称/主色 */
+/** 收益类型：编码 -> 名称/简称/主色（色板走暖色系，与全站品牌橙一致；同类目靠明度区分而非再引入蓝色） */
 const TYPE_META: Record<string, { label: string; short: string; color: string; soft: string }> = {
-  member_share: {label: '会员分成', short: '会', color: '#3a7bd5', soft: 'rgba(58,123,213,0.12)'},
-  paid_album: {label: '付费专辑', short: '专', color: '#f08a24', soft: 'rgba(240,138,36,0.12)'},
+  member_share: {label: '会员分成', short: '会', color: '#ee5b3f', soft: 'rgba(238,91,63,0.12)'},
+  paid_album: {label: '付费专辑', short: '专', color: '#f79009', soft: 'rgba(247,144,9,0.12)'},
   reward: {label: '打赏收益', short: '赏', color: '#e0507a', soft: 'rgba(224,80,122,0.12)'},
   ad: {label: '广告分成', short: '广', color: '#2fa87a', soft: 'rgba(47,168,122,0.12)'},
 }
@@ -388,8 +388,9 @@ onMounted(async () => {
   border-radius: 0.9rem;
   overflow: hidden;
   color: #fff;
-  background: linear-gradient(135deg, #4b8bf4 0%, #2f5fd0 58%, #23418f 100%);
-  box-shadow: 0 0.2rem 0.6rem rgba(47, 95, 208, 0.26);
+  // 头部大色块沿用创作中心的品牌渐变，与全局导航条同色系衔接
+  background: $brand-hero;
+  box-shadow: 0 0.2rem 0.6rem rgba(238, 91, 63, 0.26);
 
   &__glow {
     position: absolute;
@@ -466,7 +467,8 @@ onMounted(async () => {
       &.is-primary {
         border-color: transparent;
         background: #fff;
-        color: #2f5fd0;
+        // 白底按钮用深一档品牌色，保证在橙色卡面上仍有足够对比度
+        color: $brand-600;
         font-weight: 600;
       }
     }
@@ -521,7 +523,7 @@ onMounted(async () => {
   gap: 0.16rem;
   padding: 0.42rem 0.08rem;
   border-radius: 0.5rem;
-  background: rgba(58, 123, 213, 0.055);
+  background: rgba(238, 91, 63, 0.055);
 
   b {
     font-size: 0.66rem;
@@ -579,11 +581,12 @@ onMounted(async () => {
     width: 100%;
     max-width: 0.7rem;
     border-radius: 0.16rem 0.16rem 0.06rem 0.06rem;
-    background: linear-gradient(180deg, #9dc2ff 0%, #5d92ee 100%);
+    background: linear-gradient(180deg, $brand-300 0%, $brand-500 100%);
     transition: height 0.3s ease;
 
+    // 今日柱用深一档品牌色强调，避免为突出它再引入新色相
     &.is-today {
-      background: linear-gradient(180deg, #ffc46b 0%, #f08a24 100%);
+      background: linear-gradient(180deg, $brand-400 0%, $brand-600 100%);
     }
   }
 
@@ -675,15 +678,15 @@ onMounted(async () => {
   button {
     flex: 0 0 auto;
     padding: 0.16rem 0.44rem;
-    border: 1px solid rgba(58, 123, 213, 0.18);
+    border: 1px solid rgba(238, 91, 63, 0.18);
     border-radius: 999px;
-    background: rgba(58, 123, 213, 0.05);
-    color: #4a5a72;
+    background: rgba(238, 91, 63, 0.05);
+    color: $ink-700;
     font-size: 0.52rem;
 
     &.active {
       border-color: transparent;
-      background: #3a7bd5;
+      background: $brand-500;
       color: #fff;
     }
   }
@@ -809,7 +812,7 @@ onMounted(async () => {
     b {
       margin-left: 0.1rem;
       font-size: 1.1rem;
-      color: #2f5fd0;
+      color: $brand-600;
     }
   }
 
@@ -834,7 +837,7 @@ onMounted(async () => {
         width: 0.1rem;
         height: 0.1rem;
         border-radius: 50%;
-        background: #9dc2ff;
+        background: $brand-300;
       }
     }
   }

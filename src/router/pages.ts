@@ -120,11 +120,17 @@ export const Pages = {
     promotion:'promotion',
     // 首页分类页
     categoryHome:'categoryHome',
+    // 首页热门榜单-完整榜单页
+    rankingBoard:'rankingBoard',
     // 我的-历史记录 / 积分 / 权益 / 余额
     readHistory:'readHistory',
+    // 我的-稍后再看
+    watchLater:'watchLater',
     points:'points',
     benefit:'benefit',
     balance:'balance',
+    // 我的-钱包（余额 + 积分聚合入口，下钻到 /balance、/points）
+    wallet:'wallet',
     // 我的-创作收益
     creatorIncome:'creatorIncome',
     // 创作中心-账号数据明细（作品/获赞/关注/粉丝）

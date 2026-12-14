@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <title>专辑详情 · 色调预览</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f6f7f9; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", Arial, sans-serif; }
+    .phone { width: 375px; margin: 0 auto; }
+
+    /* 顶栏：brand 变体（品牌橙实底，同 AudioDetail） */
+    .head { height: 1.95rem; display: flex; align-items: center; padding: 0 .5rem; position: relative;
+      background-color: #ee5b3f; background-image: linear-gradient(180deg, rgba(255,255,255,.1), rgba(0,0,0,.06)); }
+    .head__back { display: flex; align-items: center; justify-content: center; width: 1.2rem; height: 1.2rem; border-radius: 50%;
+      background: rgba(255,255,255,.15); color: #fff; font-size: .8rem; }
+    .head__title { position: absolute; left: 50%; transform: translateX(-50%); color: #fff; font-weight: 600; font-size: .8rem; }
+    .head__more { margin-left: auto; display: flex; align-items: center; justify-content: center; width: 1.2rem; height: 1.2rem;
+      border-radius: 50%; background: rgba(255,255,255,.15); color: #fff; font-size: .8rem; }
+
+    /* ① 头图区 */
+    .album-hero { margin: 0 0 .7rem; padding: .85rem .85rem .9rem; border-radius: 0 0 1.2rem 1.2rem;
+      background: linear-gradient(165deg, #fff1ec 0%, #fffdfc 62%, #ffffff 100%);
+      box-shadow: 0 8px 22px rgba(120,45,25,.08); color: #1f2329; }
+    .album-hero__top { display: flex; gap: .7rem; }
+    .album-hero__cover { flex: none; width: 5.4rem; height: 5.4rem; border-radius: .9rem; overflow: hidden;
+      border: .14rem solid #fff; background: #f0f2f5; box-shadow: 0 6px 16px rgba(31,35,41,.16); }
+    .album-hero__cover img { width: 100%; height: 100%; display: block; object-fit: cover; }
+    .album-hero__meta { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+    .album-hero__title { margin: 0; font-size: .98rem; font-weight: 700; line-height: 1.35;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .album-hero__author { margin: .28rem 0 0; display: flex; align-items: center; gap: .2rem; font-size: .66rem; color: #6b7078; min-width: 0; }
+    .album-hero__author img { width: .86rem; height: .86rem; border-radius: 50%; flex: none; object-fit: cover; background: #f0f2f5; }
+    .album-hero__author span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .album-hero__desc { margin: .24rem 0 0; font-size: .62rem; line-height: 1.5; color: #93989f;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .album-hero__stats { display: flex; gap: .4rem; margin-top: .7rem; }
+    .album-hero__stats p { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: .08rem;
+      padding: .32rem .1rem; border-radius: .6rem; margin: 0; background: rgba(238,91,63,.06); }
+    .album-hero__stats b { font-size: .78rem; font-weight: 700; color: #ee5b3f; line-height: 1.1; }
+    .album-hero__stats span { font-size: .54rem; color: #93989f; }
+    .album-hero__tags { display: flex; flex-wrap: wrap; gap: .24rem; margin-top: .55rem; }
+    .tag { padding: .04rem .24rem; border-radius: .12rem; font-size: .54rem; background: #fff2ee; color: #d9432c; }
+
+    /* ② 简介 / ③ 团队 */
+    .album-brief, .album-team { margin: 0 .6rem .6rem; padding: .7rem .75rem; border-radius: .85rem; background: #fff;
+      box-shadow: 0 2px 8px rgba(20,40,70,.05); }
+    .album-brief__title, .album-team__label { margin: 0; font-size: .8rem; font-weight: 700; color: #1f2329; }
+    .album-brief__text { margin: .35rem 0 0; font-size: .7rem; line-height: 1.7; color: #4a5058; }
+    .album-team__member { margin: .42rem 0 0; display: flex; align-items: center; gap: .28rem; font-size: .66rem; color: #6b7078; }
+    .album-team__member img { width: 1.2rem; height: 1.2rem; border-radius: 50%; flex: none; object-fit: cover; background: #f0f2f5; }
+
+    /* 下面板（浮层）示意 */
+    .sheet { background: #fff; border-radius: 1rem 1rem 0 0; padding: .7rem .6rem .9rem; box-shadow: 0 -6px 20px rgba(20,30,50,.08); }
+    .sheet__actions { display: flex; gap: .5rem; }
+    .act { flex: 1; height: 2.15rem; border-radius: 1.08rem; display: flex; align-items: center; justify-content: center; gap: .25rem;
+      font-size: .72rem; font-weight: 600; }
+    .act--primary { flex: 1.25; color: #fff; background: linear-gradient(135deg, #ff8a4c 0%, #ee5b3f 100%); box-shadow: 0 .2rem .6rem rgba(238,91,63,.28); }
+    .act--ghost { color: #ee5b3f; background: #fff4ef; border: 1px solid #ffd9cc; }
+    .sheet__tabs { display: flex; gap: .5rem; margin: .8rem .2rem .5rem; font-size: .72rem; }
+    .sheet__tabs span { padding: .1rem .1rem .22rem; color: #5a6067; }
+    .sheet__tabs span.on { color: #ee5b3f; font-weight: 700; border-bottom: .1rem solid #ee5b3f; }
+    .list-head { display: flex; justify-content: space-between; align-items: center; padding: .2rem .5rem .55rem; font-size: .62rem; }
+    .chip { padding: .12rem .4rem; border-radius: .6rem; background: #fff; color: #5b6270; box-shadow: 0 .08rem .3rem rgba(31,45,61,.04); border: 1px solid #eef0f3; }
+  </style>
+</head>
+<body>
+<div class="phone">
+  <div class="head">
+    <div class="head__back">‹</div>
+    <div class="head__title">专辑详情</div>
+    <div class="head__more">⋯</div>
+  </div>
+
+  <header class="album-hero">
+    <div class="album-hero__top">
+      <div class="album-hero__cover"><img src="https://picsum.photos/seed/tctalk144/400/400" referrerpolicy="no-referrer"/></div>
+      <div class="album-hero__meta">
+        <h1 class="album-hero__title">荒原猎人</h1>
+        <p class="album-hero__author"><img src="https://picsum.photos/seed/tcmember104/200/200" referrerpolicy="no-referrer"/><span>听友 老周说史(tc_uid_104)</span></p>
+        <p class="album-hero__desc">每天更新，通勤路上听完一章</p>
+      </div>
+    </div>
+    <div class="album-hero__stats">
+      <p><b>3595</b><span>评论数</span></p>
+      <p><b>4327</b><span>分享数</span></p>
+      <p><b>508639</b><span>播放量</span></p>
+      <p><b>58198</b><span>订阅量</span></p>
+    </div>
+    <div class="album-hero__tags"><span class="tag">科幻</span><span class="tag">完结</span></div>
+  </header>
+
+  <section class="album-brief">
+    <h2 class="album-brief__title">荒原猎人</h2>
+    <p class="album-brief__text">《荒原猎人》是科幻频道的科幻精选内容，共252集，每周三、周六更新。</p>
+  </section>
+
+  <section class="album-team">
+    <p class="album-team__label">创作团队</p>
+    <p class="album-team__member"><img src="https://picsum.photos/seed/tcmember104/200/200" referrerpolicy="no-referrer"/>听友 老周说史(tc_uid_104)</p>
+  </section>
+
+  <div class="sheet">
+    <div class="sheet__actions">
+      <div class="act act--primary">▶ 继续播放</div>
+      <div class="act act--ghost">＋ 免费订阅</div>
+    </div>
+    <div class="sheet__tabs">
+      <span>节目</span><span>逐字稿</span><span class="on">视频</span><span>评价</span><span>找相似</span>
+    </div>
+    <div class="list-head"><span class="chip">共 20 个视频</span><span class="chip">↓ 倒序</span></div>
+  </div>
+</div>
+</body>
+</html>

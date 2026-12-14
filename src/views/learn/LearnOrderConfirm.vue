@@ -35,6 +35,7 @@ import OrderPayMethods from '@/views/order/components/OrderPayMethods.vue';
 import {usePayStore} from '@/stores/pay_store.ts';
 import {checkAccess, currentUserId} from '@/api/learn/learn_api.ts';
 import {useLearnStore} from '@/stores/learn_store.ts';
+import {isOk} from '@/utils/result.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -98,7 +99,7 @@ const onSubmitOrder = async () => {
       channelCode: payMethod.value,
       bizType: 'PAY',
     } as any);
-    if (reqRes?.code !== '200') {
+    if (!isOk(reqRes)) {
       showToast(reqRes?.message || '生成支付请求失败');
       return;
     }
@@ -112,7 +113,7 @@ const onSubmitOrder = async () => {
       clientType: 'H5',
       bizType: 'PAY',
     } as any);
-    if (payRes?.code !== '200') {
+    if (!isOk(payRes)) {
       showToast(payRes?.message || '创建支付单失败');
       return;
     }

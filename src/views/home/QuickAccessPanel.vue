@@ -155,7 +155,7 @@ const miniApps = [
 
 const handleShortcut = (item: Shortcut) => {
   if (item.key === 'wallet') {
-    go('/balance');
+    go('/wallet');
     return;
   }
   // 扫码、券码、消息中心尚无独立页面，先给出明确提示，避免跳到无关页面

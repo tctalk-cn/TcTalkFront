@@ -504,11 +504,25 @@ const router = createRouter({
                         component: () => import("@/views/category/Index.vue"),
                         meta: {showTabBar: false},
                     },
+                    // 首页热门榜单「更多」：单个榜单的完整列表（推荐/儿童/音乐/人气/最新/好评/免费）
+                    {
+                        path: '/ranking/:type',
+                        name: Pages.rankingBoard,
+                        component: () => import("@/views/recommend/RankingBoard.vue"),
+                        meta: {showTabBar: false},
+                    },
                     // 我的-历史记录（收听历史）
                     {
                         path: '/readHistory',
                         name: Pages.readHistory,
                         component: () => import("@/views/history/ReadHistory.vue"),
+                        meta: {showTabBar: false},
+                    },
+                    // 我的-稍后再看（会员页「稍后再看」入口落地页）
+                    {
+                        path: '/watchLater',
+                        name: Pages.watchLater,
+                        component: () => import("@/views/history/WatchLater.vue"),
                         meta: {showTabBar: false},
                     },
                     // 我的-积分
@@ -530,6 +544,13 @@ const router = createRouter({
                         path: '/balance',
                         name: Pages.balance,
                         component: () => import("@/views/balance/MyBalance.vue"),
+                        meta: {showTabBar: false},
+                    },
+                    // 我的-钱包（余额/积分的聚合总览，明细下钻到 /balance、/points）
+                    {
+                        path: '/wallet',
+                        name: Pages.wallet,
+                        component: () => import("@/views/wallet/MyWallet.vue"),
                         meta: {showTabBar: false},
                     },
                     // 我的-创作收益

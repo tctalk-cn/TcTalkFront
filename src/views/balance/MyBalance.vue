@@ -159,7 +159,7 @@
 <script setup lang="ts">
 import {onMounted, reactive, ref} from 'vue'
 import {storeToRefs} from 'pinia'
-import {useRouter} from 'vue-router'
+import {useRoute, useRouter} from 'vue-router'
 import {showToast} from 'vant'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import {useProfileStore} from '@/stores/member_store.ts'
@@ -174,6 +174,7 @@ import type {MemberBalanceFlow, MemberBalanceSummary} from '@/models/member_asse
 const PAGE_SIZE = 20
 
 const router = useRouter()
+const route = useRoute()
 const profileStore = useProfileStore()
 const {memberStatisticsInfo} = storeToRefs(profileStore)
 
@@ -325,25 +326,31 @@ const onRecharge = async () => {
 onMounted(async () => {
   await Promise.all([fetchSummary(), fetchStats()])
   reloadFlows()
+  // 钱包页的「立即充值」带 ?recharge=1 过来，直接展开充值弹层，省去用户二次点击
+  if (String(route.query.recharge || '') === '1') {
+    openRecharge()
+  }
 })
 </script>
 
 <style lang="scss" scoped>
+/* 配色统一走全站令牌：主色只用 $brand-*，文字/分割线用 $ink-* / $line，
+   收支语义色用 $success / $danger，不再保留这一页原来的蓝色渐变 */
 .my-balance {
   min-height: 100vh;
   padding-bottom: 1.2rem;
-  background: var(--body-bg, #f5f5f5);
+  background: $page-bg;
 }
 
 .balance-hero {
   position: relative;
-  margin: 0.6rem;
+  margin: 0.5rem 0.6rem 0;
   padding: 0.95rem 0.9rem 0.85rem;
   border-radius: 0.9rem;
   overflow: hidden;
   color: #fff;
-  background: linear-gradient(135deg, #3a7bd5 0%, #1f4f9c 65%, #17386f 100%);
-  box-shadow: 0 0.2rem 0.6rem rgba(31, 79, 156, 0.28);
+  background: $brand-hero;
+  box-shadow: 0 0.18rem 0.5rem rgba(120, 40, 20, 0.18);
 
   &__glow {
     position: absolute;
@@ -352,7 +359,7 @@ onMounted(async () => {
     width: 6rem;
     height: 6rem;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(255, 255, 255, 0.28) 0%, transparent 70%);
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.26) 0%, transparent 70%);
   }
 
   &__label {
@@ -373,6 +380,7 @@ onMounted(async () => {
       margin-right: 0.1rem;
       font-size: 0.9rem;
       font-weight: 500;
+      opacity: 0.9;
     }
   }
 
@@ -402,8 +410,12 @@ onMounted(async () => {
       &.is-primary {
         border-color: transparent;
         background: #fff;
-        color: #1f4f9c;
+        color: $brand-600;
         font-weight: 600;
+      }
+
+      &:active {
+        opacity: 0.86;
       }
     }
   }
@@ -415,7 +427,8 @@ onMounted(async () => {
   margin: 0.5rem 0.6rem 0;
   padding: 0.7rem 0.7rem 0.5rem;
   border-radius: 0.8rem;
-  background: var(--module-bg, #fff);
+  background: $surface;
+  box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
 }
 
 .stat-card {
@@ -428,12 +441,12 @@ onMounted(async () => {
     h3 {
       margin: 0;
       font-size: 0.76rem;
-      color: var(--text, #222);
+      color: $ink-800;
     }
 
     span {
       font-size: 0.52rem;
-      color: var(--text-secondary, #aaa);
+      color: $ink-400;
     }
   }
 }
@@ -451,16 +464,16 @@ onMounted(async () => {
   gap: 0.2rem;
   padding: 0.4rem 0.1rem;
   border-radius: 0.5rem;
-  background: rgba(58, 123, 213, 0.06);
+  background: $surface-sunken;
 
   b {
     font-size: 0.72rem;
-    color: var(--text, #222);
+    color: $ink-900;
   }
 
   span {
     font-size: 0.52rem;
-    color: var(--text-secondary, #999);
+    color: $ink-400;
   }
 }
 
@@ -474,18 +487,18 @@ onMounted(async () => {
     h3 {
       margin: 0;
       font-size: 0.76rem;
-      color: var(--text, #222);
+      color: $ink-800;
     }
 
     span {
       font-size: 0.52rem;
-      color: var(--text-secondary, #999);
+      color: $ink-400;
     }
   }
 
   &__empty-tip {
     margin: 0.2rem 0 0.4rem;
-    color: var(--text-secondary, #aaa);
+    color: $ink-400;
     font-size: 0.56rem;
   }
 
@@ -500,6 +513,7 @@ onMounted(async () => {
 
   :deep(.van-list__finished-text) {
     font-size: 0.56rem;
+    color: $ink-300;
   }
 }
 
@@ -512,7 +526,7 @@ onMounted(async () => {
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 0.1rem;
-  border-bottom: 1px solid var(--border, #f4f4f4);
+  border-bottom: 1px solid $line;
 
   &:last-child {
     border-bottom: none;
@@ -528,13 +542,13 @@ onMounted(async () => {
     justify-content: center;
 
     &.is-in {
-      background: rgba(16, 185, 129, 0.12);
-      color: #10b981;
+      background: rgba(18, 183, 106, 0.12);
+      color: $success;
     }
 
     &.is-out {
-      background: rgba(242, 109, 11, 0.12);
-      color: #f26d0b;
+      background: rgba(240, 68, 56, 0.1);
+      color: $danger;
     }
   }
 
@@ -546,7 +560,7 @@ onMounted(async () => {
   &__title {
     margin: 0;
     font-size: 0.7rem;
-    color: var(--text, #333);
+    color: $ink-800;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -555,7 +569,7 @@ onMounted(async () => {
   &__time {
     margin: 0.12rem 0 0;
     font-size: 0.54rem;
-    color: var(--text-secondary, #aaa);
+    color: $ink-400;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -572,18 +586,18 @@ onMounted(async () => {
     font-weight: 700;
 
     &.is-in {
-      color: #10b981;
+      color: $success;
     }
 
     &.is-out {
-      color: #f26d0b;
+      color: $danger;
     }
   }
 
   &__balance {
     margin: 0.1rem 0 0;
     font-size: 0.5rem;
-    color: var(--text-secondary, #aaa);
+    color: $ink-400;
   }
 }
 
@@ -593,13 +607,13 @@ onMounted(async () => {
   h3 {
     margin: 0 0 0.4rem;
     font-size: 0.76rem;
-    color: var(--text, #222);
+    color: $ink-800;
   }
 }
 
 .faq-item {
   padding: 0.35rem 0;
-  border-bottom: 1px solid var(--border, #f4f4f4);
+  border-bottom: 1px solid $line;
 
   &:last-child {
     border-bottom: none;
@@ -609,7 +623,7 @@ onMounted(async () => {
   &__q {
     margin: 0;
     font-size: 0.66rem;
-    color: var(--text, #333);
+    color: $ink-800;
     font-weight: 600;
   }
 
@@ -617,7 +631,7 @@ onMounted(async () => {
     margin: 0.15rem 0 0;
     font-size: 0.56rem;
     line-height: 1.6;
-    color: var(--text-secondary, #999);
+    color: $ink-500;
   }
 }
 
@@ -631,14 +645,18 @@ onMounted(async () => {
     h3 {
       margin: 0;
       font-size: 0.82rem;
-      color: var(--text, #222);
+      color: $ink-900;
+    }
+
+    .van-icon {
+      color: $ink-400;
     }
   }
 
   &__label {
     margin: 0.4rem 0 0.35rem;
     font-size: 0.6rem;
-    color: var(--text-secondary, #888);
+    color: $ink-500;
   }
 
   &__amounts,
@@ -652,17 +670,17 @@ onMounted(async () => {
 
     button {
       height: 1.9rem;
-      border: 1px solid var(--border, #e6e6e6);
+      border: 1px solid $line-strong;
       border-radius: 0.45rem;
-      background: var(--module-bg, #fff);
-      color: var(--text, #333);
+      background: $surface;
+      color: $ink-700;
       font-size: 0.72rem;
       font-weight: 600;
 
       &.active {
-        border-color: #3a7bd5;
-        background: rgba(58, 123, 213, 0.08);
-        color: #3a7bd5;
+        border-color: $brand-500;
+        background: $brand-50;
+        color: $brand-600;
       }
     }
   }
@@ -676,16 +694,16 @@ onMounted(async () => {
       justify-content: center;
       gap: 0.25rem;
       height: 1.8rem;
-      border: 1px solid var(--border, #e6e6e6);
+      border: 1px solid $line-strong;
       border-radius: 0.45rem;
-      background: var(--module-bg, #fff);
-      color: var(--text, #333);
+      background: $surface;
+      color: $ink-700;
       font-size: 0.64rem;
 
       &.active {
-        border-color: #3a7bd5;
-        background: rgba(58, 123, 213, 0.08);
-        color: #3a7bd5;
+        border-color: $brand-500;
+        background: $brand-50;
+        color: $brand-600;
       }
     }
   }
@@ -693,6 +711,10 @@ onMounted(async () => {
   :deep(.van-field) {
     padding: 0.35rem 0;
     background: transparent;
+  }
+
+  :deep(.van-field__label) {
+    color: $ink-700;
   }
 
   :deep(.van-button) {
@@ -703,7 +725,7 @@ onMounted(async () => {
   &__tip {
     margin: 0.4rem 0 0;
     font-size: 0.52rem;
-    color: var(--text-secondary, #aaa);
+    color: $ink-400;
     line-height: 1.6;
   }
 }

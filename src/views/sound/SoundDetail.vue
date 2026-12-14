@@ -112,6 +112,10 @@
             <van-icon :name="isCollectByCurrentUser ? 'star' : 'star-o'" size="20"/>
             <span>{{ formatCount(mediaData?.collectionCount) }}</span>
           </button>
+          <button type="button" class="action" :class="{active: inWatchLater}" @click="toggleWatchLater">
+            <van-icon :name="inWatchLater ? 'clock-o' : 'clock'" size="20"/>
+            <span>稍后看</span>
+          </button>
           <button type="button" class="action" @click="handleShare">
             <van-icon name="share-o" size="20"/>
             <span>分享</span>
@@ -222,6 +226,11 @@ import CommentSheet from "@/views/sound/comment/CommentSheet.vue";
 import SoundIntroduction from "@/views/sound/comment/SoundIntroduction.vue";
 import {useAddFavorite, useCancelFavorite, useIsFavorite} from "@/api/creation/media_api.ts";
 import {useAddPraised, useCancelPraised, useIsPraised} from "@/api/creation/praised_api.ts";
+import {
+  useAddWatchLater,
+  useRemoveWatchLater,
+  useWatchLaterCheck,
+} from "@/api/member/watch_later_api.ts";
 import {MediaData} from "@/models/media.ts";
 import {useIncrPlayCount} from "@/api/creation/video_api.ts";
 import nofaceImage from "@/assets/images/noface.gif";
@@ -262,6 +271,8 @@ const loading = ref(true);
 const followLoading = ref(false);
 const isPraisedByCurrentUser = ref(false);
 const isCollectByCurrentUser = ref(false);
+const inWatchLater = ref(false);
+const watchLaterLoading = ref(false);
 const currentActivityTab = ref<string>('mediaComments');
 const tabCardRef = ref<HTMLElement | null>(null);
 // 默认全屏沉浸播放，评论/简介为次级入口
@@ -368,9 +379,10 @@ const loadDetail = async () => {
     isFollowed(creatorMemberId.value),
     useIsPraised(mediaId.value),
     useIsFavorite(mediaId.value),
+    useWatchLaterCheck(mediaId.value),
   ]);
 
-  const [creatorResult, statisticsResult, followedResult, praisedResult, favoriteResult] = results;
+  const [creatorResult, statisticsResult, followedResult, praisedResult, favoriteResult, watchLaterResult] = results;
 
   if (creatorResult.status === 'fulfilled') {
     creatorMemberInfo.value = (creatorResult.value as UmsMember) || null;
@@ -389,6 +401,7 @@ const loadDetail = async () => {
   followed.value = followedResult.status === 'fulfilled' ? !!followedResult.value : false;
   isPraisedByCurrentUser.value = praisedResult.status === 'fulfilled' ? !!praisedResult.value?.data : false;
   isCollectByCurrentUser.value = favoriteResult.status === 'fulfilled' ? !!favoriteResult.value?.data : false;
+  inWatchLater.value = watchLaterResult.status === 'fulfilled' ? !!watchLaterResult.value?.data : false;
 
   loading.value = false;
   pollVideoPlayable();
@@ -521,6 +534,36 @@ const handleCollection = async () => {
   } catch (e) {
     console.error('收藏操作失败', e);
     showToast('操作失败，请稍后再试');
+  }
+};
+
+/**
+ * 加入 / 移除稍后再看：列表按 mediaId 去重，按钮状态由后端 check 接口回显。
+ */
+const toggleWatchLater = async () => {
+  if (!ensureLogin() || watchLaterLoading.value) {
+    return;
+  }
+  const next = !inWatchLater.value;
+  watchLaterLoading.value = true;
+  try {
+    if (next) {
+      await useAddWatchLater({
+        mediaId: mediaId.value,
+        albumId: albumId.value,
+        mediaTitle: mediaData.value?.title,
+        mediaCoverUrl: mediaData.value?.coverUrl,
+      });
+    } else {
+      await useRemoveWatchLater([mediaId.value]);
+    }
+    inWatchLater.value = next;
+    showToast(next ? '已加入稍后再看' : '已移出稍后再看');
+  } catch (e) {
+    console.error('稍后再看操作失败', e);
+    showToast('操作失败，请稍后再试');
+  } finally {
+    watchLaterLoading.value = false;
   }
 };
 

@@ -183,30 +183,51 @@
       <van-empty v-else description="暂无新上架内容"/>
     </section>
 
-    <!-- 底部开通栏：已开通当前类型时不再出现购买按钮，改为状态说明 + 引导看其它权益 -->
-    <section class="footer">
-      <template v-if="isOwnedCategory">
-        <div class="owned">
-          <p class="owned__title">「{{ activeCategoryLabel || tierName }}」已开通</p>
-          <p class="owned__meta">
-            <span v-if="endDateText">有效期至 {{ endDateText }}</span>
-            <span v-if="vip.remainDays">剩余 {{ vip.remainDays }} 天</span>
-            <span v-if="vip.planName">{{ vip.planName }}</span>
-          </p>
-          <p class="owned__tip">同一类型无需重复购买，会员期内的权益已生效</p>
+    <!-- 已开通当前类型：页面内轻量说明 + 引导看其它权益，不再常驻支付按钮 -->
+    <section v-if="isOwnedCategory" class="block block--owned">
+      <div class="owned">
+        <p class="owned__title">「{{ activeCategoryLabel || tierName }}」已开通</p>
+        <p class="owned__meta">
+          <span v-if="endDateText">有效期至 {{ endDateText }}</span>
+          <span v-if="vip.remainDays">剩余 {{ vip.remainDays }} 天</span>
+          <span v-if="vip.planName">{{ vip.planName }}</span>
+        </p>
+        <p class="owned__tip">同一类型无需重复购买，会员期内的权益已生效</p>
+      </div>
+      <van-button
+          v-if="recommendCategories.length"
+          type="primary"
+          block
+          round
+          @click="scrollToRecommend"
+      >
+        看看其它会员权益（{{ recommendCategories.length }}）
+      </van-button>
+      <van-button v-else type="primary" block round disabled>该类型已开通</van-button>
+    </section>
+
+    <!-- 支付面板：选中套餐时从底部弹出，平时不占页面空间 -->
+    <van-popup
+        v-model:show="payPanelVisible"
+        position="bottom"
+        round
+        safe-area-inset-bottom
+        class="pay-sheet"
+    >
+      <div class="pay-sheet__inner">
+        <div class="pay-sheet__head">
+          <span class="pay-sheet__title">确认开通</span>
+          <van-icon name="cross" class="pay-sheet__close" @click="payPanelVisible = false"/>
         </div>
-        <van-button
-            v-if="recommendCategories.length"
-            type="primary"
-            block
-            round
-            @click="scrollToRecommend"
-        >
-          看看其它会员权益（{{ recommendCategories.length }}）
-        </van-button>
-        <van-button v-else type="primary" block round disabled>该类型已开通</van-button>
-      </template>
-      <template v-else>
+        <div class="pay-sheet__plan">
+          <div class="pay-sheet__name">{{ selectedPlanName }}</div>
+          <div class="pay-sheet__price">
+            <span class="sym">￥</span>{{ selectedPlan?.memberPlan?.promotionPrice }}
+          </div>
+        </div>
+        <p v-if="selectedPlan?.memberPlan?.promotionLabelDesc" class="pay-sheet__promo">
+          {{ selectedPlan?.memberPlan?.promotionLabelDesc }}
+        </p>
         <label class="agreement">
           <input type="checkbox" v-model="checkedAgreement"/>
           <span>我已阅读并同意</span>
@@ -216,14 +237,14 @@
             type="primary"
             block
             round
-            :disabled="!checkedAgreement || !selectedPlan"
+            :class="{ 'is-idle': !checkedAgreement }"
             :loading="submitting"
             @click="onSubscribe"
         >
           {{ ctaText }}
         </van-button>
-      </template>
-    </section>
+      </div>
+    </van-popup>
   </div>
 </template>
 
@@ -242,6 +263,7 @@ import {
 } from '@/api/recommend/recommend_api.ts';
 import MemberBenefitsCompare from '@/views/member/plans/MemberBenefitsCompare.vue';
 import defaultAvatarUrl from '@/assets/images/avatar_default.png';
+import {isOk, resultMessage} from '@/utils/result.ts';
 import {Pages} from '@/router/pages.ts';
 import type {MemberPlanCategory} from '@/models/member_plan_category.ts';
 import type {MemberPlanRespModel} from '@/models/member_plan.ts';
@@ -262,6 +284,8 @@ const loadingPlans = ref(false);
 const loadingVip = ref(true);
 const checkedAgreement = ref(false);
 const submitting = ref(false);
+/** 支付面板：选中套餐后从底部弹出，关掉即回到浏览态，避免支付按钮常驻页面 */
+const payPanelVisible = ref(false);
 const vipAlbums = ref<Album[]>([]);
 const loadingVipAlbums = ref(false);
 const latestAlbums = ref<Album[]>([]);
@@ -444,13 +468,20 @@ const selectCategory = (code: string) => {
   if (code === activeCategoryCode.value) return;
   activeCategoryCode.value = code;
   checkedAgreement.value = false;
+  payPanelVisible.value = false;
   loadPlans(code);
 };
 
 // 已开通类型的套餐卡片只做展示，不允许改选（否则底部 CTA、续费价会误导成"再买一次"）
 const onSelectPlan = (idx: number) => {
-  if (isOwnedCategory.value) return;
+  if (isOwnedCategory.value) {
+    // 之前直接 return，用户点卡片毫无反馈，会以为"点了不让我支付"
+    showToast('该类型已开通，无需重复购买');
+    return;
+  }
   activeIndex.value = idx;
+  // 选中即弹支付面板，用户不用再往下找支付入口
+  payPanelVisible.value = true;
 };
 
 // 推荐卡点击：切到目标分类并滚到套餐区，用户不必自己找 tab
@@ -548,8 +579,9 @@ const onSubscribe = async () => {
     // oms SPU 创建者是审核通过该方案的管理员（auditBy），createBy 未必有值
     const creatorMemberId = memberPlan.auditBy || memberPlan.createBy || undefined;
     const res = await createVipOrder({creatorMemberId, planId});
-    if (!res?.code || res?.code !== '200') {
-      showToast(res?.message || '创建订单失败');
+    // 后端 code 是数字 200，必须按字符串归一化后比较，否则下单成功也会被判失败（不跳转）
+    if (!isOk(res)) {
+      showToast(resultMessage(res, '创建订单失败'));
       return;
     }
     await router.push({
@@ -1189,39 +1221,8 @@ watch(
   }
 }
 
-/* 底部开通栏 */
-.footer {
-  margin-top: 12px;
-  padding: 12px 12px 14px;
-  background: $surface;
-  border-radius: 14px;
-  box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
-
-  .agreement {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    margin-bottom: 10px;
-    font-size: 0.7rem;
-    color: $ink-600;
-
-    input[type='checkbox'] {
-      width: 14px;
-      height: 14px;
-      accent-color: $brand-500;
-    }
-
-    .link {
-      padding: 0;
-      border: none;
-      background: none;
-      color: $brand-600;
-      font-size: 0.7rem;
-      cursor: pointer;
-    }
-  }
-
-  /* 已开通状态面板：替代购买按钮，说明当前生效的会员信息 */
+/* 已开通当前类型：页面内的状态说明，不再是常驻支付栏 */
+.block--owned {
   .owned {
     margin-bottom: 10px;
 
@@ -1246,7 +1247,35 @@ watch(
       color: $ink-400;
     }
   }
+}
 
+/* 协议行：支付面板与已开通区块共用 */
+.agreement {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 10px;
+  font-size: 0.7rem;
+  color: $ink-600;
+
+  input[type='checkbox'] {
+    width: 14px;
+    height: 14px;
+    accent-color: $brand-500;
+  }
+
+  .link {
+    padding: 0;
+    border: none;
+    background: none;
+    color: $brand-600;
+    font-size: 0.7rem;
+    cursor: pointer;
+  }
+}
+
+.block--owned,
+.pay-sheet {
   :deep(.van-button) {
     height: 42px;
     border: none;
@@ -1257,10 +1286,90 @@ watch(
     background: $brand-gradient;
     box-shadow: 0 6px 16px rgba(217, 67, 44, 0.24);
 
-    &.van-button--disabled {
+    /* 未勾协议时只做弱化，不 disabled：disabled 的按钮点了没反馈，
+       用户会以为"点了没让支付" */
+    &.is-idle {
       opacity: 0.55;
       box-shadow: none;
     }
+  }
+}
+
+/* 底部支付面板：选中套餐才弹出，平时不占页面空间 */
+.pay-sheet {
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+
+  &__inner {
+    max-width: 560px;
+    margin: 0 auto;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  &__title {
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: $ink-900;
+  }
+
+  &__close {
+    padding: 4px;
+    font-size: 1rem;
+    color: $ink-400;
+    cursor: pointer;
+  }
+
+  &__plan {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: $brand-50;
+    border: 1px solid $brand-100;
+  }
+
+  &__name {
+    min-width: 0;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: $brand-700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__price {
+    flex: none;
+    font-size: 1.3rem;
+    font-weight: 800;
+    color: $brand-600;
+    line-height: 1;
+
+    .sym {
+      font-size: 0.72rem;
+      margin-right: 1px;
+    }
+  }
+
+  &__promo {
+    margin-top: 8px;
+    padding: 2px 8px;
+    display: inline-block;
+    font-size: 0.6rem;
+    border-radius: 6px;
+    color: $brand-600;
+    background: $brand-100;
+  }
+
+  .agreement {
+    margin-top: 12px;
   }
 }
 </style>

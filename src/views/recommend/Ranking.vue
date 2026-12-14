@@ -8,26 +8,31 @@
         :modules="modules"
     >
       <swiper-slide class="swiper-slide">
-        <RankingList title="推荐榜" :show-award="true" :show-more="true" :ranking-data-list="recommendAlbums"/>
+        <RankingList title="推荐榜" :show-award="true" :show-more="true" board-type="recommend"
+                     :ranking-data-list="recommendAlbums"/>
       </swiper-slide>
       <swiper-slide class="swiper-slide">
-        <RankingList title="儿童榜" :show-balloon="true" :show-more="true" :ranking-data-list="childrenAlbums"/>
+        <RankingList title="儿童榜" :show-balloon="true" :show-more="true" board-type="children"
+                     :ranking-data-list="childrenAlbums"/>
       </swiper-slide>
       <swiper-slide class="swiper-slide">
-        <RankingList title="音乐榜" :show-music="true" :show-more="true" :ranking-data-list="musicAlbums"/>
+        <RankingList title="音乐榜" :show-music="true" :show-more="true" board-type="music"
+                     :ranking-data-list="musicAlbums"/>
       </swiper-slide>
       <swiper-slide class="swiper-slide">
-        <RankingList title="今日人气最高" :show-fire="true" :show-more="true" :ranking-data-list="popularAlbums"/>
+        <RankingList title="今日人气最高" :show-fire="true" :show-more="true" board-type="popular"
+                     :ranking-data-list="popularAlbums"/>
       </swiper-slide>
       <swiper-slide class="swiper-slide">
-        <RankingList title="今日最新热品" :show-hot="true" :show-more="true" :ranking-data-list="latestHotAlbums"/>
+        <RankingList title="今日最新热品" :show-hot="true" :show-more="true" board-type="latest"
+                     :ranking-data-list="latestHotAlbums"/>
       </swiper-slide>
       <swiper-slide class="swiper-slide">
-        <RankingList title="今日好评最多" :show-good="true" :show-more="true"
+        <RankingList title="今日好评最多" :show-good="true" :show-more="true" board-type="mostPositive"
                      :ranking-data-list="mostPositiveReviewsAlbums"/>
       </swiper-slide>
       <swiper-slide class="swiper-slide">
-        <RankingList title="今日最热免费金品" :show-new="true" :show-more="true"
+        <RankingList title="今日最热免费金品" :show-new="true" :show-more="true" board-type="hottestFree"
                      :ranking-data-list="hottestFreeReviewsAlbums"/>
       </swiper-slide>
     </swiper>

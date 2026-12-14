@@ -2,11 +2,11 @@
   <div class="sudden-popular-recommend-container">
     <Title title="突然爆火" :show-arrow="true"/>
     <swiper
-        ref="swiperRef"
         :slidesPerView="1"
         :spaceBetween="5"
         :autoHeight="true"
         :modules="modules"
+        @swiper="onSwiper"
         @slide-change="onSlideChange">
       <!-- 专属推荐专辑列表 -->
       <swiper-slide
@@ -47,7 +47,11 @@ const props = defineProps<{albums?: AlbumForRecallResp[]}>();
 
 const {suddenPopularRecommend} = useRecallStore();
 const player = useAudioPlayerStore();
-const swiperRef = ref<any>(null);
+// Swiper 11 的 Vue 组件没有 expose 实例，只能通过 @swiper 事件拿真实实例
+const swiperInstance = ref<any>(null);
+const onSwiper = (s: any) => {
+  swiperInstance.value = s;
+};
 const recommendAlbums = ref<AlbumForRecallResp[]>([]);
 const isLastSlide = ref(false);
 
@@ -76,7 +80,7 @@ onMounted(async () => {
 const onSlideChange = (swiper: any) => {
   isLastSlide.value = swiper.activeIndex >= swiper.slides.length - 1;
 };
-const slideNext = () => swiperRef.value?.swiper?.slideNext();
+const slideNext = () => swiperInstance.value?.slideNext();
 const playAlbum = (album: AlbumForRecallResp) => {
   player.setPlaylist(recommendAlbums.value.map(a => ({
     id: a.albumId,

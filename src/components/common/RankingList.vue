@@ -8,6 +8,7 @@
            :show-hot="showHot"
            :show-good="showGood"
            :show-new="showNew"
+           @more-click="openBoard"
     />
     <div v-for="(item,index) in rankingDataList"
          :key="item.id"
@@ -42,8 +43,9 @@
 <script setup lang="ts">
 import Title from "@/components/common/Title.vue";
 import {Album} from "@/models/album.ts";
+import {useRouter} from "vue-router";
 
-defineProps<{
+const props = defineProps<{
   title: string,
   rankingDataList?: Album[],
   showPlay?: boolean,
@@ -56,7 +58,17 @@ defineProps<{
   showFire?: boolean,
   showGood?: boolean,
   showNew?: boolean,
+  /** 榜单标识（recommend/children/music/popular/latest/mostPositive/hottestFree），「更多」按它跳到完整榜单页 */
+  boardType?: string,
 }>()
+
+const router = useRouter();
+
+/** 点击「更多」：进入该榜单的完整列表页；未配置 boardType 时保持无跳转，避免跳到错误榜单 */
+const openBoard = () => {
+  if (!props.boardType) return;
+  router.push({path: `/ranking/${props.boardType}`});
+};
 </script>
 
 <style lang="scss" scoped>

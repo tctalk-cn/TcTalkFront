@@ -1,0 +1,188 @@
+<template>
+  <!-- 整卡可点：封面、标题、标签区域都走同一个详情链接，避免只有封面能点 -->
+  <router-link class="explore-card" :to="detailLink" @click="reportClick">
+    <div class="explore-card__cover">
+      <van-image :src="album.coverUrl" :alt="album.albumTitle" fit="cover" class="explore-card__img"/>
+      <button class="explore-card__play" @click.prevent.stop="play" :aria-label="`播放 ${album.albumTitle}`">
+        <van-icon name="play" size="0.7rem"/>
+      </button>
+      <span v-if="album.paid" class="explore-card__vip">VIP</span>
+    </div>
+    <!-- 标题固定两行：单行会被截得太短（“普…”），两行能容纳大部分有声专辑名 -->
+    <div class="explore-card__title">{{ album.albumTitle }}</div>
+    <div class="explore-card__meta">
+      <span class="explore-card__tag">{{ album.categoryLevel1Name || '有声节目' }}</span>
+      <span class="explore-card__views">
+        <IconPark :icon="Play" theme="filled" :size="10"/>
+        {{ useNumberFormat(Number(album.viewsCount) || 0) }}
+      </span>
+    </div>
+  </router-link>
+</template>
+
+<script setup lang="ts">
+import {computed} from "vue";
+import {Play} from "@icon-park/vue-next";
+import IconPark from "@/components/common/IconPark.vue";
+import {useNumberFormat} from "@/utils/number.ts";
+import {AlbumForRecallResp} from "@/models/album.ts";
+import {trackClick} from "@/utils/behavior_tracking.ts";
+import {useAudioPlayerStore} from "@/stores/audio_player_store.ts";
+
+const props = defineProps<{
+  album: AlbumForRecallResp,
+  /** 曝光/点击埋点的坑位序号，从 1 开始 */
+  position?: number,
+  scene?: string,
+}>();
+
+const player = useAudioPlayerStore();
+
+const detailLink = computed(() => ({
+  path: "/album/albumDetail",
+  query: {albumId: props.album.albumId, albumCreatorMemberId: props.album.creatorMemberId},
+}));
+
+/** 点击埋点：失败不阻断跳转，埋点异常不应该让用户点了没反应 */
+const reportClick = () => {
+  try {
+    trackClick({
+      event: "MEMBER_CLICK_EVENT",
+      albumId: String(props.album.albumId),
+      creatorMemberId: props.album.creatorMemberId,
+      scene: props.scene || "home_explore",
+      position: props.position || 1,
+    });
+  } catch (e) {
+    console.warn("explore card track failed", e);
+  }
+};
+
+/** 封面右下角播放入口：只想试听时不必进详情页 */
+const play = () => {
+  reportClick();
+  void player.playAlbum({
+    albumId: String(props.album.albumId),
+    creatorMemberId: props.album.creatorMemberId,
+    title: props.album.albumTitle,
+    cover: props.album.coverUrl,
+    creator: props.album.categoryLevel1Name,
+  });
+};
+</script>
+
+<style lang="scss" scoped>
+.explore-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0.4rem;
+  border-radius: 0.7rem;
+  background: #fff;
+  box-shadow: 0 0.06rem 0.4rem rgba(23, 28, 38, 0.06);
+  -webkit-tap-highlight-color: transparent;
+
+  &:active {
+    background: #fafbfc;
+  }
+
+  &__cover {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: 0.5rem;
+    overflow: hidden;
+    background: #eef1f6 url("@/assets/images/tv.png") no-repeat center / 2rem 2rem;
+
+    :deep(.van-image) {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .explore-card__img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &__play {
+    position: absolute;
+    right: 0.16rem;
+    bottom: 0.16rem;
+    width: 1.05rem;
+    height: 1.05rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(79, 79, 74, 0.82);
+    color: #fff;
+    backdrop-filter: blur(2px);
+  }
+
+  &__vip {
+    position: absolute;
+    left: 0.16rem;
+    top: 0.16rem;
+    padding: 0.04rem 0.2rem;
+    border-radius: 0.24rem;
+    background: rgba(255, 255, 255, 0.9);
+    color: #c08a3e;
+    font-size: 0.52rem;
+    line-height: 1.4;
+    font-weight: 600;
+  }
+
+  &__title {
+    margin-top: 0.34rem;
+    /* 固定两行，避免不同长度标题把卡片撑得一高一低 */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-height: 1.9rem;
+    font-size: 0.72rem;
+    line-height: 1.32;
+    font-weight: 600;
+    color: #1f2b3d;
+    word-break: break-all;
+  }
+
+  &__meta {
+    margin-top: 0.24rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.2rem;
+    overflow: hidden;
+    font-size: 0.56rem;
+    color: #8b857d;
+  }
+
+  &__tag {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 0.06rem 0.26rem;
+    border-radius: 0.26rem;
+    background: #f6f5f2;
+    color: #7d766c;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__views {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1rem;
+    white-space: nowrap;
+    color: #8a8a84;
+  }
+}
+</style>

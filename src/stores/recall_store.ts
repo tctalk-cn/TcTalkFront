@@ -14,9 +14,10 @@ export const useRecallStore = defineStore({
     id: "recall",
     state: () => ({}),
     actions: {
-        async recommendForUserTopK(topK: number) {
+        /** 专属推荐：excludeAlbums=已展示的专辑（去重），batch=批次号（首屏 0） */
+        async recommendForUserTopK(topK: number, excludeAlbums: Array<string | number> = [], batch = 0) {
             return withEmptyFallback(async () => {
-                const {data} = await useRecommendForUser(topK);
+                const {data} = await useRecommendForUser(topK, excludeAlbums, batch);
                 return data;
             }, () => [] as any[]);
         },

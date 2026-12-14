@@ -94,6 +94,7 @@ import {showToast, Toast} from 'vant';
 import MemberBenefitsCompare from "@/views/member/plans/MemberBenefitsCompare.vue";
 import HelpCenter from "@/views/member/plans/HelpCenter.vue";
 import {useOrderStore} from "@/stores/order_store.ts";
+import {isOk} from "@/utils/result.ts";
 
 const route = useRoute();
 const router = useRouter();
@@ -185,7 +186,7 @@ const onSubscribe = async () => {
     const creatorMemberId = memberPlan.auditBy || memberPlan.createBy || undefined;
     const res = await createVipOrder({creatorMemberId, planId});
 
-    if (!res?.code || res?.code !== "200") {
+    if (!isOk(res)) {
       showToast(res?.message || "创建订单失败");
       return;
     }

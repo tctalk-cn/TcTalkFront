@@ -90,6 +90,7 @@ import CustomerChatPopup from '@/views/order/components/CustomerChatPopup.vue'
 
 import { useOrderStore } from '@/stores/order_store'
 import { VipOrderDTO } from '@/models/order'
+import { isOk } from '@/utils/result'
 
 // ================== 页面状态 ===================
 type DisplayStatus =
@@ -205,7 +206,7 @@ onMounted(async () => {
 
   const res = await findVipOrderDetail(orderId, orderNo)
 
-  if (res?.code !== '200' || !res.data) {
+  if (!isOk(res) || !res.data) {
     showToast(res?.message || '获取订单失败')
     await router.replace('/orderCenter/orders')
     return
@@ -243,7 +244,7 @@ const handleCancel = async (order: VipOrderDTO) => {
     return
   }
   const res = await closeOrderBy(order.id, order.orderNo)
-  if (res?.code !== '200' || res.data === false) {
+  if (!isOk(res) || res.data === false) {
     showToast(res?.message || '取消失败，请稍后重试')
     return
   }

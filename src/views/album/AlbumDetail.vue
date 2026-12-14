@@ -1,60 +1,53 @@
 <template>
   <div class="album-detail-container">
-    <HeaderTop go-back="true" variant="dark" :head-title="headerTitle" >
+    <HeaderTop go-back="true" variant="brand" :head-title="headerTitle">
       <!-- 其他插槽内容... -->
       <template #actions>
         <van-icon class="action-button" name="more-o" @click="showAlbumShare=true"/>
       </template>
     </HeaderTop>
-    <header class="album-detail-header">
-      <div class="header_cover_img_con">
-        <img :src="albumInfo.coverUrl" class="header_cover_img" alt=""/>
+    <!-- 与「声音详情」同一套浅色调：品牌浅渐变舞台 + 白卡，不再用深色模糊封面做底 -->
+    <header class="album-hero">
+      <div class="album-hero__top">
+        <div class="album-hero__cover">
+          <img :src="albumInfo.coverUrl" alt=""/>
+        </div>
+        <div class="album-hero__meta">
+          <h1 class="album-hero__title">{{ albumInfo.name }}</h1>
+          <p class="album-hero__author">
+            <img :src="creatorMember.avatarUrl" alt=""/>
+            <span>听友 {{ creatorMember.nickname }}({{ creatorMember.uid }})</span>
+          </p>
+          <p class="album-hero__desc">{{ albumInfo.sellPoint }}</p>
+        </div>
       </div>
-      <div class="description_header">
-        <div class="description_top">
-          <section class="description_left">
-            <img :src="albumInfo.coverUrl" alt="">
-          </section>
-          <section class="description_right">
-            <h4 class="description_title ellipsis">{{ albumInfo.name }}</h4>
-            <p class="description_text">
-              <img :src="creatorMember.avatarUrl" alt=""/>
-              听友 {{ creatorMember.nickname }}({{ creatorMember.uid }})
-            </p>
-            <p class="description_promotion ellipsis">{{ albumInfo.sellPoint }}</p>
-          </section>
-        </div>
-        <div class="description_statistics">
-          <p>{{ albumInfo.commentCount }}<span>评论数</span></p>
-          <p>{{ albumInfo.shareCount }}<span>分享数</span></p>
-          <p>{{ albumInfo.viewsCount }}<span>播放量</span></p>
-          <p>{{ albumInfo.subscriptionCount }}<span>订阅量</span></p>
-        </div>
-        <footer class="description_footer">
-          <div class="flex flex-wrap gap-1">
-            <van-tag v-for="(attrWithVal, index) in albumInfo.attributeValues"
-                     :key="index"
-                     class="ml-1"
-                     mark
-                     color="#ffe1e1" text-color="#ad0000"
-                     type="primary">
-              {{ attrWithVal.attributeValueName }}
-            </van-tag>
-          </div>
-        </footer>
+      <div class="album-hero__stats">
+        <p><b>{{ albumInfo.commentCount }}</b><span>评论数</span></p>
+        <p><b>{{ albumInfo.shareCount }}</b><span>分享数</span></p>
+        <p><b>{{ albumInfo.viewsCount }}</b><span>播放量</span></p>
+        <p><b>{{ albumInfo.subscriptionCount }}</b><span>订阅量</span></p>
+      </div>
+      <div v-if="albumInfo.attributeValues?.length" class="album-hero__tags">
+        <van-tag v-for="(attrWithVal, index) in albumInfo.attributeValues"
+                 :key="index"
+                 mark
+                 color="#fff2ee" text-color="#d9432c"
+                 type="primary">
+          {{ attrWithVal.attributeValueName }}
+        </van-tag>
       </div>
     </header>
-    <div class="album-detail-content">
-      <h2 class="album-detail-title">{{ albumInfo.name }}</h2>
-      <h3 class="album-detail-text" :style="{fontFamily: descriptionFontFamily}">{{ albumInfo.description }}</h3>
-    </div>
-    <div class="album-creator-team">
-      <span>创作团队</span>
-      <p class="creator-team-text">
+    <section class="album-brief">
+      <h2 class="album-brief__title">{{ albumInfo.name }}</h2>
+      <p class="album-brief__text" :style="{fontFamily: descriptionFontFamily}">{{ albumInfo.description }}</p>
+    </section>
+    <section class="album-team">
+      <p class="album-team__label">创作团队</p>
+      <p class="album-team__member">
         <img :src="creatorMember.avatarUrl" alt=""/>
         听友 {{ creatorMember.nickname }}({{ creatorMember.uid }})
       </p>
-    </div>
+    </section>
     <!--浮动面板-->
     <van-floating-panel v-model:height="height" :anchors="anchors">
       <div class="media-container">
@@ -412,169 +405,193 @@ const onMoreAction = async (key: string) => {
 <style lang="scss" scoped>
 .album-detail-container {
   padding-bottom: 3rem;
-  background-color: #202020;
-  height: 100vh;
+  // 与「声音详情」一致：浅灰页面底，内容靠白卡承载
+  background: #f6f7f9;
+  min-height: 100vh;
+}
 
-  .album-detail-header {
-    position: relative;
+/* ① 专辑头图区：品牌浅渐变舞台（同 AudioDetail 的 .stage） */
+.album-hero {
+  margin: 0 0 0.7rem;
+  padding: 0.85rem 0.85rem 0.9rem;
+  border-radius: 0 0 1.2rem 1.2rem;
+  background: linear-gradient(165deg, #fff1ec 0%, #fffdfc 62%, #ffffff 100%);
+  box-shadow: 0 8px 22px rgba(120, 45, 25, 0.08);
+  color: #1f2329;
 
-    .header_cover_img_con {
+  &__top {
+    display: flex;
+    gap: 0.7rem;
+  }
+
+  &__cover {
+    flex: none;
+    width: 5.4rem;
+    height: 5.4rem;
+    border-radius: 0.9rem;
+    overflow: hidden;
+    border: 0.14rem solid #ffffff;
+    background: #f0f2f5;
+    box-shadow: 0 6px 16px rgba(31, 35, 41, 0.16);
+
+    img {
+      width: 100%;
       height: 100%;
-      overflow: hidden;
-      position: absolute;
-      width: 100%;
-
-      .header_cover_img {
-        width: 100%;
-        position: absolute;
-        top: 0;
-        left: 0;
-        z-index: 9;
-        filter: blur(10px);
-      }
-    }
-
-    .description_header {
-      position: relative;
-      z-index: 10;
-      background-color: rgba(119, 103, 137, .43);
-      padding: 0.4rem 0 0.4rem 0.4rem;
-      width: 100%;
-      overflow: hidden;
-
-      .description_top {
-        display: flex;
-
-        .description_left {
-          margin-right: 0.3rem;
-
-          img {
-            @include wh(5.9rem, 5.9rem);
-            display: block;
-            border-radius: 0.15rem;
-            box-shadow: 0 0.3rem 0.8rem rgba(0, 0, 0, 0.1);
-          }
-        }
-
-        .description_right {
-          flex: 1;
-          margin-left: 0.5rem;
-
-          .description_title {
-            @include sc(1rem, #fff);
-            font-weight: bold;
-            width: 100%;
-            margin-bottom: 0.3rem;
-          }
-
-          .description_text {
-
-            img {
-              @include wh(1.5rem, 1.5rem);
-              display: inline-block;
-              border-radius: 50%;
-              vertical-align: middle;
-              margin-right: 0.2rem;
-            }
-
-            @include sc(.8rem, #fff);
-            margin-bottom: 0.3rem;
-          }
-
-          .description_promotion {
-            @include sc(.5rem, #fff);
-            width: 11.5rem;
-          }
-        }
-
-        .description_arrow {
-          @include ct;
-          right: 0.3rem;
-          z-index: 11;
-        }
-      }
-
-      .description_statistics {
-        position: relative;
-        margin-top: 1.5rem;
-        margin-bottom: 1rem;
-        width: 100%;
-        display: flex;
-        justify-content: space-evenly;
-
-        p {
-          @include sc(1rem, #dfe2e8);
-
-          span {
-            margin-left: 0.2rem;
-            font-weight: bold; // 设置字体加粗
-          }
-        }
-      }
-
-      .description_footer {
-        @include fj;
-        margin-top: 0.8rem;
-        padding-right: 1rem;
-      }
+      display: block;
+      object-fit: cover;
     }
   }
 
-  .album-detail-content {
-    position: relative;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    padding: 1.25rem;
-
-    .album-detail-title {
-      text-align: left;
-      font-size: $font-size-lg;
-      font-weight: bold;
-      color: #fff;
-    }
-
-    .album-detail-text {
-      margin-top: 0.5rem;
-      text-align: left;
-      font-size: $font-size-md;
-      color: #f8f8f8;
-    }
+  &__meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
   }
 
-  .album-creator-team {
-    position: relative;
-    top: 0;
-    left: 1rem;
-    margin-right: 2rem;
-    bottom: 0;
-    padding: 0.25rem;
-    background-color: rgba(237, 237, 237, 0.8); /* 0.8 为透明度，可根据需要调整 */
-    border-radius: 0.5rem; /* 设置圆角 */
+  &__title {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 700;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  &__author {
+    margin: 0.28rem 0 0;
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    font-size: 0.66rem;
+    color: #6b7078;
+    min-width: 0;
+
+    img {
+      width: 0.86rem;
+      height: 0.86rem;
+      border-radius: 50%;
+      flex: none;
+      object-fit: cover;
+      background: #f0f2f5;
+    }
 
     span {
-      text-align: left;
-      font-weight: bold;
-      @include sc(1rem, #fff);
-      margin-bottom: 0.4rem;
-    }
-
-    .creator-team-text {
-      @include sc(.8rem, #fff);
-      margin-bottom: 0.3rem;
-
-      img {
-        @include wh(4rem, 4rem);
-        display: inline-block;
-        border-radius: 50%;
-        vertical-align: middle;
-        margin-right: 0.2rem;
-      }
-
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
     }
   }
 
+  &__desc {
+    margin: 0.24rem 0 0;
+    font-size: 0.62rem;
+    line-height: 1.5;
+    color: #93989f;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  &__stats {
+    display: flex;
+    gap: 0.4rem;
+    margin-top: 0.7rem;
+
+    p {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.08rem;
+      padding: 0.32rem 0.1rem;
+      border-radius: 0.6rem;
+      // 极淡的品牌色底：和播放区同色系，又不抢标题
+      background: rgba(238, 91, 63, 0.06);
+    }
+
+    b {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #ee5b3f;
+      line-height: 1.1;
+    }
+
+    span {
+      font-size: 0.54rem;
+      color: #93989f;
+    }
+  }
+
+  &__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.24rem;
+    margin-top: 0.55rem;
+  }
+}
+
+/* ② 简介 */
+.album-brief {
+  margin: 0 0.6rem 0.6rem;
+  padding: 0.7rem 0.75rem;
+  border-radius: 0.85rem;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
+
+  &__title {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #1f2329;
+  }
+
+  &__text {
+    margin: 0.35rem 0 0;
+    font-size: 0.7rem;
+    line-height: 1.7;
+    color: #4a5058;
+    white-space: pre-wrap;
+  }
+}
+
+/* ③ 创作团队 */
+.album-team {
+  margin: 0 0.6rem 0.6rem;
+  padding: 0.7rem 0.75rem;
+  border-radius: 0.85rem;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
+
+  &__label {
+    margin: 0;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #1f2329;
+  }
+
+  &__member {
+    margin: 0.42rem 0 0;
+    display: flex;
+    align-items: center;
+    gap: 0.28rem;
+    font-size: 0.66rem;
+    color: #6b7078;
+
+    img {
+      width: 1.2rem;
+      height: 1.2rem;
+      border-radius: 50%;
+      flex: none;
+      object-fit: cover;
+      background: #f0f2f5;
+    }
+  }
 }
 
 .media-container {

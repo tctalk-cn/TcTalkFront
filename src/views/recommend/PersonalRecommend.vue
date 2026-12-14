@@ -2,12 +2,11 @@
   <div class="personal-recommend-container">
     <Title title="你的专属推荐" :show-arrow="true"/>
     <swiper
-        ref="swiperRef"
         :slidesPerView="1"
         :spaceBetween="5"
         :autoHeight="true"
         :modules="modules"
-        @slide-change="onSlideChange">
+        @swiper="onSwiper">
       <!-- 专属推荐专辑列表 -->
       <swiper-slide
           v-for="(group, groupIndex) in groupedAlbums"
@@ -27,16 +26,18 @@
         </div>
       </swiper-slide>
     </swiper>
-    <div v-if="!isLastSlide" class="more-listen-next-button" @click="slideNext">
-      换一批<van-icon name="arrow" size="10"/>
+    <!-- 始终可点：本地还有未翻的组就先翻页，翻完再向后端要新一批，只有后端确认没货才隐藏 -->
+    <div v-if="!noMore" class="more-listen-next-button" @click="handleNextBatch">
+      {{ loadingMore ? '加载中' : '换一批' }}<van-icon name="arrow" size="10"/>
     </div>
   </div>
 </template>
 <script setup lang="ts">
 import Title from "@/components/common/Title.vue";
-import {computed, onMounted, ref, watch} from "vue";
+import {computed, nextTick, onMounted, ref, watch} from "vue";
 import {Swiper, SwiperSlide} from 'swiper/vue';
 import 'swiper/css';
+import {showToast} from "vant";
 import {useRecallStore} from "@/stores/recall_store.ts";
 import {useAudioPlayerStore} from "@/stores/audio_player_store.ts";
 import {AlbumForRecallResp} from "@/models/album.ts";
@@ -45,11 +46,25 @@ import AlbumCard from "@/components/common/AlbumCard.vue";
 const modules: any[] = [];
 const props = defineProps<{albums?: AlbumForRecallResp[]}>();
 
+/** 每次向后端要一批的条数：3 条一组，一次补 9 条（3 组），减少请求次数 */
+const BATCH_SIZE = 9;
+
 const {recommendForUserTopK} = useRecallStore();
 const player = useAudioPlayerStore();
-const swiperRef = ref<any>(null);
+/**
+ * Swiper 11 的 Vue 组件没有 expose 实例，模板 ref 上拿不到 .swiper，
+ * 必须通过 @swiper 事件拿到真实实例，否则 slideNext/slideTo 全是空操作。
+ */
+const swiperInstance = ref<any>(null);
+const onSwiper = (s: any) => {
+  swiperInstance.value = s;
+};
 const recommendAlbums = ref<AlbumForRecallResp[]>([]);
-const isLastSlide = ref(false);
+/** 后端批次号：首屏 0，每换一批 +1 */
+const batch = ref(0);
+const loadingMore = ref(false);
+/** 后端已无新内容（整库都看过了），避免反复请求 */
+const noMore = ref(false);
 
 // 每页显示 3 个
 const groupedAlbums = computed(() => {
@@ -60,10 +75,12 @@ const groupedAlbums = computed(() => {
   return result;
 });
 watch(() => props.albums, (albums) => {
-  if (albums) recommendAlbums.value = albums;
+  recommendAlbums.value = albums ? [...albums] : [];
+  batch.value = 0;
+  noMore.value = false;
 }, {immediate: true});
 onMounted(async () => {
-  if (props.albums) return;
+  if (props.albums?.length) return;
   try {
     recommendAlbums.value = (await recommendForUserTopK(9)) || [];
   } catch (e) {
@@ -72,11 +89,48 @@ onMounted(async () => {
   }
 });
 
-// 当 slide 发生变化时，更新 isLastSlide 状态
-const onSlideChange = (swiper: any) => {
-  isLastSlide.value = swiper.activeIndex >= swiper.slides.length - 1;
+/**
+ * 换一批：
+ * 1. 本地还有没翻到的组时先翻页（秒切，不打接口）；
+ * 2. 已翻到末尾时带上已展示的 albumId 请求后端下一批，追加后跳到新的一组。
+ */
+const handleNextBatch = async () => {
+  const swiper = swiperInstance.value;
+  const lastGroupIndex = groupedAlbums.value.length - 1;
+  if (swiper && lastGroupIndex > 0 && swiper.activeIndex < lastGroupIndex) {
+    swiper.slideNext();
+    return;
+  }
+  if (loadingMore.value || noMore.value) return;
+  loadingMore.value = true;
+  try {
+    const seenIds = recommendAlbums.value.map(a => a.albumId).filter(Boolean);
+    const next = await recommendForUserTopK(BATCH_SIZE, seenIds, batch.value + 1) || [];
+    // 后端整库都看过后会回到第一页，这里把重复项挡掉，避免“换一批”出现同样的内容
+    const seenSet = new Set(seenIds.map(String));
+    const fresh = next.filter((a: AlbumForRecallResp) => a?.albumId != null && !seenSet.has(String(a.albumId)));
+    if (!fresh.length) {
+      noMore.value = true;
+      showToast('暂时没有更多了，稍后再来');
+      return;
+    }
+    batch.value += 1;
+    recommendAlbums.value = [...recommendAlbums.value, ...fresh];
+    await nextTick();
+    // 新增 slide 后必须 update()，否则 slideTo 的目标位置还没进 swiper 的 slide 索引
+    const s = swiperInstance.value;
+    if (s) {
+      s.update();
+      s.updateAutoHeight(0);
+      s.slideTo(lastGroupIndex + 1, 0);
+    }
+  } catch (e) {
+    console.warn('load next recommend batch failed', e);
+    showToast('换一批失败了，请稍后重试');
+  } finally {
+    loadingMore.value = false;
+  }
 };
-const slideNext = () => swiperRef.value?.swiper?.slideNext();
 const playAlbum = (album: AlbumForRecallResp) => {
   player.setPlaylist(recommendAlbums.value.map(a => ({
     id: a.albumId,

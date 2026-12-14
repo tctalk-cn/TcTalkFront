@@ -23,14 +23,20 @@ export async function useHomeFeed(topK = 9) {
 }
 
 /**
- * 猜你喜欢搜索
+ * 用户专属推荐
+ * @param topK 本批数量
+ * @param excludeAlbums 已展示过的专辑ID（换一批时传入，后端保证不重复）
+ * @param batch 批次号，首屏 0，之后每次换一批 +1
  */
-export async function useRecommendForUser(topK: number) {
+export async function useRecommendForUser(topK: number, excludeAlbums: Array<string | number> = [], batch = 0) {
     return await http.get<{
         code: number;
         message: string;
         data: AlbumForRecallResp[];
-    }>("/recall_api/album/recall/recommendForUserTopK/" + topK);
+    }>("/recall_api/album/recall/recommendForUserTopK/" + topK, {
+        excludeAlbums,
+        batch,
+    });
 }
 
 export async function useAlbumSimilarRecommend(albumCreatorMemberId: string, currentAlbumId: string, pageNum: number, pageSize: number) {

@@ -18,8 +18,8 @@
           @load="loadChannelAlbums"
       >
         <div v-if="channelAlbums.length" class="explore-grid">
-          <AlbumCard v-for="(album, index) in channelAlbums" :key="album.albumId" :album="album"
-                     :position="index + 1" :show-views-count="true" :show-subscription-count="true"/>
+          <ExploreAlbumCard v-for="(album, index) in channelAlbums" :key="album.albumId" :album="album"
+                            :position="index + 1" scene="home_channel"/>
         </div>
         <van-empty v-else-if="!channelLoading" description="该频道暂无内容"/>
       </van-list>
@@ -44,12 +44,18 @@
       <StreamerRecommend/>
       <!-- 突然爆火 -->
       <SuddenPopularRecommend :albums="feed?.suddenPopular"/>
-      <!-- 探索位 -->
+      <!-- 探索位：原生横向滚动，触控板/鼠标/手指都能滑；「更多」展开成网格看全部 -->
       <div v-if="feed?.explore?.length" class="explore-section">
-        <Title title="发现更多"/>
-        <div class="explore-grid">
-          <AlbumCard v-for="(album, index) in feed.explore" :key="album.albumId" :album="album"
-                     :position="index + 1" :show-views-count="true" :show-subscription-count="true"/>
+        <div class="explore-header">
+          <span class="explore-header__title">发现更多</span>
+          <button class="explore-header__more" type="button" @click="exploreExpanded = !exploreExpanded">
+            {{ exploreExpanded ? '收起' : '更多' }}
+            <van-icon :name="exploreExpanded ? 'arrow-up' : 'arrow'" size="0.7rem"/>
+          </button>
+        </div>
+        <div class="explore-scroller" :class="{'is-expanded': exploreExpanded}">
+          <ExploreAlbumCard v-for="(album, index) in feed.explore" :key="album.albumId" :album="album"
+                            :position="index + 1" scene="home_explore" class="explore-item"/>
         </div>
       </div>
       <!-- 信息流 -->
@@ -75,7 +81,7 @@ import PersonalRecommend from "@/views/recommend/PersonalRecommend.vue";
 import SuddenPopularRecommend from "@/views/recommend/SuddenPopularRecommend.vue";
 import RecommendForU from "@/views/recommend/RecommendForU.vue";
 import Title from "@/components/common/Title.vue";
-import AlbumCard from "@/components/common/AlbumCard.vue";
+import ExploreAlbumCard from "@/components/common/ExploreAlbumCard.vue";
 import AdSlot from "@/components/ad/AdSlot.vue";
 import {useRecallStore} from "@/stores/recall_store.ts";
 import {useChannelStore} from "@/stores/channel_store.ts";
@@ -164,6 +170,11 @@ onMounted(async () => {
 
 // 快捷分类入口 -> 独立分类页（路由只带英文 code）
 const openCategory = (code: string) => router.push(categoryPath(code));
+
+/**
+ * 探索位是否展开成网格：默认横向滚动，“更多”展开后能一次看到全部条目。
+ */
+const exploreExpanded = ref(false);
 </script>
 
 <style lang="scss">
@@ -207,6 +218,65 @@ const openCategory = (code: string) => router.push(categoryPath(code));
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 0.4rem;
     }
+  }
+
+  .explore-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.1rem 0.1rem 0.4rem;
+
+    &__title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #212121;
+    }
+
+    &__more {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.08rem;
+      padding: 0.12rem 0.45rem;
+      border: 0;
+      border-radius: 999px;
+      background: #f6f7f9;
+      color: #8d97a6;
+      font-size: 0.64rem;
+      line-height: 1.4;
+      cursor: pointer;
+
+      &:active {
+        background: #eef1f6;
+      }
+    }
+  }
+
+  /* 原生横向滚动：触控板、鼠标滚轮、手指滑动都能用，不依赖 Swiper 初始化 */
+  .explore-scroller {
+    display: flex;
+    gap: 0.4rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    padding-bottom: 0.1rem;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    &.is-expanded {
+      flex-wrap: wrap;
+      overflow-x: visible;
+    }
+  }
+
+  /* 一屏 3 张：宽度扣掉两个 gap */
+  .explore-item {
+    flex: 0 0 calc((100% - 0.8rem) / 3);
+    scroll-snap-align: start;
   }
 
   .explore-grid {

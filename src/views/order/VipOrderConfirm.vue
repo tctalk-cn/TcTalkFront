@@ -13,9 +13,9 @@
           :countdownText="countdownText"
       />
 
-      <OrderDurationCard :duration="orderForConfirm.orderVipExtDTO.duration"/>
+      <OrderDurationCard :duration="orderForConfirm.orderVipExtDTO?.duration"/>
 
-      <BenefitList :benefits="orderForConfirm.orderVipExtDTO.benefits" class="card benefit-list"/>
+      <BenefitList :benefits="orderForConfirm.orderVipExtDTO?.benefits || []" class="card benefit-list"/>
 
       <AutoRenewNotice v-if="showAutoRenew"
                        :renewPrice="orderForConfirm.orderVipExtDTO.renewPrice"
@@ -53,6 +53,7 @@ import OrderDurationCard from '@/views/order/components/OrderDurationCard.vue';
 import OrderPayBar from '@/views/order/components/OrderPayBar.vue';
 import OrderPayMethods from '@/views/order/components/OrderPayMethods.vue';
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
+import {isOk} from "@/utils/result.ts";
 
 const route = useRoute();
 const router = useRouter();
@@ -80,7 +81,7 @@ onMounted(async () => {
 
   const res = await findPendingVipOrderDetail(orderId, orderNo);
 
-  if (!res?.code || res?.code !== "200" || !res.data) {
+  if (!isOk(res) || !res.data) {
     showToast(res?.message || "获取订单明细失败，请重试");
     await router.replace("/orderCenter/orders");
     return;
@@ -173,7 +174,7 @@ const onSubmitOrder = async () => {
       bizType: 'PAY'
     });
 
-    if (reqRes?.code !== '200') {
+    if (!isOk(reqRes)) {
       showToast(reqRes?.message || '生成支付请求失败');
       return;
     }
@@ -189,7 +190,7 @@ const onSubmitOrder = async () => {
       bizType: 'PAY',
     });
 
-    if (payRes?.code !== '200') {
+    if (!isOk(payRes)) {
       showToast(payRes?.message || '创建支付单失败');
       return;
     }

@@ -88,7 +88,7 @@ import {computed, markRaw, onMounted, ref} from "vue";
 import {useProfileStore} from "@/stores/member_store.ts";
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {storeToRefs} from "pinia";
-import {Application, Balance, DownloadFour, Order, Phone, Right, SixPoints, Trophy, Vip, Wallet} from "@icon-park/vue-next";
+import {Application, Balance, DownloadFour, Order, Phone, Right, SixPoints, Vip} from "@icon-park/vue-next";
 import IconPark from "@/components/common/IconPark.vue";
 import {useRouter} from "vue-router";
 import ServiceSection from "@/views/member/components/ServiceSection.vue";
@@ -160,8 +160,8 @@ const navItems = ref([
   },
   {
     icon: "replay",
-    text: "稍后在看",
-    to: "/",
+    text: "稍后再看",
+    to: "/watchLater",
     badge: ""
   },
   {
@@ -219,9 +219,9 @@ const recommendServiceItems = ref([
     badge: ""
   },
   {
-    icon: "pending-payment",
+    icon: "balance-o",
     text: "我的钱包",
-    to: "/live/music",
+    to: "/wallet",
     badge: ""
   },
   {
@@ -274,10 +274,9 @@ const recommendServiceItems = ref([
   },
 ]);
 // 下面是"我的订单"、"积分商城"、"会员卡"等列表
+// 余额/积分已收进「我的钱包」聚合页，这里不再重复放两个资产入口
 const actionList = ref([
   {to: '/orderCenter/orders', icon: markRaw(Order), text: '我的订单', isLink: true, isSvg: true},
-  {to: '/balance', icon: markRaw(Wallet), text: '我的余额', isLink: true, isSvg: true},
-  {to: '/points', icon: markRaw(Trophy), text: '我的积分', isLink: true, isSvg: true},
   {to: '/shop', icon: markRaw(SixPoints), text: '积分商城', isLink: true, isSvg: true},
   {to: '/benefit', icon: markRaw(Balance), text: '我的权益', isLink: true, isSvg: true},
   {to: '/vipcard', icon: markRaw(Vip), text: '会员卡', isLink: true, isSvg: true},
@@ -446,14 +445,16 @@ onMounted(async () => {
     position: relative;
     z-index: 2;
     margin: 0.35rem 0.4rem 0;
-    padding: 0.4rem 0.45rem 0.45rem;
+    /* 底部留白要盖住方案卡的投影/浅色边，否则看着像被下一张卡压住 */
+    padding: 0.4rem 0.45rem 0.6rem;
     border-radius: 0.7rem;
     background: $surface;
     box-shadow: 0 0.18rem 0.5rem rgba(120, 40, 20, 0.12);
   }
 
   .info-data {
-    margin: 0.3rem 0.35rem 0;
+    /* 与上方会员，白卡拉开距离：原来 0.3rem 与会员卡底边几乎贴在一起 */
+    margin: 0.6rem 0.35rem 0;
     border-radius: 0.6rem;
     background: $surface;
     box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);

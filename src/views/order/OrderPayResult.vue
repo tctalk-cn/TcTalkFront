@@ -115,6 +115,7 @@ import { showToast } from "vant";
 import { PaymentRecord } from "@/models/pay_record.ts";
 import { MemberBenefit, VipOrderDTO } from "@/models/order.ts";
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
+import {isOk} from "@/utils/result.ts";
 
 const route = useRoute();
 const router = useRouter();
@@ -140,7 +141,7 @@ const fetchPayment = async () => {
   if (!paymentRecordId) return;
 
   const res = await findPayment(paymentRecordId);
-  if (!res?.code || res.code !== "200") {
+  if (!isOk(res)) {
     showToast(res?.message || "获取支付单失败");
     return;
   }
@@ -175,7 +176,7 @@ const startPolling = () => {
     if (!paymentRecordId) return;
 
     const res = await findPayment(paymentRecordId);
-    if (!res?.code || res.code !== "200") return;
+    if (!isOk(res)) return;
 
     paymentRecord.value = res.data;
 
@@ -225,7 +226,7 @@ const onGoMember = async () => {
   loadingBenefits.value = true;
   try {
     const res = await findVipOrderDetail(String(record.orderId), record.orderNo);
-    if (res?.code !== '200' || !res.data) {
+    if (!isOk(res) || !res.data) {
       showToast(res?.message || '暂未获取到权益信息');
       return;
     }
