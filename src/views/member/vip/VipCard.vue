@@ -2,34 +2,64 @@
   <div class="vip-card-page">
     <HeaderTop go-back="true" head-title="会员卡" go-back-url="/member"/>
 
-    <!-- 会员卡 -->
+    <!-- 会员卡：多类型会员可叠加，每类各一张卡；未开通时展示一张占位卡 -->
     <section class="card-wrap">
-      <div class="vip-card" :class="isVip ? 'is-active' : 'is-idle'">
+      <div v-if="!subscriptions.length" class="vip-card is-idle">
+        <span class="vip-card__sheen" aria-hidden="true"></span>
+        <span class="vip-card__watermark" aria-hidden="true">MEMBER</span>
         <div class="vip-card__head">
           <span class="vip-card__brand">TCTALK</span>
-          <span class="vip-card__tier">{{ isVip ? tierName : '未开通会员' }}</span>
+          <span class="vip-card__tier">未开通会员</span>
         </div>
+        <div class="vip-card__holder">
+          <span class="vip-card__holder-label">会员标识</span>
+          <p class="vip-card__no">{{ cardNo }}</p>
+        </div>
+        <div class="vip-card__meta">
+          <div class="vip-card__meta-item"><span>有效期至</span><b>—</b></div>
+          <div class="vip-card__meta-item"><span>剩余天数</span><b>—</b></div>
+          <div class="vip-card__meta-item"><span>自动续费</span><b>—</b></div>
+        </div>
+        <div class="vip-card__badge">
+          <IconPark :icon="Vip" :size="13" theme="outline" fill="currentColor"/>
+          <span>开通后解锁全部会员权益</span>
+        </div>
+      </div>
 
-        <p class="vip-card__no">NO. {{ cardNo }}</p>
-
+      <!-- subscriptionId 老数据可能为空，用分类+套餐兜底作 key -->
+      <div
+          v-for="sub in subscriptions"
+          :key="sub.subscriptionId ?? `${sub.categoryCode}-${sub.planId}`"
+          class="vip-card is-active"
+          :class="toneOf(sub)"
+      >
+        <span class="vip-card__sheen" aria-hidden="true"></span>
+        <span class="vip-card__watermark" aria-hidden="true">MEMBER</span>
+        <div class="vip-card__head">
+          <span class="vip-card__brand">TCTALK</span>
+          <span class="vip-card__tier">{{ tierNameOf(sub) }}</span>
+        </div>
+        <div class="vip-card__holder">
+          <span class="vip-card__holder-label">会员标识</span>
+          <p class="vip-card__no">{{ cardNo }}</p>
+        </div>
         <div class="vip-card__meta">
           <div class="vip-card__meta-item">
             <span>有效期至</span>
-            <b>{{ isVip ? endDateText || '—' : '—' }}</b>
+            <b>{{ endDateOf(sub) || '—' }}</b>
           </div>
           <div class="vip-card__meta-item">
             <span>剩余天数</span>
-            <b>{{ isVip ? `${model.remainDays} 天` : '—' }}</b>
+            <b>{{ sub.remainDays }} 天</b>
           </div>
           <div class="vip-card__meta-item">
             <span>自动续费</span>
-            <b>{{ isVip ? (model.autoRenew ? '已开启' : '未开启') : '—' }}</b>
+            <b>{{ sub.autoRenew ? '已开启' : '未开启' }}</b>
           </div>
         </div>
-
         <div class="vip-card__badge">
-          <IconPark :icon="Vip" :size="14" theme="filled" fill="currentColor"/>
-          <span>{{ isVip ? '会员权益生效中' : '开通后解锁全部会员权益' }}</span>
+          <IconPark :icon="Vip" :size="13" theme="filled" fill="currentColor"/>
+          <span>会员权益生效中</span>
         </div>
       </div>
     </section>
@@ -41,7 +71,9 @@
       </button>
       <div class="card-actions__sub">
         <button type="button" @click="copyCardNo">复制卡号</button>
+        <span class="card-actions__dot" aria-hidden="true"></span>
         <button type="button" @click="goProtocol">会员协议</button>
+        <span class="card-actions__dot" aria-hidden="true"></span>
         <button type="button" @click="goService">联系客服</button>
       </div>
     </section>
@@ -50,7 +82,7 @@
     <section class="benefits">
       <div class="section-title">
         <h3>我的权益</h3>
-        <span v-if="isVip">{{ model.planName || tierName }}</span>
+        <span v-if="isVip">{{ tierNames }}</span>
       </div>
       <div class="benefits-grid">
         <div v-for="(item, index) in benefits" :key="`${item.name}-${index}`" class="benefit-item">
@@ -68,7 +100,7 @@
       <div class="section-title"><h3>会员说明</h3></div>
       <ol>
         <li>会员权益自开通成功起生效，到期后未续费将自动失效。</li>
-        <li v-if="model.autoRenew">当前已开启自动续费，如需关闭请前往「服务中心 - 支付与退款」联系客服处理。</li>
+        <li v-if="hasAutoRenew">当前已开启自动续费，如需关闭请前往「服务中心 - 支付与退款」联系客服处理。</li>
         <li v-else>当前未开启自动续费，到期前续费可继续享受会员权益。</li>
         <li>虚拟会员服务一经开通，非服务不可用等特殊情况不支持退款，请确认后再购买。</li>
       </ol>
@@ -77,7 +109,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onMounted, reactive, ref} from 'vue'
+import {computed, onMounted, ref} from 'vue'
 import {storeToRefs} from 'pinia'
 import {useRouter} from 'vue-router'
 import {showToast} from 'vant'
@@ -87,7 +119,7 @@ import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import IconPark from '@/components/common/IconPark.vue'
 import {Pages} from '@/router/pages.ts'
 import {useProfileStore} from '@/stores/member_store.ts'
-import {useMemberVipCurrent} from '@/api/member/member_api.ts'
+import {useMemberVipCurrent, useMemberVipList} from '@/api/member/member_api.ts'
 import type {MemberVipCurrent} from '@/models/member_vip.ts'
 
 interface BenefitItem {
@@ -112,21 +144,18 @@ const {listEnabledPlanCategory} = profileStore
 const {memberInfo} = storeToRefs(profileStore)
 
 const loading = ref(true)
+/** 全部生效中的订阅：一张会员卡对应一条订阅；未登录/无会员时为空数组 */
+const subscriptions = ref<MemberVipCurrent[]>([])
 const benefits = ref<BenefitItem[]>(DEFAULT_BENEFITS)
-const model = reactive<MemberVipCurrent>({
-    vip: false,
-    remainDays: 0,
-    autoRenew: false,
-})
 
-const isVip = computed(() => model.vip)
+const isVip = computed(() => subscriptions.value.length > 0)
+// 任一张卡开启自动续费，说明文案即按"已开启"展示
+const hasAutoRenew = computed(() => subscriptions.value.some((sub) => sub.autoRenew))
 
-const tierName = computed(() => {
-    if (model.planName) return model.planName
-    const code = (model.categoryCode || '').toUpperCase()
-    if (code === 'SVIP') return '超级会员'
-    if (code === 'KIDS') return '儿童会员'
-    return '会员'
+// 多张叠加卡时，标题展示各类型档位，避免只显示其中一张的名字让人以为只有一个会员
+const tierNames = computed(() => {
+    const names = subscriptions.value.map(tierNameOf).filter(Boolean)
+    return Array.from(new Set(names)).join(' / ')
 })
 
 const cardNo = computed(() => {
@@ -142,10 +171,34 @@ const toDate = (v?: string | number | null): Date | null => {
     return isNaN(d.getTime()) ? null : d
 }
 
-const endDateText = computed(() => {
-    const d = toDate(model.endTime)
+/** 单张卡的有效期文案：后端 startTime/endTime 可能是 ISO 串或时间戳，统一走 toDate 兼容 */
+const endDateOf = (sub: MemberVipCurrent) => {
+    const d = toDate(sub.endTime)
     return d ? format(d, 'yyyy-MM-dd') : ''
-})
+}
+
+// 档位名以分类编码为准，套餐名兜底（老数据可能查不到分类配置）
+const tierNameOf = (sub: MemberVipCurrent) => {
+    if (sub.planName) return sub.planName;
+    const code = (sub.categoryCode || '').toUpperCase();
+    if (code === 'SVIP') return '超级会员';
+    if (code === 'KIDS') return '儿童会员';
+    if (code === 'VIP') return 'VIP 会员';
+    return '会员';
+}
+
+// 卡面配色按会员分类分档，但都收敛在品牌橙的同一色系内，避免和全站色调割裂。
+// 未知分类回落到默认橙色基调（tone-vip 的样式即 .vip-card.is-active 默认值）。
+const toneOf = (sub: MemberVipCurrent) => {
+    const code = (sub.categoryCode || '').toUpperCase();
+    if (sub.planName) {
+        if (code === 'SVIP') return 'tone-svip';
+        if (code === 'KIDS') return 'tone-kids';
+    }
+    if (code === 'SVIP') return 'tone-svip';
+    if (code === 'KIDS') return 'tone-kids';
+    return 'tone-vip';
+}
 
 /** 解析订阅携带的权益快照，解析不出时回落到默认权益 */
 const parseBenefits = (json?: string | null) => {
@@ -165,19 +218,31 @@ const parseBenefits = (json?: string | null) => {
     }
 }
 
-const fetchCurrent = async () => {
+/**
+ * 加载全部生效中的会员订阅。
+ * 历史坑点：这里原来调 /subscription/current，后端只取到期最晚的一条，
+ * 用户叠加买了多类会员时页面只能展示一张卡，因此改用 list-current 列表接口。
+ */
+const fetchSubscriptions = async () => {
     loading.value = true
     try {
-        const {data} = await useMemberVipCurrent()
-        if (data) {
-            Object.assign(model, data)
-            const parsed = parseBenefits(data.benefitsJson)
-            if (parsed.length) {
-                benefits.value = parsed
-            }
+        const {data} = await useMemberVipList()
+        subscriptions.value = Array.isArray(data) ? data : []
+        // 权益合并去重：多张卡各自带一份快照，统一汇总到"我的权益"
+        const merged = subscriptions.value.flatMap((sub) => parseBenefits(sub.benefitsJson))
+        const unique = merged.filter((item, i) => merged.findIndex((x) => x.name === item.name) === i)
+        if (unique.length) {
+            benefits.value = unique
         }
     } catch (e) {
-        console.warn('获取会员状态失败', e)
+        // 后端未部署列表接口时退回单条，至少展示到期最晚的那一个身份
+        console.warn('获取会员订阅列表失败，回退单条接口', e)
+        try {
+            const {data} = await useMemberVipCurrent()
+            subscriptions.value = data?.vip ? [data] : []
+        } catch (err) {
+            subscriptions.value = []
+        }
     } finally {
         loading.value = false
     }
@@ -186,7 +251,8 @@ const fetchCurrent = async () => {
 const goPlans = async () => {
     try {
         const cats = await listEnabledPlanCategory()
-        const code = model.categoryCode
+        // 有多类会员时，续费优先指向最近到期的那一类（列表按到期倒序，取最后一条）
+        const code = subscriptions.value[subscriptions.value.length - 1]?.categoryCode
         const target = (cats || []).find((c) => c.categoryCode === code) || (cats || [])[0]
         if (target) {
             router.push({
@@ -224,7 +290,7 @@ const goService = () => {
     router.push('/service')
 }
 
-onMounted(fetchCurrent)
+onMounted(fetchSubscriptions)
 </script>
 
 <style lang="scss" scoped>
@@ -232,40 +298,143 @@ onMounted(fetchCurrent)
     min-height: 100vh;
     padding-bottom: 1.5rem;
     background: var(--body-bg, #f5f5f5);
+    /* 顶部一层暖色渐隐背景，让会员卡浮在品牌色上，和「我的」页顶部呼应 */
+    background-image: linear-gradient(180deg, rgba($brand-400, 0.16) 0%, rgba($brand-400, 0) 40%);
+    background-repeat: no-repeat;
 }
 
 .card-wrap {
-    padding: 0.6rem 0.6rem 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    padding: 0.9rem 0.6rem 0;
 }
 
 .vip-card {
     position: relative;
     overflow: hidden;
-    padding: 0.9rem 1rem 0.85rem;
-    border-radius: 0.9rem;
-    color: #fff;
-    box-shadow: 0 0.25rem 0.7rem rgba(91, 61, 0, 0.25);
+    box-sizing: border-box;
+    min-height: 8.6rem;
+    padding: 0.95rem 1.05rem 0.9rem;
+    display: flex;
+    flex-direction: column;
+    border-radius: 0.95rem;
+    color: var(--fg);
 
-    &::after {
-        content: '';
-        position: absolute;
-        right: -1.6rem;
-        top: -1.6rem;
-        width: 5.4rem;
-        height: 5.4rem;
-        border-radius: 50%;
-        background: rgba(255, 255, 255, 0.08);
+    /* 卡面主色收敛在品牌色系；浅/深卡靠下面这套令牌整体换肤，
+       tone-vip/tone-svip/tone-kids/is-idle 各自覆盖，避免硬编码白色导致浅卡看不见字 */
+    --c1: #ff9a52;
+    --c2: #f0603c;
+    --sheen: rgba(255, 255, 255, 0.5);
+    --accent: #ffe9c2;
+    --accent-text: #fff3d6;
+    --fg: #ffffff;
+    --fg-dim: rgba(255, 255, 255, 0.62);
+    --glass: rgba(255, 255, 255, 0.16);
+    --glass-line: rgba(255, 255, 255, 0.22);
+    --wm: rgba(255, 255, 255, 0.16);
+    --glow: rgba(217, 67, 44, 0.28);
+    --edge: transparent;
+    --no-shadow: 0 0.05rem 0.1rem rgba(120, 40, 10, 0.18);
+
+    background: linear-gradient(135deg, var(--c1) 0%, var(--c2) 100%);
+    border: 1px solid var(--edge);
+    box-shadow: 0 0.5rem 1.1rem var(--glow);
+
+    /* ===== 普通 VIP：象牙白 + 香槟金描边，浅色高级会员卡 ===== */
+    &.tone-vip {
+        --c1: #fffdf8;
+        --c2: #f5e9d2;
+        --sheen: rgba(255, 255, 255, 0.9);
+        --accent: #{$gold-600};
+        --accent-text: #7a5a22;
+        --fg: #4a371d;
+        --fg-dim: rgba(90, 66, 30, 0.55);
+        --glass: rgba(201, 162, 94, 0.12);
+        --glass-line: rgba(201, 162, 94, 0.32);
+        --wm: rgba(184, 134, 59, 0.14);
+        --glow: rgba(184, 134, 59, 0.2);
+        --edge: rgba(201, 162, 94, 0.5);
+        --no-shadow: none;
     }
 
-    &.is-active {
-        background: linear-gradient(135deg, #3a3327 0%, #5b4a2a 55%, #2f2a22 100%);
+    /* ===== 超级会员 SVIP：黑金金属，深色奢华 ===== */
+    &.tone-svip {
+        --c1: #2b2721;
+        --c2: #141108;
+        --sheen: rgba(255, 224, 160, 0.22);
+        --accent: #f3d488;
+        --accent-text: #f3d488;
+        --fg: #f6e8c6;
+        --fg-dim: rgba(246, 232, 198, 0.6);
+        --glass: rgba(255, 255, 255, 0.08);
+        --glass-line: rgba(243, 212, 136, 0.26);
+        --wm: rgba(243, 212, 136, 0.12);
+        --glow: rgba(0, 0, 0, 0.42);
+        --edge: rgba(243, 212, 136, 0.32);
+        --no-shadow: 0 0.05rem 0.12rem rgba(0, 0, 0, 0.45);
     }
 
+    /* ===== 儿童会员 KIDS：亮暖橙，活泼 ===== */
+    &.tone-kids {
+        --c1: #ffb45c;
+        --c2: #ff7a45;
+        --sheen: rgba(255, 255, 255, 0.6);
+        --accent: #fff5dc;
+        --accent-text: #fff7e6;
+        --fg: #ffffff;
+        --fg-dim: rgba(255, 255, 255, 0.74);
+        --glass: rgba(255, 255, 255, 0.2);
+        --glass-line: rgba(255, 255, 255, 0.3);
+        --wm: rgba(255, 255, 255, 0.18);
+        --glow: rgba(240, 120, 60, 0.32);
+        --no-shadow: 0 0.05rem 0.1rem rgba(150, 60, 10, 0.16);
+    }
+
+    /* ===== 未开通：淡暖底占位，仍属品牌色族，不冷调割裂 ===== */
     &.is-idle {
-        background: linear-gradient(135deg, #6b7280 0%, #4b5563 100%);
+        --c1: #fff6ef;
+        --c2: #ffe7d9;
+        --sheen: rgba(255, 255, 255, 0.8);
+        --accent: #{$brand-600};
+        --accent-text: #{$brand-700};
+        --fg: #{$brand-700};
+        --fg-dim: rgba(185, 58, 36, 0.5);
+        --glass: rgba(238, 91, 63, 0.07);
+        --glass-line: rgba(238, 91, 63, 0.16);
+        --wm: rgba(185, 58, 36, 0.1);
+        --glow: rgba(217, 67, 44, 0.1);
+        --edge: rgba(238, 91, 63, 0.18);
+        --no-shadow: none;
+    }
+
+    &__sheen {
+        position: absolute;
+        top: -45%;
+        left: -10%;
+        width: 70%;
+        height: 180%;
+        transform: rotate(18deg);
+        background: radial-gradient(ellipse at center, var(--sheen), transparent 70%);
+        opacity: 0.5;
+        pointer-events: none;
+    }
+
+    &__watermark {
+        position: absolute;
+        right: 0.7rem;
+        bottom: 0.45rem;
+        font-size: 1.5rem;
+        font-weight: 800;
+        font-style: italic;
+        letter-spacing: 0.14em;
+        color: var(--wm);
+        pointer-events: none;
     }
 
     &__head {
+        position: relative;
+        z-index: 1;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -273,17 +442,32 @@ onMounted(fetchCurrent)
     }
 
     &__brand {
-        font-size: 0.85rem;
-        font-weight: 700;
-        letter-spacing: 0.14em;
-        color: #ffd98a;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.32rem;
+        font-size: 0.9rem;
+        font-weight: 800;
+        letter-spacing: 0.16em;
+        color: var(--accent);
+
+        &::before {
+            content: '';
+            width: 0.34rem;
+            height: 0.34rem;
+            border-radius: 50%;
+            background: var(--accent);
+            box-shadow: 0 0 0 0.12rem color-mix(in srgb, var(--accent) 26%, transparent);
+        }
     }
 
     &__tier {
-        padding: 0.1rem 0.45rem;
+        padding: 0.14rem 0.5rem;
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.16);
+        background: var(--glass);
+        border: 1px solid var(--glass-line);
+        color: var(--accent-text);
         font-size: 0.58rem;
+        font-weight: 600;
         line-height: 1.5;
         max-width: 60%;
         white-space: nowrap;
@@ -291,35 +475,63 @@ onMounted(fetchCurrent)
         text-overflow: ellipsis;
     }
 
+    &__holder {
+        position: relative;
+        z-index: 1;
+        margin-top: 0.95rem;
+    }
+
+    &__holder-label {
+        display: block;
+        font-size: 0.5rem;
+        letter-spacing: 0.18em;
+        color: var(--fg-dim);
+    }
+
     &__no {
-        margin: 0.7rem 0 0;
-        font-size: 1rem;
-        font-weight: 600;
-        letter-spacing: 0.12em;
-        color: rgba(255, 255, 255, 0.92);
+        margin: 0.16rem 0 0;
+        font-size: 1.06rem;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        font-variant-numeric: tabular-nums;
+        font-family: 'DIN Alternate', 'Bahnschrift', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+        color: var(--fg);
+        text-shadow: var(--no-shadow);
     }
 
     &__meta {
+        position: relative;
+        z-index: 1;
         display: flex;
-        gap: 0.6rem;
-        margin-top: 0.75rem;
+        gap: 0.4rem;
+        margin-top: auto;
+        padding: 0.5rem 0.55rem;
+        border-radius: 0.6rem;
+        background: var(--glass);
+        border: 1px solid var(--glass-line);
     }
 
     &__meta-item {
         flex: 1;
         min-width: 0;
 
+        & + & {
+            padding-left: 0.4rem;
+            border-left: 1px solid var(--glass-line);
+        }
+
         span {
             display: block;
-            font-size: 0.55rem;
-            color: rgba(255, 255, 255, 0.65);
+            font-size: 0.52rem;
+            color: var(--fg-dim);
         }
 
         b {
             display: block;
-            margin-top: 0.15rem;
-            font-size: 0.7rem;
-            font-weight: 600;
+            margin-top: 0.16rem;
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: var(--fg);
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -327,15 +539,19 @@ onMounted(fetchCurrent)
     }
 
     &__badge {
+        position: relative;
+        z-index: 1;
+        align-self: flex-start;
         display: inline-flex;
         align-items: center;
-        gap: 0.2rem;
-        margin-top: 0.75rem;
-        padding: 0.1rem 0.4rem;
+        gap: 0.24rem;
+        margin-top: 0.6rem;
+        padding: 0.14rem 0.5rem;
         border-radius: 999px;
-        background: rgba(255, 217, 138, 0.16);
-        color: #ffd98a;
-        font-size: 0.55rem;
+        background: color-mix(in srgb, var(--accent) 18%, transparent);
+        color: var(--accent-text);
+        font-size: 0.56rem;
+        font-weight: 600;
         line-height: 1.6;
     }
 }
@@ -345,39 +561,53 @@ onMounted(fetchCurrent)
 
     &__primary {
         width: 100%;
-        height: 2.2rem;
+        height: 2.3rem;
         border: none;
         border-radius: 999px;
-        background: linear-gradient(135deg, #ffe08a 0%, #ffca4d 100%);
-        color: #5a3d00;
-        font-size: 0.8rem;
+        background: $brand-gradient;
+        color: #fff;
+        font-size: 0.82rem;
         font-weight: 700;
+        letter-spacing: 0.04em;
+        box-shadow: 0 0.4rem 0.8rem rgba(217, 67, 44, 0.28);
+        transition: transform $transition-time-fast ease, opacity $transition-time-fast ease;
 
         &:active {
-            opacity: 0.85;
+            transform: scale(0.98);
+            opacity: 0.92;
         }
 
         &:disabled {
             opacity: 0.6;
+            box-shadow: none;
         }
     }
 
     &__sub {
         display: flex;
+        align-items: center;
         justify-content: center;
-        gap: 1.4rem;
-        margin-top: 0.5rem;
+        gap: 0.55rem;
+        margin-top: 0.6rem;
 
         button {
             border: none;
             background: transparent;
             color: var(--text-secondary, #888);
-            font-size: 0.62rem;
+            font-size: 0.64rem;
             line-height: 1.6;
 
             &:active {
-                opacity: 0.6;
+                color: $brand-500;
             }
+        }
+
+        .card-actions__dot {
+            width: 0.18rem;
+            height: 0.18rem;
+            border-radius: 50%;
+            background: var(--text-secondary, #cfcfcf);
+            opacity: 0.7;
         }
     }
 }
@@ -386,26 +616,43 @@ onMounted(fetchCurrent)
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    padding: 0 0.1rem 0.35rem;
+    padding: 0 0.1rem 0.4rem;
 
     h3 {
+        position: relative;
         margin: 0;
+        padding-left: 0.5rem;
         color: var(--text, #333);
-        font-size: 0.8rem;
-        font-weight: 600;
+        font-size: 0.82rem;
+        font-weight: 700;
+
+        /* 左侧品牌色小竖条，给分组标题一点结构感 */
+        &::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 0.16rem;
+            height: 0.82em;
+            border-radius: 2px;
+            background: $brand-gradient;
+        }
     }
 
     span {
-        color: var(--text-secondary, #999);
+        color: $brand-500;
         font-size: 0.58rem;
+        font-weight: 600;
     }
 }
 
 .benefits {
-    margin: 0.5rem 0.6rem 0;
-    padding: 0.55rem 0.6rem 0.5rem;
+    margin: 0.7rem 0.6rem 0;
+    padding: 0.65rem 0.6rem 0.55rem;
     border-radius: 0.8rem;
     background: var(--module-bg, #fff);
+    box-shadow: 0 0.15rem 0.5rem rgba(31, 35, 41, 0.04);
 }
 
 .benefits-grid {
@@ -419,23 +666,24 @@ onMounted(fetchCurrent)
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.18rem;
-    padding: 0.3rem 0.1rem;
+    gap: 0.2rem;
+    padding: 0.35rem 0.1rem;
 
     &__icon {
         display: flex;
         align-items: center;
         justify-content: center;
-        width: 1.9rem;
-        height: 1.9rem;
-        border-radius: 50%;
-        background: rgba(255, 202, 77, 0.16);
-        color: #c8912a;
+        width: 2rem;
+        height: 2rem;
+        border-radius: 0.65rem;
+        background: linear-gradient(135deg, rgba($brand-400, 0.16), rgba($brand-500, 0.1));
+        color: $brand-500;
     }
 
     &__name {
         color: var(--text, #333);
         font-size: 0.62rem;
+        font-weight: 500;
         line-height: 1.3;
         text-align: center;
     }
@@ -449,24 +697,29 @@ onMounted(fetchCurrent)
 }
 
 .vip-notes {
-    margin: 0.5rem 0.6rem 0;
-    padding: 0.55rem 0.7rem 0.7rem;
+    margin: 0.7rem 0.6rem 0;
+    padding: 0.65rem 0.7rem 0.7rem;
     border-radius: 0.8rem;
     background: var(--module-bg, #fff);
+    box-shadow: 0 0.15rem 0.5rem rgba(31, 35, 41, 0.04);
 
     ol {
         margin: 0.2rem 0 0;
-        padding-left: 0.9rem;
+        padding-left: 0.95rem;
     }
 
     li {
         color: var(--text-secondary, #777);
         font-size: 0.6rem;
-        line-height: 1.7;
+        line-height: 1.75;
+
+        &::marker {
+            color: $brand-400;
+        }
     }
 }
 
 :global(#root-body.dark) .benefit-item__icon {
-    background: rgba(255, 202, 77, 0.1);
+    background: rgba($brand-500, 0.14);
 }
 </style>

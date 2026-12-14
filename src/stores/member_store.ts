@@ -5,7 +5,7 @@ import {
     useMemberStatisticsInfo, useResetBirthday,
     useResetGender, useResetNickname,
     useResetSignature, useResetUsername, useUploadAvatar,
-    useResetSchool, useResetCity, useResetJob,
+    useResetSchool, useResetCity, useResetJob, useResetPhone,
     useMemberById, useMemberStatisticsInfoById,
     useAddMemberFollowed, useDeleteMemberFollowed, useIsMemberFollowed,
     useQueryTransactionStatistics
@@ -74,7 +74,7 @@ export const useProfileStore = defineStore(
         getters: {
             isLogin: (state) => !!state.token,
             getAvatarUrl: (state) => state.memberInfo?.avatarUrl || nofaceImage,
-            getNickname: (state) => state.memberInfo?.nickname || "暂未设置",
+            getNickname: (state) => state.memberInfo?.nickname || "未设置昵称",
             getUsername: (state) => state.memberInfo?.username || "登录/注册",
             getGender: (state) => {
                 const gender = state.memberInfo?.gender;
@@ -159,7 +159,8 @@ export const useProfileStore = defineStore(
             // loadMemberInfo 加载用户信息
             async loadMemberInfo() {
                 const data = await useMemberInfo();
-                this.memberInfo = data.data;
+                // 接口空响应（data 为 null）时保留本地默认结构，避免把已有字段整体清空导致页面全量占位
+                this.memberInfo = {...this.memberInfo, ...(data?.data || {})};
             },
             // 获取会员统计信息
             async getMemberStatistics() {
@@ -193,9 +194,10 @@ export const useProfileStore = defineStore(
                 }, 200);
             },
 
-            changePhone(phone: string) {
-                this.showAlert = true;
-                this.alertText = '请在手机APP中设置';
+            // 重置手机号：保存成功后回写本地资料，避免返回上一页仍是旧号码
+            async resetPhone(phone: string) {
+                await useResetPhone(phone);
+                this.memberInfo.phone = phone;
             },
 
             // 上传头像

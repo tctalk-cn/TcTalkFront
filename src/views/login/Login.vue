@@ -135,6 +135,39 @@
             <span>{{ submitting ? "登录中…" : "登 录" }}</span>
           </button>
         </form>
+
+        <!-- 第三方登录：仅渲染后端已配置好的渠道，避免出现点了没反应的入口 -->
+        <div v-if="oauthAvailable" class="oauth-block">
+          <div class="oauth-divider"><span>其他登录方式</span></div>
+          <div class="oauth-buttons">
+            <button
+                v-if="oauthProviders.wechat"
+                type="button"
+                class="oauth-btn wechat"
+                :disabled="!!oauthLoading"
+                @click="handleOAuthLogin('wechat')"
+            >
+              <span class="oauth-badge">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9.2 4C5.2 4 2 6.6 2 9.8c0 1.8 1 3.4 2.6 4.5l-.6 2 2.3-1.2c.9.3 1.9.4 2.9.4h.5a6 6 0 0 1-.2-1.6c0-3.4 3.2-6.1 7.1-6.1h.6C16.4 5.6 13.1 4 9.2 4Zm-2.5 3.4a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8Zm5 0a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8Z"/>
+                  <path d="M22 13.8c0-2.7-2.6-4.9-5.9-4.9s-5.9 2.2-5.9 4.9 2.6 4.9 5.9 4.9c.7 0 1.4-.1 2-.3l1.9 1-.5-1.7c1.5-.9 2.5-2.3 2.5-3.9Zm-7.8-1.5a.8.8 0 1 1 0 1.5.8.8 0 0 1 0-1.5Zm3.9 0a.8.8 0 1 1 0 1.5.8.8 0 0 1 0-1.5Z"/>
+                </svg>
+              </span>
+              <span>{{ oauthLoading === "wechat" ? "跳转中…" : "微信登录" }}</span>
+            </button>
+
+            <button
+                v-if="oauthProviders.alipay"
+                type="button"
+                class="oauth-btn alipay"
+                :disabled="!!oauthLoading"
+                @click="handleOAuthLogin('alipay')"
+            >
+              <span class="oauth-badge">支</span>
+              <span>{{ oauthLoading === "alipay" ? "跳转中…" : "支付宝登录" }}</span>
+            </button>
+          </div>
+        </div>
       </section>
 
       <p class="footer-tip">登录遇到问题？请联系客服或管理员重置账号</p>
@@ -143,12 +176,13 @@
 </template>
 
 <script setup lang="ts">
-import {onMounted, nextTick, reactive, ref} from "vue";
+import {computed, onMounted, nextTick, reactive, ref} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import {showToast} from "vant";
 import {Pages} from "@/router/pages.ts";
 import {useProfileStore} from "@/stores/member_store.ts";
 import {useCaptcha, useLogin} from "@/api/login/login_api.ts";
+import {useOAuthAuthorizeUrl, useOAuthProviders, type OAuthProvider} from "@/api/login/oauth_api.ts";
 
 const REMEMBER_KEY = "tctalk:login:account";
 
@@ -171,6 +205,57 @@ const errors = reactive({
   password: "",
   captcha: "",
 });
+
+// 第三方登录渠道可用性：由后端配置决定，未配置的渠道不渲染
+const oauthProviders = reactive<Record<OAuthProvider, boolean>>({wechat: false, alipay: false});
+// 正在跳转的渠道，用于禁用按钮并给出"跳转中"反馈
+const oauthLoading = ref<OAuthProvider | "">("");
+const oauthAvailable = computed(() => oauthProviders.wechat || oauthProviders.alipay);
+
+/**
+ * 探测可用渠道。
+ * 第三方登录属于增强能力：接口失败时静默降级为只用账号密码登录，不打扰用户。
+ */
+const loadOAuthProviders = async () => {
+  try {
+    const result = await useOAuthProviders();
+    if (result && String(result.code) === "200" && result.data) {
+      oauthProviders.wechat = Boolean(result.data.wechat);
+      oauthProviders.alipay = Boolean(result.data.alipay);
+    }
+  } catch (error) {
+    console.warn("获取第三方登录渠道失败", error);
+  }
+};
+
+/**
+ * 跳转渠道授权页。
+ * 地址由后端生成（含 state 与回调），前端只负责导航，不接触任何渠道凭证。
+ */
+const handleOAuthLogin = async (provider: OAuthProvider) => {
+  if (oauthLoading.value) return;
+  oauthLoading.value = provider;
+  // 成功跳转后页面即将卸载，不能让 finally 把按钮复位成可点，否则会重复发起授权
+  let redirecting = false;
+  try {
+    const redirect = typeof route.query.redirect === "string" && route.query.redirect.startsWith("/")
+        ? route.query.redirect
+        : "";
+    const result = await useOAuthAuthorizeUrl(provider, redirect);
+    if (result && String(result.code) === "200" && result.data?.url) {
+      redirecting = true;
+      window.location.href = result.data.url;
+      return;
+    }
+    showToast({message: result?.message || "该登录方式暂不可用", position: "top"});
+  } catch (error: any) {
+    showToast({message: error?.message || "网络异常，请稍后重试", position: "top"});
+  } finally {
+    if (!redirecting) {
+      oauthLoading.value = "";
+    }
+  }
+};
 
 const router = useRouter();
 const route = useRoute();
@@ -292,6 +377,8 @@ onMounted(async () => {
   }
 
   await refreshCaptcha();
+  // 与验证码并行探测渠道，失败不影响主流程
+  void loadOAuthProviders();
   await nextTick();
   // 有记住的账号就直接聚焦到密码，减少一次点击
   if (!account.value) {
@@ -615,5 +702,93 @@ onMounted(async () => {
   font-size: 11px;
   color: #a9aeb8;
   text-align: center;
+}
+
+/* 第三方登录 */
+.oauth-block {
+  margin-top: 18px;
+}
+
+.oauth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: #b0b5bf;
+
+  &::before,
+  &::after {
+    flex: 1;
+    height: 1px;
+    content: "";
+    background: #eef0f3;
+  }
+}
+
+.oauth-buttons {
+  display: grid;
+  /* 只开一个渠道时按钮自动占满整行，不用留半个空位 */
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.oauth-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #3a3f47;
+  background: #fff;
+  border: 1px solid #eef0f3;
+  border-radius: 14px;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+
+  &:active:not(:disabled) {
+    transform: scale(0.99);
+    background: #fafbfc;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+  }
+
+  .oauth-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    border-radius: 50%;
+  }
+
+  &.wechat {
+    .oauth-badge {
+      background: #22c55e;
+    }
+
+    svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    path {
+      fill: #fff;
+    }
+  }
+
+  &.alipay {
+    .oauth-badge {
+      background: #1677ff;
+    }
+  }
 }
 </style>

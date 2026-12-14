@@ -2,65 +2,68 @@
   <div class="phone-page">
     <HeaderTop head-title="设置手机号" go-back="true"/>
 
-    <section class="phone-form">
-      <section class="phone-form__body">
-        <input
-            type="tel"
-            placeholder="请输入手机号"
-            :class="{ 'phone-form__input--error': isInvalid }"
-            v-model="phone"
-            @input="validatePhone"
-        />
-        <div>
-          <p v-if="showTips">手机号将用于登录和身份验证</p>
-          <p v-else class="phone-form__error-msg">请输入有效的手机号（11位数字）</p>
-        </div>
-      </section>
+    <div class="phone-body">
+      <div class="phone-head">
+        <h2 class="phone-head__title">设置手机号</h2>
+        <p class="phone-head__desc">手机号将用于登录和身份验证，请输入 11 位大陆手机号</p>
+      </div>
 
-      <section class="phone-form__submit">
-        <button :class="{ 'is-active': isValid }" @click="submitPhone">确认设置</button>
-      </section>
-    </section>
+      <div class="phone-card" :class="{ 'is-invalid': showError && !isValid }">
+        <input
+            v-model="phone"
+            class="phone-card__input"
+            type="tel"
+            maxlength="11"
+            placeholder="请输入手机号"
+            @input="onInput"
+        />
+        <span class="phone-card__count">{{ phone.length }}/11</span>
+      </div>
+
+      <p v-if="showError && !isValid" class="phone-tip phone-tip--error">
+        请输入有效的 11 位手机号
+      </p>
+
+      <button class="phone-submit" :class="{ 'is-active': isValid }" @click="submitPhone">
+        确认设置
+      </button>
+    </div>
   </div>
 </template>
+
 <script setup lang="ts">
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
-import {ref} from "vue";
+import {computed, ref} from "vue";
 import {useRouter} from "vue-router";
 import {useProfileStore} from "@/stores/member_store.ts";
 
+const {resetPhone, memberInfo} = useProfileStore();
+
+// 输入框初始值取当前已绑定手机号
+const phone = ref(memberInfo.value?.phone || "");
+// 大陆手机号校验：1 开头，第二位 3-9，共 11 位数字
+const isValidPhone = (val: string) => /^1[3-9]\d{9}$/.test(val);
+const isValid = computed(() => isValidPhone(phone.value));
+const showError = ref(false);
+
 const router = useRouter();
-const {changePhone} = useProfileStore(); // 假设 store 中有此方法
 
-const phone = ref("");
-const isInvalid = ref(false);
-const isValid = ref(false);
-const showTips = ref(true);
-
-// 简单正则验证手机号
-const validatePhone = () => {
-  const pattern = /^1\d{10}$/;
-  if (!pattern.test(phone.value)) {
-    isInvalid.value = true;
-    showTips.value = false;
-    isValid.value = false;
-    return false;
-  } else {
-    isInvalid.value = false;
-    showTips.value = true;
-    isValid.value = true;
-    return true;
-  }
+// 输入时清除上一次的校验报错
+const onInput = () => {
+  showError.value = false;
 };
 
-const submitPhone = () => {
-  if (!validatePhone()) return;
-  changePhone(phone.value); // 假设存在该方法
+const submitPhone = async () => {
+  if (!isValid.value) {
+    showError.value = true;
+    return;
+  }
+  await resetPhone(phone.value);
   router.go(-1);
 };
 </script>
 
-<style scoped lang="scss">
+<style lang="scss" scoped>
 .phone-page {
   position: absolute;
   top: 0;
@@ -68,63 +71,96 @@ const submitPhone = () => {
   right: 0;
   bottom: 0;
   z-index: 202;
-  background: #f2f2f2;
+  background: $page-bg;
 }
 
-.phone-form {
-  margin: 0 auto;
+.phone-body {
+  padding: 0.6rem 0.5rem 0;
+}
 
-  &__body {
-    padding: 0.6rem 0.8rem;
+.phone-head {
+  padding: 0.2rem 0.1rem 0.5rem;
 
-    input {
-      width: 100%;
-      padding: 0.2rem 0.1rem;
-      font-size: 0.7rem;
-      line-height: 1.2rem;
-      border: 1px solid #ddd;
-      border-radius: 2px;
-      background: none;
-      display: block;
-    }
+  &__title {
+    @include sc(0.95rem, $ink-900);
+    font-weight: 700;
+  }
 
-    .phone-form__input--error {
-      border-color: #ea3106;
-    }
+  &__desc {
+    margin-top: 0.16rem;
+    @include sc(0.55rem, $ink-500);
+  }
+}
 
-    p {
-      width: 100%;
-      font-size: 0.4rem;
-      color: #666;
-      padding: 0.4rem 0 1rem;
-    }
+.phone-card {
+  display: flex;
+  align-items: center;
+  background: $surface;
+  border-radius: $border-radius-mx;
+  padding: 0 0.5rem;
+  border: 1px solid $line;
+  box-shadow: 0 2px 10px rgba(20, 40, 70, 0.05);
+  transition: border-color $transition-time-normal, box-shadow $transition-time-normal;
 
-    .phone-form__error-msg {
-      font-size: 0.58rem;
-      color: #ea3106;
-      padding-top: 0.1rem;
+  &:focus-within {
+    border-color: $brand-500;
+    box-shadow: 0 4px 14px rgba(238, 91, 63, 0.12);
+  }
+
+  &.is-invalid {
+    border-color: $danger;
+  }
+
+  &__input {
+    flex: 1;
+    min-width: 0;
+    height: 1.5rem;
+    padding: 0.3rem 0;
+    background: transparent;
+    @include sc(0.7rem, $ink-900);
+
+    &::placeholder {
+      color: $ink-300;
     }
   }
 
-  &__submit {
-    width: 100%;
-    background: #3199e8;
+  &__count {
+    flex: none;
+    margin-left: 0.3rem;
+    @include sc(0.5rem, $ink-400);
+  }
+}
 
-    button {
-      width: 100%;
-      background: none;
-      display: block;
-      line-height: 2rem;
-      font-size: 0.7rem;
-      color: #fff;
-      opacity: 0.6;
-      transition: opacity 0.3s ease;
-    }
+.phone-tip {
+  margin: 0.3rem 0.1rem 0;
+  @include sc(0.55rem, $ink-500);
 
-    .is-active {
-      opacity: 1;
-    }
+  &--error {
+    color: $danger;
+  }
+}
+
+.phone-submit {
+  display: block;
+  width: 100%;
+  margin-top: 0.8rem;
+  height: 2rem;
+  line-height: 2rem;
+  border: none;
+  border-radius: $border-radius-mx;
+  background: $line-strong;
+  @include sc(0.7rem, $fc);
+  font-weight: 600;
+  transition: opacity $transition-time-normal, background $transition-time-normal,
+  box-shadow $transition-time-normal;
+
+  &.is-active {
+    background: $brand-gradient;
+    box-shadow: 0 6px 16px rgba(238, 91, 63, 0.28);
+  }
+
+  &:active {
+    opacity: 0.85;
   }
 }
 </style>
-

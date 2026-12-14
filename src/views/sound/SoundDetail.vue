@@ -28,6 +28,7 @@
             @handle-collection="handleCollection"
             @handle-praised="handlePraised"
             @handle-share="handleShare"
+            @handle-open-creator="goStreamer"
             @played="onPlayed"
         />
 
@@ -62,7 +63,7 @@
 
           <div class="stage-bottom">
             <h1 class="stage-title">{{ mediaData?.title || '未命名作品' }}</h1>
-            <div class="stage-creator">
+            <div class="stage-creator" @click="goStreamer">
               <img class="stage-avatar" :src="creatorAvatar" alt="主播头像"/>
               <span class="stage-name">{{ creatorNickname }}</span>
               <button
@@ -71,7 +72,7 @@
                   class="stage-follow"
                   :class="{followed: followed}"
                   :disabled="followLoading"
-                  @click="toggleFollow"
+                  @click.stop="toggleFollow"
               >
                 {{ followed ? '已关注' : '关注' }}
               </button>
@@ -125,10 +126,10 @@
 
       <!-- 主播信息 -->
       <section class="up-container">
-        <div class="up-face" @click="goBackToAlbum">
+        <div class="up-face" @click="goStreamer">
           <img :src="creatorAvatar" alt="主播头像"/>
         </div>
-        <div class="up-info-wrapper">
+        <div class="up-info-wrapper" @click="goStreamer">
           <p class="up-anchor">{{ creatorNickname }}</p>
           <p class="up-count">
             <span>关注 {{ formatCount(memberStatisticsInfo?.attendCount) }}</span>
@@ -217,7 +218,7 @@ import {useVideoStore} from "@/stores/video_store.ts";
 import {useProfileStore} from "@/stores/member_store.ts";
 import {storeToRefs} from "pinia";
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
-import {useRoute} from "vue-router";
+import {useRoute, useRouter} from "vue-router";
 import {showToast} from "vant";
 import {UmsMember} from "@/models/member.ts";
 import {MemberStatisticsInfo} from "@/models/member_statistics_info.ts";
@@ -236,6 +237,7 @@ import {useIncrPlayCount} from "@/api/creation/video_api.ts";
 import nofaceImage from "@/assets/images/noface.gif";
 
 const route = useRoute();
+const router = useRouter();
 const videoStore = useVideoStore();
 const {queryMediaById} = videoStore;
 const {mediaData} = storeToRefs(videoStore);
@@ -641,12 +643,24 @@ const showPlayer = () => {
 };
 
 /**
- * 点击主播头像：回到上一层（作品通常从专辑/列表进入），不留死链
+ * 顶部返回：回到上一层（作品通常从专辑/列表进入），不留死链
  */
 const goBackToAlbum = () => {
   if (window.history.length > 1) {
     window.history.back();
   }
+};
+
+/**
+ * 点击作者头像/昵称：进入该作者的主播主页（简介、专辑、作品），便于浏览其其他内容。
+ * 优先取路由上的作者 ID；路由缺失时回退到作品自带的作者 ID。两者都缺则不跳转，避免落到空主页。
+ */
+const goStreamer = () => {
+  const targetId = creatorMemberId.value || String(mediaData.value?.creatorMemberId || '');
+  if (!targetId) {
+    return;
+  }
+  router.push({path: '/streamer/streamerDetail', query: {memberId: targetId}});
 };
 </script>
 
@@ -730,7 +744,8 @@ const goBackToAlbum = () => {
     top: 0;
     left: 0;
     right: 0;
-    z-index: 30;
+    /* 抬高到播放器缓冲层(.loading z99)/竖栏(z101)之上，避免整层缓冲提示遮挡顶部返回/分享入口 */
+    z-index: 102;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -757,7 +772,8 @@ const goBackToAlbum = () => {
     left: 0;
     right: 0;
     bottom: 6.2rem;
-    z-index: 30;
+    /* 抬高到播放器缓冲层(.loading z99)之上，避免视频未就绪时作者头像/昵称被缓冲提示挡住 */
+    z-index: 102;
     padding: 2.5rem 1rem 0.5rem;
     background: linear-gradient(to top, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0));
     color: #fff;
@@ -784,6 +800,7 @@ const goBackToAlbum = () => {
         object-fit: cover;
         background: #333;
         flex: none;
+        cursor: pointer;
       }
 
       .stage-name {
@@ -795,6 +812,7 @@ const goBackToAlbum = () => {
         text-overflow: ellipsis;
         flex: 1;
         min-width: 0;
+        cursor: pointer;
       }
 
       .stage-follow {
@@ -1003,6 +1021,7 @@ const goBackToAlbum = () => {
     overflow: hidden;
     background-color: #f0f1f3;
     flex: none;
+    cursor: pointer;
 
     img {
       width: 100%;
@@ -1016,6 +1035,7 @@ const goBackToAlbum = () => {
     flex: 1;
     min-width: 0;
     margin-left: 0.65rem;
+    cursor: pointer;
 
     .up-anchor {
       margin: 0;

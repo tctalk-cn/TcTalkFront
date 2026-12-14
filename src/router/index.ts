@@ -12,6 +12,12 @@ const router = createRouter({
                 name: Pages.login,
                 component: () => import("@/views/login/Login.vue"),
             },
+            // 第三方登录（微信/支付宝）回调落地页：此时还没有 token，守卫需放行
+            {
+                path: '/oauth/callback',
+                name: Pages.oauthCallback,
+                component: () => import("@/views/oauth/OAuthCallback.vue"),
+            },
             {
                 path: '/sound/audioDetail',
                 name: Pages.audioDetail,
@@ -717,7 +723,8 @@ router.beforeEach((to, from, next) => {
     const profileStore = useProfileStore();
     const token = profileStore.token;
 
-    if (to.name === Pages.login) {
+    // 登录页与第三方登录回调页都发生在拿到 token 之前，必须放行
+    if (to.name === Pages.login || to.name === Pages.oauthCallback) {
         return next();
     }
     // token 已过期（JWT exp 到点）时不只是拦截，还要清掉本地登录态，避免页面空白/接口全 401

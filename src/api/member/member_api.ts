@@ -26,6 +26,19 @@ export async function useMemberVipCurrent() {
     }>("/member_api/member/subscription/current");
 }
 
+/**
+ * 当前全部生效中的会员订阅（VIP / SVIP / 儿童…可叠加，按到期时间倒序）。
+ * 判断"某类型是否已开通"、展示"我买了哪些会员"必须用这份列表，
+ * 单条接口 /current 只代表到期最晚的那一个身份。
+ */
+export async function useMemberVipList() {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: MemberVipCurrent[] | null,
+    }>("/member_api/member/subscription/list-current");
+}
+
 export async function useMemberStatisticsInfo() {
     return await http.get<{
         code: number,
@@ -102,6 +115,17 @@ export async function useResetJob(job: string) {
         message: string,
         data: boolean,
     }>("/member_api/member/resetJob", {job: job});
+}
+
+/**
+ * 重置当前会员手机号
+ */
+export async function useResetPhone(phone: string) {
+    return await http.post<{
+        code: string,
+        message: string,
+        data: boolean,
+    }>("/member_api/member/resetPhone", {phone: phone});
 }
 
 export async function useMemberTags() {

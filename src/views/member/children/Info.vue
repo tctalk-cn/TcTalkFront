@@ -70,7 +70,7 @@
         <span class="row__label"><van-icon name="location-o" class="row__icon"/>所在地</span>
         <div class="row__value">{{ getCity }}<van-icon name="arrow" class="row__arrow"/></div>
       </div>
-      <div class="row" @click="openEdit('school')">
+      <div class="row" @click="showSchoolPopup = true">
         <span class="row__label"><van-icon name="bookmark-o" class="row__icon"/>学校</span>
         <div class="row__value">
           <span class="row__ellipsis">{{ getSchool }}</span>
@@ -141,6 +141,11 @@
         :maxlength="editConfig.maxlength"
         @confirm="onEditConfirm"
     />
+    <SchoolPopup
+        v-model:visible="showSchoolPopup"
+        :value="memberInfo?.school || ''"
+        @confirm="saveSchool"
+    />
     <QrcodeDialog v-model:visible="showQrCode" v-model:getQrCodeUrl="getQrCodeUrl" @confirm="showQrCode = !showQrCode"/>
     <ExitConfirmDialog v-model:visible="showExitDialog" @confirm="outLogin"/>
     <alert-tip v-if="showAlert" @closeTip="showAlert = false" :alertText="alertText"></alert-tip>
@@ -162,6 +167,7 @@ import BirthdayPopup from "@/views/member/children/components/BirthdayPopup.vue"
 import QrcodeDialog from "@/views/member/children/components/QrcodeDialog.vue";
 import ExitConfirmDialog from "@/views/member/children/components/ExitConfirmDialog.vue";
 import TextEditPopup from "@/views/member/children/components/TextEditPopup.vue";
+import SchoolPopup from "@/views/member/children/components/SchoolPopup.vue";
 import {useMemberVipCurrent} from "@/api/member/member_api.ts";
 import type {MemberVipCurrent} from "@/models/member_vip.ts";
 
@@ -199,6 +205,7 @@ const {
   resetSchool,
   resetCity,
   resetJob,
+  loadMemberInfo,
 } = profileStore;
 
 const stats = memberStatisticsInfo;
@@ -265,23 +272,26 @@ const goAccount = (type: 'following' | 'fans' | 'likes' | 'works') => {
 // 性别 / 生日
 const showGenderPopup = ref(false);
 const showBirthdayPopup = ref(false);
+// 学校选择弹层（内置常用院校可点选，也支持手动录入）
+const showSchoolPopup = ref(false);
 const changeGender = (gender: number) => {
   resetGender(gender);
   showGenderPopup.value = false;
 };
+// vant4 DatePicker confirm 回传 { selectedValues, selectedOptions }，取所选 [年, 月, 日] 拼接成后端可解析日期串
 const setBirthday = ({selectedValues}: any) => {
-  resetBirthday(selectedValues.join('/'));
+  const parts = (selectedValues || []).map((v: any) => (typeof v === 'object' ? v?.text ?? v?.value : v));
+  resetBirthday(parts.join('/'));
   showBirthdayPopup.value = false;
 };
 
-// 文本编辑弹窗（个性签名 / 所在地 / 学校 / 职业）
-type EditKey = 'signature' | 'city' | 'school' | 'job';
+// 文本编辑弹窗（个性签名 / 所在地 / 职业；学校走独立选择弹层）
+type EditKey = 'signature' | 'city' | 'job';
 const showEditPopup = ref(false);
 const editKey = ref<EditKey>('signature');
 const editConfigMap: Record<EditKey, { title: string; placeholder: string; maxlength: number; raw: () => string }> = {
   signature: {title: '个性签名', placeholder: '介绍一下自己吧', maxlength: 30, raw: () => memberInfo.value?.personalizedSignature || ''},
   city: {title: '所在地', placeholder: '如：北京', maxlength: 20, raw: () => memberInfo.value?.city || ''},
-  school: {title: '学校', placeholder: '填写学校发现更多校友', maxlength: 30, raw: () => memberInfo.value?.school || ''},
   job: {title: '职业', placeholder: '你的职业', maxlength: 20, raw: () => memberInfo.value?.job || ''},
 };
 const editConfig = computed(() => {
@@ -296,8 +306,16 @@ const onEditConfirm = async (value: string) => {
   try {
     if (editKey.value === 'signature') await resetSignature(value);
     else if (editKey.value === 'city') await resetCity(value);
-    else if (editKey.value === 'school') await resetSchool(value);
     else if (editKey.value === 'job') await resetJob(value);
+    showToast('已保存');
+  } catch (e) {
+    showToast('保存失败');
+  }
+};
+// 学校选择弹层确认：保存所选/手动录入的院校
+const saveSchool = async (school: string) => {
+  try {
+    await resetSchool(school);
     showToast('已保存');
   } catch (e) {
     showToast('保存失败');
@@ -333,6 +351,8 @@ const outLogin = () => {
 };
 
 onMounted(() => {
+  // 进入页面先拉取最新资料，避免昵称/签名/所在地等停留在登录时的旧缓存
+  loadMemberInfo();
   getMemberStatistics();
   fetchVip();
 });
@@ -474,7 +494,7 @@ onMounted(() => {
 }
 
 .group {
-  margin: 0 0.3rem;
+  margin: 0.3rem 0.3rem 0;
   background: #fff;
   border-radius: 0.3rem;
   overflow: hidden;
@@ -484,7 +504,8 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.36rem 0.4rem;
+  // 加大上下内边距，抬高单行可点击区域，避免相邻项误触
+  padding: 0.52rem 0.4rem;
   position: relative;
 
   &:not(:last-child)::after {

@@ -19,6 +19,8 @@ export const Pages = {
     voiceCreate: 'voiceCreate',
     audioDetail: 'audioDetail',
     login: 'login',
+    // 第三方登录（微信/支付宝）授权回调落地页
+    oauthCallback: 'oauthCallback',
 
     profile: 'profile',
     member: 'member',

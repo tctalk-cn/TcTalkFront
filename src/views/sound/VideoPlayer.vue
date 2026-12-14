@@ -122,10 +122,10 @@
     </div>
 
     <div class="right-bar">
-      <div class="creator-member-img-container mb-1">
+      <div class="creator-member-img-container mb-1" @click="emits('handleOpenCreator')">
         <img :src="video.creatorAvatarUrl" alt="" class="creator-member-img"/>
         <!-- 未关注显示 -->
-        <div v-if="!loading && !video.followed" @click="emits('handleAddAttend')" class="add-member-attend">
+        <div v-if="!loading && !video.followed" @click.stop="emits('handleAddAttend')" class="add-member-attend">
           <IconPark :icon="Plus"
                     theme="filled"
                     fill="#fff"
@@ -259,7 +259,7 @@ const props = defineProps<{
 }>();
 
 // 定义父组件方法
-const emits = defineEmits(["handleComment", "handleAddAttend", "handlePraised", "handleCollection", "handleShare", "played"]);
+const emits = defineEmits(["handleComment", "handleAddAttend", "handlePraised", "handleCollection", "handleShare", "played", "handleOpenCreator"]);
 
 
 /** 转码未完成时的占位提示，转好了自动开播 */
@@ -1147,7 +1147,9 @@ const play = () => {
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
-    z-index: 20;
+    /* 竖栏作者头像/互动按钮需常驻缓冲层(.loading z99)、结束封面(.finish-cover z100)之上，
+       避免视频未就绪时整层缓冲提示把点击吃掉，导致作者入口点不动 */
+    z-index: 101;
 
     .creator-member-img-container {
       position: relative; // 确保子元素的绝对定位相对于该容器
@@ -1159,6 +1161,7 @@ const play = () => {
         height: 2.3rem;
         border-radius: 50%;
         object-fit: cover;
+        cursor: pointer;
       }
 
       .add-member-attend {

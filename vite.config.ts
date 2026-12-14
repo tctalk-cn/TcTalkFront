@@ -43,6 +43,11 @@ export default defineConfig({
                 target: 'http://127.0.0.1:8000',
                 changeOrigin: true,
             },
+            // 服务端 ASR 兜底：Safari/Firefox/WebView 无 Web Speech API 时，录音上传走这条链路
+            '/asr_api': {
+                target: 'http://127.0.0.1:8000',
+                changeOrigin: true,
+            },
             // 订单 / 支付：网关转发到 talk-order（8896）
             '/oms_api': {
                 target: 'http://127.0.0.1:8000',

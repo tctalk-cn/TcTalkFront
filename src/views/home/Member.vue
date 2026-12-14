@@ -9,16 +9,22 @@
           <p v-if="loadingVip" class="hero__status">加载中…</p>
           <p v-else-if="vip.vip" class="hero__status">
             <span class="hero__tier">{{ tierName }}</span>
-            <span v-if="endDateText">有效期至 {{ endDateText }}</span>
-            <span>剩余 {{ vip.remainDays }} 天</span>
+            <!-- 多类型叠加时不写单个到期日，避免把某一类的有效期说成全部 -->
+            <span v-if="ownedCategoryCodes.length > 1">等 {{ ownedCategoryCodes.length }} 类会员生效中</span>
+            <template v-else>
+              <span v-if="endDateText">有效期至 {{ endDateText }}</span>
+              <span>剩余 {{ vip.remainDays }} 天</span>
+            </template>
           </p>
           <p v-else class="hero__status">开通会员，畅听全站付费内容</p>
         </div>
       </div>
-      <div v-if="!loadingVip && vip.vip" class="hero__tags">
-        <span class="tag" :class="vip.autoRenew ? 'tag--on' : 'tag--off'">
-          {{ vip.autoRenew ? '自动续费已开启' : '未开启自动续费' }}
+      <div v-if="!loadingVip && vipList.length" class="hero__tags">
+        <!-- 多类型可叠加，这里把所有生效中的会员都列出来，用户一眼看到自己买了哪几个 -->
+        <span v-for="item in vipList" :key="item.subscriptionId ?? item.planName" class="tag tag--owned">
+          {{ ownedTagName(item) }} · 剩余 {{ item.remainDays }} 天
         </span>
+        <span v-if="vip.autoRenew" class="tag tag--on">自动续费已开启</span>
       </div>
     </section>
 
@@ -188,9 +194,10 @@
       <div class="owned">
         <p class="owned__title">「{{ activeCategoryLabel || tierName }}」已开通</p>
         <p class="owned__meta">
-          <span v-if="endDateText">有效期至 {{ endDateText }}</span>
-          <span v-if="vip.remainDays">剩余 {{ vip.remainDays }} 天</span>
-          <span v-if="vip.planName">{{ vip.planName }}</span>
+          <!-- 多类型叠加时，这里的到期时间必须取"当前 tab 这个类型"的订阅，不能取主身份那条 -->
+          <span v-if="currentOwnedEndText">有效期至 {{ currentOwnedEndText }}</span>
+          <span v-if="currentOwned?.remainDays">剩余 {{ currentOwned.remainDays }} 天</span>
+          <span v-if="currentOwned?.planName">{{ currentOwned.planName }}</span>
         </p>
         <p class="owned__tip">同一类型无需重复购买，会员期内的权益已生效</p>
       </div>
@@ -256,7 +263,7 @@ import {format} from 'date-fns';
 import {showToast} from 'vant';
 import {useProfileStore} from '@/stores/member_store.ts';
 import {useOrderStore} from '@/stores/order_store.ts';
-import {useMemberVipCurrent} from '@/api/member/member_api.ts';
+import {useMemberVipCurrent, useMemberVipList} from '@/api/member/member_api.ts';
 import {
   useGuessYouLikeChildrenRecommendAlbums,
   useLatestHotRecommendAlbums,
@@ -299,6 +306,13 @@ const recommendPlansMap = reactive<Record<string, MemberPlanRespModel[]>>({});
 
 const vip = reactive<MemberVipCurrent>({vip: false, remainDays: 0, autoRenew: false});
 
+/**
+ * 当前全部生效中的订阅。
+ * 会员类型可叠加（SVIP + VIP + 儿童…），只取一条会导致"买过的类型仍让再买"，
+ * 所以判断已开通状态、展示已购身份都以这份列表为准；vip 只作主身份（到期最晚那条）展示用。
+ */
+const vipList = ref<MemberVipCurrent[]>([]);
+
 // 头像兜底
 const avatarFailed = ref(false);
 const avatarSrc = computed(() => {
@@ -324,28 +338,51 @@ const activeCategoryLabel = computed(() => {
   return cat?.categoryName || '';
 });
 
-// 已开通的会员类型（后端只返回当前生效的一条订阅，故只有一个类型算"已购"）
-const ownedCategoryCode = computed(() => (vip.vip ? String(vip.categoryCode ?? '') : ''));
+// 已开通的会员类型：categoryCode -> 该类型的生效订阅。
+// 同一类型若存在多条历史订阅，保留到期最晚的一条，避免旧卡覆盖新卡。
+const ownedMap = computed<Record<string, MemberVipCurrent>>(() => {
+  const map: Record<string, MemberVipCurrent> = {};
+  for (const item of vipList.value) {
+    const code = String(item.categoryCode || '');
+    if (!code) continue;
+    const exist = map[code];
+    if (!exist || toTimestamp(item.endTime) > toTimestamp(exist.endTime)) {
+      map[code] = item;
+    }
+  }
+  return map;
+});
 
-// 当前 tab 是否就是自己已开通的类型：是则整块套餐只做展示，不给购买入口
-const isOwnedCategory = computed(
-    () => !!ownedCategoryCode.value && ownedCategoryCode.value === activeCategoryCode.value,
+const ownedCategoryCodes = computed(() => Object.keys(ownedMap.value));
+
+// 当前 tab 对应类型的生效订阅（已开通时用于展示该类型自己的到期时间/套餐名）
+const currentOwned = computed<MemberVipCurrent | null>(
+    () => ownedMap.value[activeCategoryCode.value] || null,
 );
 
-const isOwnedCategoryOf = (c: MemberPlanCategory) =>
-    !!ownedCategoryCode.value && ownedCategoryCode.value === c.categoryCode;
+const currentOwnedEndText = computed(() => {
+  const d = toDate(currentOwned.value?.endTime);
+  return d ? format(d, 'yyyy-MM-dd') : '';
+});
 
-// 该方案是否就是当前生效的套餐（同类型下的不同时长卡要区分"当前套餐"与"同类型已开通"）
+// 当前 tab 是否是自己已开通的类型：是则整块套餐只做展示，不给购买入口
+const isOwnedCategory = computed(() => !!currentOwned.value);
+
+const isOwnedCategoryOf = (c: MemberPlanCategory) => !!ownedMap.value[c.categoryCode];
+
+// 该方案是否就是"当前 tab 类型"正在生效的套餐（同类型下的不同时长卡要区分"当前套餐"与"已开通"）
 const isCurrentPlan = (p: MemberPlanRespModel) => {
   const planId = p?.memberPlan?.id;
-  if (planId === undefined || planId === null || vip.planId === undefined || vip.planId === null) return false;
-  return String(planId) === String(vip.planId);
+  if (planId === undefined || planId === null) return false;
+  const owned = currentOwned.value || vip;
+  if (owned?.planId === undefined || owned?.planId === null) return false;
+  return String(planId) === String(owned.planId);
 };
 
-// 推荐位：排除已开通类型与当前正在浏览的类型，避免"推荐自己"
+// 推荐位：排除所有已开通类型与当前正在浏览的类型，避免"推荐我已买过的"
 const recommendCategories = computed(() =>
     categories.value.filter(
-        (c) => c.categoryCode !== ownedCategoryCode.value && c.categoryCode !== activeCategoryCode.value,
+        (c) => !isOwnedCategoryOf(c) && c.categoryCode !== activeCategoryCode.value,
     ),
 );
 
@@ -398,6 +435,18 @@ const toDate = (v?: string | number | null): Date | null => {
   const d = new Date(v as any);
   return isNaN(d.getTime()) ? null : d;
 };
+
+// 同一类型有多条订阅时用于比"谁到期更晚"；解析失败按 0 处理，保证不会盖掉正常数据
+const toTimestamp = (v?: string | number | null): number => {
+  const d = toDate(v);
+  return d ? d.getTime() : 0;
+};
+
+// 已购标签上的类型名：优先分类名，其次套餐名
+const ownedTagName = (item: MemberVipCurrent) => {
+  const cat = categories.value.find((c) => c.categoryCode === item.categoryCode);
+  return cat?.categoryName || item.planName || '会员';
+};
 const endDateText = computed(() => {
   const d = toDate(vip.endTime);
   return d ? format(d, 'yyyy-MM-dd') : '';
@@ -433,11 +482,20 @@ const showType = (plan: any) => {
 const loadVip = async () => {
   loadingVip.value = true;
   try {
-    const {data} = await useMemberVipCurrent();
-    if (data) Object.assign(vip, data);
+    const {data} = await useMemberVipList();
+    vipList.value = Array.isArray(data) ? data : [];
   } catch (e) {
-    console.warn('获取会员状态失败', e);
+    // 后端未部署列表接口时退回单条接口，至少不影响主身份展示
+    console.warn('获取会员订阅列表失败，回退单条接口', e);
+    try {
+      const {data} = await useMemberVipCurrent();
+      vipList.value = data?.vip ? [data] : [];
+    } catch (err) {
+      vipList.value = [];
+    }
   } finally {
+    // 主身份取到期最晚的一条（后端已按 end_time desc 返回）
+    if (vipList.value.length) Object.assign(vip, vipList.value[0]);
     loadingVip.value = false;
   }
 };
@@ -699,6 +757,9 @@ watch(
   }
 
   &__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
     margin-top: 0.5rem;
   }
 }
@@ -712,6 +773,13 @@ watch(
   &--on {
     color: #1f6b3a;
     background: rgba(120, 220, 150, 0.22);
+  }
+
+  /* 已购身份标签：在深色 hero 上取半透明白，和"自动续费"标签视觉同级但更中性 */
+  &--owned {
+    color: rgba(255, 255, 255, 0.94);
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.2);
   }
 
   &--off {

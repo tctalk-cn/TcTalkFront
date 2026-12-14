@@ -11,8 +11,11 @@
           @search="onSearch"
           @clear="onClear"
           input-align="left"
-          right-icon="audio"
       >
+        <!-- 右侧麦克风：唤起语音搜索面板（浏览器原生识别） -->
+        <template #right-icon>
+          <van-icon name="audio" class="search-voice" @click.stop="openVoiceSearch"/>
+        </template>
         <template #action>
           <span class="search-cancel" @click="onCancel">取消</span>
         </template>
@@ -77,6 +80,9 @@
       <AdSlot slot-code="search_result_banner" layout="text"/>
       <SearchResult :do-real-query="doRealQuery" title="专辑"></SearchResult>
     </div>
+
+    <!-- 语音搜索面板：识别结果直接填入搜索框并发起搜索 -->
+    <VoiceSearchPopup v-model:show="voiceVisible" @confirm="onVoiceConfirm"/>
   </div>
 </template>
 
@@ -91,6 +97,7 @@ import {debounce} from "lodash";
 import {useProfileStore} from "@/stores/member_store.ts";
 import SearchResult from "@/views/search/components/SearchResult.vue";
 import AdSlot from "@/components/ad/AdSlot.vue";
+import VoiceSearchPopup from "@/views/search/components/VoiceSearchPopup.vue";
 
 const {
   searchHotDetail,
@@ -146,6 +153,18 @@ const onCancel = () => {
   realQuery.value = "";
   router.push({name: Pages.home});
 }
+
+/** 语音搜索面板开关 */
+const voiceVisible = ref(false);
+const openVoiceSearch = () => {
+  voiceVisible.value = true;
+};
+/** 识别完成：把文字填进输入框并直接搜索（与手动回车搜索同一条链路） */
+const onVoiceConfirm = async (keyword: string) => {
+  const text = String(keyword || '').trim();
+  if (!text) return;
+  await onSearch(text);
+};
 const recentlySearchHistory = ref<string[]>([]);
 const suggestSearchHistory = ref<string[]>([]);
 const clearSearchHistory = () => {
@@ -257,6 +276,18 @@ onMounted(async () => {
     padding-left: 0.6rem;
     font-size: 0.78rem;
     color: #646566;
+  }
+
+  /* 语音入口：默认弱化，按下时给品牌色反馈 */
+  .search-voice {
+    display: block;
+    padding: 0.15rem;
+    font-size: 1.02rem;
+    color: #6b7684;
+
+    &:active {
+      color: #ff7a1a;
+    }
   }
 }
 
