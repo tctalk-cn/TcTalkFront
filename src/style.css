@@ -56,3 +56,19 @@
   background-color: #000000 !important;
 }
 
+/* ============ Android edge-to-edge 安全区 ============
+   --st-top / --st-bottom 由 src/main.ts 从原生 SafeArea 插件写入（单位 px，等于 dp）。
+   没安装原生壳时变量不存在，取 0，浏览器里预览不受影响。
+   #app 顶部留白保证了没有自定义顶栏的页面（如首页搜索区）不会钻到状态栏下面；
+   用 HeaderTop 的页面再用负 margin 把那一条“抢”回去，让顶栏底色铺满到屏幕顶端。 */
+#app {
+  padding-top: var(--st-top, 0px);
+}
+
+/* 底部导航：edge-to-edge 下 tabbar 会压在手势条上 */
+#footer,
+.van-tabbar {
+  padding-bottom: var(--st-bottom, 0px);
+}
+
+
