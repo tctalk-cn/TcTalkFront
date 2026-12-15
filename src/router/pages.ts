@@ -26,6 +26,8 @@ export const Pages = {
     member: 'member',
     homeMember: 'homeMember',
     memberInfo: 'memberInfo',
+    // 实名认证（上传身份证 -> OCR 回填 -> 提交）
+    realName: 'realName',
     myCourses: 'myCourses',
     profileInfo: 'profileInfo',
     profileSetUsername: 'profileSetUsername',

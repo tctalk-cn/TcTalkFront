@@ -77,7 +77,7 @@
           <van-icon name="arrow" class="row__arrow"/>
         </div>
       </div>
-      <div class="row" @click="openEdit('job')">
+      <div class="row" @click="showJobPopup = true">
         <span class="row__label"><van-icon name="briefcase-o" class="row__icon"/>职业</span>
         <div class="row__value">{{ getJob }}<van-icon name="arrow" class="row__arrow"/></div>
       </div>
@@ -102,12 +102,14 @@
         <span class="row__label"><van-icon name="lock" class="row__icon"/>登录密码</span>
         <div class="row__value"><span class="row__muted">修改</span><van-icon name="arrow" class="row__arrow"/></div>
       </router-link>
-      <div class="row row--static">
+      <!-- 实名认证：未认证进认证页；已认证进只读详情，不再重复提交 -->
+      <router-link to="/member/realName" class="row">
         <span class="row__label"><van-icon name="shield-o" class="row__icon"/>实名认证</span>
         <div class="row__value">
           <span :class="authed ? 'row__ok' : 'row__muted'">{{ authText }}</span>
+          <van-icon name="arrow" class="row__arrow"/>
         </div>
-      </div>
+      </router-link>
       <div class="row row--static">
         <span class="row__label"><van-icon name="clock-o" class="row__icon"/>注册时间</span>
         <div class="row__value">{{ registerTimeText }}</div>
@@ -141,10 +143,21 @@
         :maxlength="editConfig.maxlength"
         @confirm="onEditConfirm"
     />
-    <SchoolPopup
+    <ProfileDictPopup
         v-model:visible="showSchoolPopup"
         :value="memberInfo?.school || ''"
+        dict-type="school"
+        title="选择学校"
+        placeholder="搜索或直接输入你的学校"
         @confirm="saveSchool"
+    />
+    <ProfileDictPopup
+        v-model:visible="showJobPopup"
+        :value="memberInfo?.job || ''"
+        dict-type="job"
+        title="选择职业"
+        placeholder="搜索或直接输入你的职业"
+        @confirm="saveJob"
     />
     <QrcodeDialog v-model:visible="showQrCode" v-model:getQrCodeUrl="getQrCodeUrl" @confirm="showQrCode = !showQrCode"/>
     <ExitConfirmDialog v-model:visible="showExitDialog" @confirm="outLogin"/>
@@ -167,7 +180,7 @@ import BirthdayPopup from "@/views/member/children/components/BirthdayPopup.vue"
 import QrcodeDialog from "@/views/member/children/components/QrcodeDialog.vue";
 import ExitConfirmDialog from "@/views/member/children/components/ExitConfirmDialog.vue";
 import TextEditPopup from "@/views/member/children/components/TextEditPopup.vue";
-import SchoolPopup from "@/views/member/children/components/SchoolPopup.vue";
+import ProfileDictPopup from "@/views/member/children/components/ProfileDictPopup.vue";
 import {useMemberVipCurrent} from "@/api/member/member_api.ts";
 import type {MemberVipCurrent} from "@/models/member_vip.ts";
 
@@ -231,7 +244,7 @@ const birthdayValue = computed(() => {
 
 // 账号信息（只读展示）
 const authed = computed(() => !!memberInfo.value?.authenticated);
-const authText = computed(() => (authed.value ? '已实名认证' : '未实名认证'));
+const authText = computed(() => (authed.value ? '已实名认证' : '去认证'));
 const registerTimeText = computed(() => {
   const t = memberInfo.value?.createTime;
   if (!t) return '—';
@@ -272,8 +285,6 @@ const goAccount = (type: 'following' | 'fans' | 'likes' | 'works') => {
 // 性别 / 生日
 const showGenderPopup = ref(false);
 const showBirthdayPopup = ref(false);
-// 学校选择弹层（内置常用院校可点选，也支持手动录入）
-const showSchoolPopup = ref(false);
 const changeGender = (gender: number) => {
   resetGender(gender);
   showGenderPopup.value = false;
@@ -285,14 +296,13 @@ const setBirthday = ({selectedValues}: any) => {
   showBirthdayPopup.value = false;
 };
 
-// 文本编辑弹窗（个性签名 / 所在地 / 职业；学校走独立选择弹层）
-type EditKey = 'signature' | 'city' | 'job';
+// 文本编辑弹窗（个性签名 / 所在地；学校、职业走字典选择弹层）
+type EditKey = 'signature' | 'city';
 const showEditPopup = ref(false);
 const editKey = ref<EditKey>('signature');
 const editConfigMap: Record<EditKey, { title: string; placeholder: string; maxlength: number; raw: () => string }> = {
   signature: {title: '个性签名', placeholder: '介绍一下自己吧', maxlength: 30, raw: () => memberInfo.value?.personalizedSignature || ''},
   city: {title: '所在地', placeholder: '如：北京', maxlength: 20, raw: () => memberInfo.value?.city || ''},
-  job: {title: '职业', placeholder: '你的职业', maxlength: 20, raw: () => memberInfo.value?.job || ''},
 };
 const editConfig = computed(() => {
   const cfg = editConfigMap[editKey.value];
@@ -306,16 +316,25 @@ const onEditConfirm = async (value: string) => {
   try {
     if (editKey.value === 'signature') await resetSignature(value);
     else if (editKey.value === 'city') await resetCity(value);
-    else if (editKey.value === 'job') await resetJob(value);
     showToast('已保存');
   } catch (e) {
     showToast('保存失败');
   }
 };
-// 学校选择弹层确认：保存所选/手动录入的院校
+// 学校 / 职业字典弹层确认：保存所选或手动录入的值
+const showSchoolPopup = ref(false);
+const showJobPopup = ref(false);
 const saveSchool = async (school: string) => {
   try {
     await resetSchool(school);
+    showToast('已保存');
+  } catch (e) {
+    showToast('保存失败');
+  }
+};
+const saveJob = async (job: string) => {
+  try {
+    await resetJob(job);
     showToast('已保存');
   } catch (e) {
     showToast('保存失败');

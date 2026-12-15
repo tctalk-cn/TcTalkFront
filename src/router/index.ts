@@ -194,6 +194,12 @@ const router = createRouter({
                                 component: () => import("@/views/member/children/Info.vue"),
                             },
                             {
+                                // 实名认证（身份证 OCR 识别 + 提交）
+                                path: 'realName',
+                                name: Pages.realName,
+                                component: () => import("@/views/member/children/RealName.vue"),
+                            },
+                            {
                                 // 我的课程
                                 path: 'myCourses',
                                 name: Pages.myCourses,

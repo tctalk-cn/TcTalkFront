@@ -35,9 +35,13 @@
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {computed, ref} from "vue";
 import {useRouter} from "vue-router";
+import {storeToRefs} from "pinia";
 import {useProfileStore} from "@/stores/member_store.ts";
 
-const {resetPhone, memberInfo} = useProfileStore();
+const profileStore = useProfileStore();
+// memberInfo 需保持响应式引用，直接解构会丢掉 ref 后无法取 .value
+const {resetPhone} = profileStore;
+const {memberInfo} = storeToRefs(profileStore);
 
 // 输入框初始值取当前已绑定手机号
 const phone = ref(memberInfo.value?.phone || "");

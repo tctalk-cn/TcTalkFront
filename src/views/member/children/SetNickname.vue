@@ -35,9 +35,13 @@
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {computed, ref} from "vue";
 import {useRouter} from "vue-router";
+import {storeToRefs} from "pinia";
 import {useProfileStore} from "@/stores/member_store.ts";
 
-const {resetNickname, memberInfo} = useProfileStore();
+const profileStore = useProfileStore();
+// memberInfo 需保持响应式引用，直接解构会丢掉 ref 后无法取 .value
+const {resetNickname} = profileStore;
+const {memberInfo} = storeToRefs(profileStore);
 
 // 输入框初始值取原始资料；getNickname 带“未设置昵称”兜底文案，不能直接回填到输入框
 const nicknameRef = ref(memberInfo.value?.nickname || "");

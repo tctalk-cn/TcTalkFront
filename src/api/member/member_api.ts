@@ -118,6 +118,19 @@ export async function useResetJob(job: string) {
 }
 
 /**
+ * 个人资料页可选项字典（学校/职业），由后台配置下发；所选不在清单内时仍可手动录入保存。
+ *
+ * @param dictType school-学校，job-职业
+ */
+export async function useProfileDictList(dictType: string) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: string[],
+    }>("/member_api/member/profileDict", {dictType});
+}
+
+/**
  * 重置当前会员手机号
  */
 export async function useResetPhone(phone: string) {

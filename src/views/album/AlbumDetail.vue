@@ -17,6 +17,18 @@
           <p class="album-hero__author">
             <img :src="creatorMember.avatarUrl" alt=""/>
             <span>听友 {{ creatorMember.nickname }}({{ creatorMember.uid }})</span>
+            <!-- 关注作者：看自己的专辑时不展示；乐观更新，失败回滚 -->
+            <button
+                v-if="!isCreator"
+                type="button"
+                class="album-hero__follow"
+                :class="{'is-followed': authorFollowed}"
+                :disabled="followBusy"
+                @click="toggleFollow"
+            >
+              <van-icon :name="authorFollowed ? 'success' : 'plus'"/>
+              <span>{{ authorFollowed ? '已关注' : '关注' }}</span>
+            </button>
           </p>
           <p class="album-hero__desc">{{ albumInfo.sellPoint }}</p>
         </div>
@@ -146,7 +158,7 @@ const showAlbumShare = ref(false);
 // 是否展示「更多」操作面板
 const showMoreActions = ref(false);
 const {albumInfo, isSubscribed} = toRefs(useAlbumStore());
-const {queryMemberById} = useProfileStore();
+const {queryMemberById, isFollowed: isMemberFollowed, addMemberFollowed, removeMemberFollowed} = useProfileStore();
 const {memberInfo} = toRefs(useProfileStore());
 const {
   queryAlbum,
@@ -262,6 +274,8 @@ onMounted(async () => {
   isSubscribed.value = await isSubscribedByMember(albumCreatorMemberId, albumId);
   creatorMember.value = await queryMemberById(albumInfo.value.creatorMemberId);
   latestListenHistory.value = await lastListenHistory(albumId);
+  // 作者身份依赖专辑详情，放在 queryAlbum 之后再判断关注态
+  await loadAuthorFollowState();
 });
 
 onUnmounted(() => {
@@ -293,6 +307,54 @@ const onAlbumShareSelect = (option) => {
 const isCreator = computed(() =>
     !!memberInfo.value?.id && String(memberInfo.value.id) === String(albumInfo.value?.creatorMemberId ?? '')
 );
+
+// ---- 关注作者 ----
+const authorFollowed = ref(false);
+const followBusy = ref(false);
+
+/**
+ * 查询当前登录用户是否已关注专辑作者。
+ * 未登录或看的是自己的专辑时不展示按钮，按未关注处理。
+ */
+const loadAuthorFollowState = async () => {
+  if (isCreator.value || !memberInfo.value) {
+    authorFollowed.value = false;
+    return;
+  }
+  try {
+    authorFollowed.value = !!(await isMemberFollowed(String(albumInfo.value.creatorMemberId)));
+  } catch (e) {
+    // 关注态拉取失败不影响页面主体，按未关注渲染
+    authorFollowed.value = false;
+  }
+};
+
+/**
+ * 关注/取消关注作者。
+ * 先乐观切换按钮态，接口失败时回滚并提示，避免按钮卡在错误状态。
+ */
+const toggleFollow = async () => {
+  if (followBusy.value || isCreator.value) return;
+  const authorId = String(albumInfo.value.creatorMemberId ?? '');
+  if (!authorId) return;
+  followBusy.value = true;
+  const prev = authorFollowed.value;
+  authorFollowed.value = !prev;
+  try {
+    if (prev) {
+      await removeMemberFollowed(authorId);
+      showToast('已取消关注');
+    } else {
+      await addMemberFollowed(authorId);
+      showToast('关注成功');
+    }
+  } catch (e) {
+    authorFollowed.value = prev;
+    showToast('操作失败，请稍后重试');
+  } finally {
+    followBusy.value = false;
+  }
+};
 
 const moreActions = computed(() => {
   const actions = [
@@ -479,10 +541,54 @@ const onMoreAction = async (key: string) => {
       background: #f0f2f5;
     }
 
-    span {
+    // 只作用于昵称本身：按钮里的文字不能继承省略样式
+    > span {
+      flex: 1;
+      min-width: 0;
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
+    }
+  }
+
+  // 关注按钮：与专辑「订阅」同色系，做成小号描边胶囊，不抢标题层级
+  &__follow {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.08rem;
+    height: 1.05rem;
+    padding: 0 0.32rem;
+    margin-left: 0.16rem;
+    border: 1px solid #ffd9cc;
+    border-radius: 0.53rem;
+    background: #fff4ef;
+    color: #ee5b3f;
+    font-size: 0.58rem;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.12s ease, background-color 0.12s ease;
+
+    .van-icon {
+      font-size: 0.62rem;
+    }
+
+    &:active {
+      transform: scale(0.94);
+    }
+
+    &:disabled {
+      opacity: 0.6;
+    }
+
+    // 已关注：弱化为可取消态
+    &.is-followed {
+      color: #8a9099;
+      background: #f6f7f9;
+      border-color: #eceef2;
+      font-weight: 500;
     }
   }
 
