@@ -33,6 +33,37 @@ export async function useDeleteDynamic(id: number | string) {
 }
 
 /**
+ * 发布一条动态（创作中心-动态 Tab）
+ *
+ * @param payload content 正文（最多 1000 字）；imageUrls 图片地址，多个用英文逗号分隔；
+ *                permissions 可见范围 0-公开 / 1-仅自己可见 / 2-仅好友可见
+ */
+export async function useAddDynamic(payload: {
+    content: string;
+    imageUrls?: string;
+    permissions?: number;
+}) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: number,
+    }>("/creation_api/member/dynamic/add", payload);
+}
+
+/**
+ * 上传动态配图（单张）
+ *
+ * @param formData 图片表单，字段名固定为 file
+ */
+export async function useUploadDynamicImage(formData: FormData) {
+    return await http.upload<{
+        code: number,
+        message: string,
+        data: string,
+    }>("/creation_api/member/dynamic/uploadImage", formData);
+}
+
+/**
  * 游标加载我的笔记（创作中心-笔记 Tab）
  *
  * @param beginNoteId 游标：上一页最后一条笔记ID，首屏传 0
@@ -60,4 +91,43 @@ export async function useDeleteNote(id: number | string) {
         message: string,
         data: boolean,
     }>("/creation_api/member/note/delete?id=" + id);
+}
+
+/**
+ * 写一条笔记（创作中心-笔记 Tab）
+ *
+ * @param payload title 标题（必填）；content 正文；coverUrl 封面；tags 标签多个用逗号分隔；
+ *                permissions 可见范围 0-公开 / 1-仅自己可见；
+ *                可选 mediaId / albumId / mediaTitle / noteTimeInMs 用于「边听边记」关联作品
+ */
+export async function useAddNote(payload: {
+    title: string;
+    content?: string;
+    coverUrl?: string;
+    tags?: string;
+    permissions?: number;
+    mediaId?: number;
+    albumId?: number;
+    mediaTitle?: string;
+    mediaType?: number;
+    noteTimeInMs?: number;
+}) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: number,
+    }>("/creation_api/member/note/add", payload);
+}
+
+/**
+ * 上传笔记封面（单张）
+ *
+ * @param formData 图片表单，字段名固定为 file
+ */
+export async function useUploadNoteCover(formData: FormData) {
+    return await http.upload<{
+        code: number,
+        message: string,
+        data: string,
+    }>("/creation_api/member/note/uploadCover", formData);
 }

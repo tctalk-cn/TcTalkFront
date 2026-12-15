@@ -6,6 +6,7 @@
                             :average-percent="route.query.averagePercent as string"
                             :poor-percent="route.query.poorPercent as string"
                             :recommended-type="albumComment?.recommendType"
+                            :readonly="isOwnAlbum"
                             @feedbackHandler="feedbackHandler"
       />
     </div>
@@ -51,7 +52,8 @@
                     {{ item.shareCount }}
                   </span>
                 </van-icon>
-                <van-icon name="comment-o" size="15"
+                <!-- 自己的专辑只读：作者不能回复自己专辑下的评论 -->
+                <van-icon name="comment-o" size="15" v-if="!isOwnAlbum"
                           @click="replayClick(item.id,item.commentMemberId,item.commentNickname,0)">
                 </van-icon>
               </div>
@@ -82,23 +84,33 @@
 
 </template>
 <script setup lang="ts">
-import {onMounted, ref} from "vue";
+import {onMounted, computed, ref} from "vue";
 import {formatDateTime} from "@/utils/date_utils.ts";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useRoute, useRouter} from "vue-router";
 import CommentStatisticCard from "@/components/common/CommentStatisticCard.vue";
 import {AlbumComment} from "@/models/album_comment.ts";
 import {storeToRefs} from "pinia";
+import {showToast} from "vant";
+import {useProfileStore} from "@/stores/member_store.ts";
 
 const route = useRoute();
 const router = useRouter();
 
 const {defaultAvatar} = storeToRefs(useAlbumStore());
+const {memberInfo} = storeToRefs(useProfileStore());
 
 const {listAlbumComment, queryAlbumComment} = useAlbumStore();
 const albumId = route.query.albumId as string;
 const albumName = route.query.albumName as string;
 const albumCreatorMemberId = route.query.albumCreatorMemberId as string;
+
+// 专辑是不是当前登录会员自己的：是则本页只读，不给推荐 / 回复等自我评价入口
+// （后端 /album/comment/add 也会拦截作者评价自己的专辑，这里同步隐藏按钮，避免点了才报错）
+const isOwnAlbum = computed(() => {
+  const currentMemberId = String(memberInfo.value?.id ?? '');
+  return !!currentMemberId && currentMemberId === String(albumCreatorMemberId);
+});
 
 const albumComments = ref<Array<AlbumComment>>([]);
 const refreshing = ref(false);
@@ -182,6 +194,11 @@ const onRefresh = () => {
 };
 
 const feedbackHandler = (recommendType) => {
+  // 自己的专辑不给推荐入口，兜底再拦一次（模板已隐藏按钮）
+  if (isOwnAlbum.value) {
+    showToast('这是你自己的专辑，只能查看听友评价');
+    return;
+  }
   router.push({
     path: '/creative/editAlbumComment',
     query: {

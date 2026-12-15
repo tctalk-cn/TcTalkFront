@@ -55,6 +55,11 @@
             <span class="tool__icon"><van-icon name="diamond-o"/></span>
             <span class="tool__text">创作专辑</span>
           </button>
+          <!-- 发动态：带 compose=1 直接拉起动态 Tab 的发布弹层 -->
+          <button type="button" class="tool" @click="goPage('/creative/center/myDynamic?compose=1')">
+            <span class="tool__icon"><van-icon name="comment-o"/></span>
+            <span class="tool__text">发动态</span>
+          </button>
           <button type="button" class="tool" @click="toastSoon('写专栏')">
             <span class="tool__icon"><van-icon name="description-o"/></span>
             <span class="tool__text">写专栏</span>

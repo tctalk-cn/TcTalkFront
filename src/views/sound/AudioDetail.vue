@@ -93,6 +93,11 @@
             <van-icon name="comment-o"/>
             <span>评论</span>
           </button>
+          <!-- 边听边记：把当前播放位置钉进笔记，之后能跳回这一段 -->
+          <button type="button" class="toolbar__item" @click="openNoteComposer">
+            <van-icon name="edit"/>
+            <span>记笔记</span>
+          </button>
         </div>
 
         <!-- 进度 -->
@@ -385,6 +390,16 @@
       </div>
     </van-popup>
 
+    <!-- 边听边记：记录当前播放位置，保存到创作中心-笔记 -->
+    <NoteQuickComposer
+        v-model:show="noteComposerVisible"
+        :media-id="mediaId"
+        :media-title="media.title"
+        :album-id="albumId"
+        :media-type="1"
+        :note-time-in-ms="noteTimeInMs"
+    />
+
     <!-- 付费墙：会员畅听为主，单张购买仅作补充说明 -->
     <AlbumPaywallSheet
         v-model:show="showPaywall"
@@ -407,6 +422,7 @@ import {useRoute, useRouter} from 'vue-router'
 import {showToast} from 'vant'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import CommentList from '@/views/sound/comment/CommentList.vue'
+import NoteQuickComposer from '@/components/note/NoteQuickComposer.vue'
 import {useVideoStore} from '@/stores/video_store.ts'
 import {useAlbumStore} from '@/stores/album_store.ts'
 import {useNumberFormat} from '@/utils/number.ts'
@@ -572,6 +588,15 @@ const tipAmount = ref(5)
 const showVote = ref(false)
 const showTip = ref(false)
 const showComment = ref(false)
+
+// 边听边记：打开弹层时把当前播放位置一起带进笔记
+const noteComposerVisible = ref(false)
+const noteTimeInMs = ref(0)
+const openNoteComposer = () => {
+  // 只在播放的是当前这条声音时取播放位置，切到别的曲目时按 0 处理
+  noteTimeInMs.value = isCurrentTrack.value ? Math.round(player.currentTime * 1000) : 0
+  noteComposerVisible.value = true
+}
 
 // 作者与收益
 const subscribed = ref(false)

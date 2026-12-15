@@ -18,18 +18,25 @@
       </div>
     </div>
 
-    <div class="stat-tip">你愿意向其他听友推荐此专辑吗？</div>
+    <!-- 自己的专辑只读：不展示推荐入口，避免作者自己给自己刷推荐率 -->
+    <template v-if="!readonly">
+      <div class="stat-tip">你愿意向其他听友推荐此专辑吗？</div>
 
-    <div class="stat-actions">
-      <button v-for="item in options"
-              :key="item.type"
-              class="stat-btn"
-              :class="{'is-active': recommendedType === item.type}"
-              :style="recommendedType === item.type ? {'--btn-color': item.color} : undefined"
-              @click="handleFeedback(item.type)">
-        <van-icon :name="item.icon"/>
-        <span>{{ item.label }}</span>
-      </button>
+      <div class="stat-actions">
+        <button v-for="item in options"
+                :key="item.type"
+                class="stat-btn"
+                :class="{'is-active': recommendedType === item.type}"
+                :style="recommendedType === item.type ? {'--btn-color': item.color} : undefined"
+                @click="handleFeedback(item.type)">
+          <van-icon :name="item.icon"/>
+          <span>{{ item.label }}</span>
+        </button>
+      </div>
+    </template>
+    <div v-else class="stat-tip stat-tip--readonly">
+      <van-icon name="info-o"/>
+      <span>自己的专辑，仅可查看听友评价</span>
     </div>
   </div>
 </template>
@@ -43,6 +50,8 @@ const props = defineProps<{
   averagePercent: string | number,
   poorPercent: string | number,
   recommendedType?: number;
+  // 只读模式：只看统计与评价列表，不提供「推荐 / 一般 / 不行」入口（作者查看自己的专辑时使用）
+  readonly?: boolean;
 }>();
 
 const emits = defineEmits(["feedback-handler"]);
@@ -166,6 +175,19 @@ const handleFeedback = (type: number) => {
   text-align: center;
   color: #9aa0a8;
   font-size: 0.58rem;
+
+  // 只读提示：图标与文案垂直居中，不占按钮位
+  &--readonly {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.16rem;
+    margin-bottom: 0;
+
+    .van-icon {
+      font-size: 0.62rem;
+    }
+  }
 }
 
 .stat-actions {

@@ -50,6 +50,17 @@
           <span>{{ formatCount(mediaData?.commentCount) }}</span>
         </button>
 
+        <!-- 详情态：边听边看随时记笔记，记录当前播放位置 -->
+        <button
+            v-if="!immersive"
+            type="button"
+            class="player-comment-fab player-note-fab"
+            @click="openNoteComposer"
+        >
+          <van-icon name="edit" size="16"/>
+          <span>笔记</span>
+        </button>
+
         <!-- 全屏沉浸：顶部返回/分享 + 底部标题主播与评论入口 -->
         <template v-if="immersive">
           <div class="stage-top">
@@ -193,6 +204,16 @@
         @success="onCommentPosted"
     />
 
+    <!-- 边听边记：记录当前播放位置，保存到创作中心-笔记 -->
+    <NoteQuickComposer
+        v-model:show="noteComposerVisible"
+        :media-id="mediaId"
+        :media-title="mediaData?.title"
+        :album-id="albumId"
+        :media-type="Number(mediaData?.mediaType ?? 0)"
+        :note-time-in-ms="noteTimeInMs"
+    />
+
     <AlbumPaywallSheet
         v-model:show="showPaywall"
         album-name="本专辑"
@@ -224,6 +245,8 @@ import {UmsMember} from "@/models/member.ts";
 import {MemberStatisticsInfo} from "@/models/member_statistics_info.ts";
 import CommentList from "@/views/sound/comment/CommentList.vue";
 import CommentSheet from "@/views/sound/comment/CommentSheet.vue";
+import NoteQuickComposer from "@/components/note/NoteQuickComposer.vue";
+import {useVideoPlayerStore} from "@/stores/video_player.ts";
 import SoundIntroduction from "@/views/sound/comment/SoundIntroduction.vue";
 import {useAddFavorite, useCancelFavorite, useIsFavorite} from "@/api/creation/media_api.ts";
 import {useAddPraised, useCancelPraised, useIsPraised} from "@/api/creation/praised_api.ts";
@@ -635,6 +658,22 @@ const onCommentPosted = () => {
 };
 
 /**
+ * 边听边记：打开笔记弹层时把播放器当前进度一起带进去，
+ * 播放器实例在 video_player store 里（VideoPlayer 用的同一个视频元素）
+ */
+const videoPlayerStore = useVideoPlayerStore();
+const noteComposerVisible = ref(false);
+const noteTimeInMs = ref(0);
+const openNoteComposer = () => {
+  if (!ensureLogin()) {
+    return;
+  }
+  const current = videoPlayerStore.videoRef?.currentTime ?? 0;
+  noteTimeInMs.value = Number.isFinite(current) && current > 0 ? Math.round(current * 1000) : 0;
+  noteComposerVisible.value = true;
+};
+
+/**
  * 详情 -> 全屏播放
  */
 const showPlayer = () => {
@@ -940,6 +979,11 @@ const goStreamer = () => {
   &:active {
     background: rgba(0, 0, 0, 0.66);
   }
+}
+
+/* 边听边记按钮：藏在评论按钮下方，避免两枚按钮抢播放器右上角 */
+.player-note-fab {
+  top: 2.2rem;
 }
 
 .media-play {

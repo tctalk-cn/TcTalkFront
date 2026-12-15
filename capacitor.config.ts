@@ -14,6 +14,10 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   android: {
     allowMixedContent: false,
+    // targetSdk 35 在 Android 15 上强制 edge-to-edge。force 会给 WebView 整体加 margin，
+    // 顶部留一条白边（顶栏颜色铺不上去）；所以关掉，改由原生 SafeArea 插件把 inset 交给前端，
+    // 顶栏用负 margin + padding 自己铺到状态栏底下（见 HeaderTop.vue 与 style.css 的 --st-top）。
+    adjustMarginsForEdgeToEdge: 'disable',
     webContentsDebuggingEnabled: false,
   },
   ios: {

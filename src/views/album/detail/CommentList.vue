@@ -6,6 +6,7 @@
                             :average-percent="albumInfo.averagePercent"
                             :poor-percent="albumInfo.poorPercent"
                             :recommended-type="recommendedType"
+                            :readonly="isOwnAlbum"
                             @feedback-handler="feedbackHandler"
       />
     </div>
@@ -47,7 +48,7 @@
               <span class="action" @click="shareComment(item)">
                 <van-icon name="share-o"/>{{ item.shareCount || '分享' }}
               </span>
-              <span class="action" v-if="!isMyComment(item)" @click="replayClick(item.id,item.commentMemberId,item.commentNickname || '听友',0)">
+              <span class="action" v-if="!isOwnAlbum && !isMyComment(item)" @click="replayClick(item.id,item.commentMemberId,item.commentNickname || '听友',0)">
                 <van-icon name="comment-o"/>回复
               </span>
             </div>
@@ -156,6 +157,9 @@ const isMyComment = (item: any) => !!currentMemberId.value && String(item.commen
 const {listAlbumComment, queryAlbumComment, addAlbumComment} = useAlbumStore();
 const albumId = route.query.albumId as string;
 const albumCreatorMemberId = route.query.albumCreatorMemberId as string;
+// 专辑是不是自己的：是则本页只读，不给「推荐 / 一般 / 不行」和回复入口
+// （后端 /album/comment/add 已拦截作者评价自己的专辑，这里同步隐藏，避免点了才报错）
+const isOwnAlbum = computed(() => !!currentMemberId.value && currentMemberId.value === String(albumCreatorMemberId));
 // 专辑名称等展示数据统一从 store 取，URL 只保留 albumId / albumCreatorMemberId
 const albumName = computed(() => albumInfo.value?.name || '');
 
@@ -318,6 +322,11 @@ const onRefresh = () => {
 
 // 点击推荐 / 一般 / 不行：带出当前选择并打开评价弹层
 const feedbackHandler = (recommendType: number) => {
+  // 自己的专辑只读，兜底再拦一次（模板已隐藏推荐按钮）
+  if (isOwnAlbum.value) {
+    showToast('这是你自己的专辑，只能查看听友评价');
+    return;
+  }
   feedbackType.value = recommendType;
   feedbackVisible.value = true;
 };

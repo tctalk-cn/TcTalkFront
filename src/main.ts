@@ -6,6 +6,9 @@ import '@/assets/fonts/iconfont.css';
 
 import App from './App.vue'
 import router from './router';
+import {Capacitor} from '@capacitor/core';
+import {App as CapacitorApp} from '@capacitor/app';
+import {SafeArea} from '@/native/safe_area';
 import {createPinia} from 'pinia';
 import piniaPersistedstate from 'pinia-plugin-persistedstate'
 
@@ -180,3 +183,53 @@ app.use(Picker);
 app.use(Rate);
 
 app.mount('#app');
+
+// Android edge-to-edge 安全区：原生插件算好状态栏/手势条高度，这里写成 CSS 变量，
+// 布局用 --st-top / --st-bottom 自己留白。这样顶栏背景能铺到状态栏底下，
+// 而返回箭头落在状态栏可点区域之外（状态栏那条高度内的触摸会被系统吃掉）。
+if (Capacitor.getPlatform() === 'android') {
+    const applySafeArea = () => {
+        SafeArea.getInsets()
+            .then(({top, bottom}) => {
+                const root = document.documentElement;
+                root.style.setProperty('--st-top', `${top}px`);
+                root.style.setProperty('--st-bottom', `${bottom}px`);
+            })
+            .catch(() => {
+                // 插件不可用时按 0 处理，页面退回普通布局，不至于整块被顶下去
+            });
+    };
+    applySafeArea();
+    // 临时诊断：确认 --st-top 与实际布局是否对得上，定位顶部多出来的空白来自哪一层
+    setTimeout(() => {
+        const el = document.getElementById('app');
+        const cs = getComputedStyle(document.documentElement);
+        console.warn('[safe-area]', JSON.stringify({
+            stTop: cs.getPropertyValue('--st-top').trim(),
+            appPaddingTop: el ? getComputedStyle(el).paddingTop : 'n/a',
+            appTop: el ? Math.round(el.getBoundingClientRect().top) : -1,
+            innerWidth: window.innerWidth,
+            innerHeight: window.innerHeight,
+            dpr: window.devicePixelRatio,
+            firstChild: el && el.firstElementChild ? el.firstElementChild.className : 'none',
+            firstChildTop: el && el.firstElementChild ? Math.round(el.firstElementChild.getBoundingClientRect().top) : -1,
+        }));
+    }, 2500);
+    // 横竖屏切换后状态栏/手势条高度会变，重新取一次
+    window.addEventListener('resize', applySafeArea);
+}
+
+// Android 系统返回键：不注册监听时 Capacitor 的兜底是「WebView 不能后退就 finish()」，
+// 实测在详情页按返回会直接退到桌面。这里接管：
+// 站内还有历史就按路由回退；已经在首页（没有站内历史）才最小化到后台，不退出进程。
+// 注意：这层不处理 vant 弹层，若后续需要「返回键先关弹层」，在这里加一层弹层栈判断即可。
+if (Capacitor.getPlatform() === 'android') {
+    CapacitorApp.addListener('backButton', () => {
+        const hasInAppBack = !!(window.history.state && window.history.state.back);
+        if (hasInAppBack) {
+            router.back();
+        } else {
+            CapacitorApp.minimizeApp();
+        }
+    });
+}

@@ -130,8 +130,13 @@ defineExpose({headerHeight});
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: var(--hd-h);
-  padding: 0 0.5rem;
+  /* 高度要把状态栏那一条算进去，否则 padding-top 会挤掉内容区 */
+  height: calc(var(--hd-h) + var(--st-top, 0px));
+  /* edge-to-edge：向上顶进状态栏、再用 padding 把图标压回来。
+     #app 已经统一留了 var(--st-top) 的空白，这里负 margin 把它抵消，
+     于是顶栏底色直铺到屏幕顶端，返回箭头也落在可点区域（状态栏那条触摸归系统）。 */
+  margin-top: calc(-1 * var(--st-top, 0px));
+  padding: var(--st-top, 0px) 0.5rem 0;
   background-color: $blue;
   color: var(--hd-fg);
   position: sticky;
