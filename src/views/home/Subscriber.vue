@@ -33,8 +33,8 @@
               <span>订阅于 {{ formatDate(item.subscriptionDate || item.createTime) }}</span>
             </div>
             <div class="sub-item__actions">
-              <van-button size="mini" plain type="primary" round @click.stop="play(item)">播放</van-button>
-              <van-button size="mini" plain round @click.stop="openActions(item)">更多</van-button>
+              <van-button class="act act--play" round icon="play" @click.stop="play(item)">播放</van-button>
+              <van-button class="act act--more" round icon="ellipsis" @click.stop="openActions(item)">更多</van-button>
             </div>
           </div>
         </div>
@@ -218,15 +218,23 @@ onMounted(() => {
     position: absolute;
     right: 0.25rem;
     bottom: 0.25rem;
-    width: 1.3rem;
-    height: 1.3rem;
+    width: 1.4rem;
+    height: 1.4rem;
+    padding: 0;
     border: 0;
     border-radius: 50%;
-    background: rgba(79, 79, 74, 0.86);
+    background: linear-gradient(135deg, rgba(255, 138, 92, 0.95) 0%, rgba(238, 91, 63, 0.95) 100%);
+    backdrop-filter: blur(2px);
     color: #fff;
     display: flex;
     align-items: center;
     justify-content: center;
+    box-shadow: 0 0.15rem 0.35rem rgba(238, 91, 63, 0.35);
+    transition: transform 0.15s ease;
+
+    &:active {
+      transform: scale(0.92);
+    }
   }
 
   &__info {
@@ -256,7 +264,65 @@ onMounted(() => {
 
   &__actions {
     display: flex;
+    align-items: center;
     gap: 0.4rem;
+    margin-top: 0.4rem;
+  }
+}
+
+/**
+ * 列表操作按钮：
+ * 原来是两颗 mini、plain 的白底描边小按钮，主次不分、高度被压到约 24px，夹在封面右侧显得廉价。
+ * 现在统一成「实心主色胶囊 + 透明描边胶囊」，尺寸对齐项目里专辑卡片的操作按钮
+ * （height 1.75rem / font 0.75rem / radius 999），保证两颗并排时主次分明、视觉重量均衡。
+ */
+.act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.75rem;
+  padding: 0 0.8rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+  border-radius: 999px;
+  transition: transform 0.15s ease, opacity 0.15s ease, background 0.15s ease;
+
+  /* 关掉 Vant 的 1px 伪元素描边，避免和自定义描边叠成双线 */
+  &::after {
+    content: none;
+    border: 0;
+  }
+
+  :deep(.van-button__icon) {
+    font-size: 0.8rem;
+    margin-right: 0.2rem;
+    line-height: 1;
+  }
+
+  &--play {
+    border: 0;
+    color: #fff;
+    background: var(--primary, #ee5b3f);
+    box-shadow: 0 0.15rem 0.35rem rgba(238, 91, 63, 0.24);
+
+    &:active {
+      transform: scale(0.97);
+      opacity: 0.92;
+      box-shadow: 0 0.08rem 0.2rem rgba(238, 91, 63, 0.2);
+    }
+  }
+
+  /* 次操作：更多，透明底细描边，压低视觉重量 */
+  &--more {
+    border: 1px solid rgba(15, 18, 24, 0.12);
+    color: #6b7076;
+    background: transparent;
+
+    &:active {
+      transform: scale(0.97);
+      background: rgba(15, 18, 24, 0.04);
+    }
   }
 }
 </style>

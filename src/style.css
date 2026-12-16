@@ -60,9 +60,26 @@
    --st-top / --st-bottom 由 src/main.ts 从原生 SafeArea 插件写入（单位 px，等于 dp）。
    没安装原生壳时变量不存在，取 0，浏览器里预览不受影响。
    #app 顶部留白保证了没有自定义顶栏的页面（如首页搜索区）不会钻到状态栏下面；
-   用 HeaderTop 的页面再用负 margin 把那一条“抢”回去，让顶栏底色铺满到屏幕顶端。 */
-#app {
+   有顶栏的页面通过 --st-bg 给 #status-scrim 上色，让顶栏底色铺满到屏幕顶端。 */
+/* App.vue 的模板是多根节点（<head> + <div id="app">），Vue 3 会把它渲染成
+   #app > #app 的嵌套结构，所以这里必须限定 body 的直接子元素，否则 padding 会被叠两次。 */
+body > #app {
   padding-top: var(--st-top, 0px);
+}
+
+/* 状态栏那一条的填色层：由使用 HeaderTop 的页面在挂载时把顶栏底色写进 --st-bg，
+   于是顶栏颜色能一直铺到屏幕顶端，而页面内容仍然从状态栏下方开始排。
+   指针事件关掉——那一条的触摸本来就归系统状态栏，不需要页面响应。 */
+#status-scrim {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--st-top, 0px);
+  background-color: var(--st-bg, transparent);
+  background-image: var(--st-bg-image, none);
+  pointer-events: none;
+  z-index: 30000;
 }
 
 /* 底部导航：edge-to-edge 下 tabbar 会压在手势条上 */

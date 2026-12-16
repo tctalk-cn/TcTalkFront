@@ -88,6 +88,12 @@ const onScroll = (ev?: Event) => {
 
 onMounted(() => {
   if (headerRef.value) {
+    // 把这层顶栏的底色交给状态栏那条填色层，页面切走时清掉。
+    // 只取纯色不取渐变：顶栏的渐变是铺在它自己那一段高度上的，直接搬到状态栏那一段反而会接不上。
+    const cs = getComputedStyle(headerRef.value);
+    if (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+      document.documentElement.style.setProperty('--st-bg', cs.backgroundColor);
+    }
     headerHeight.value = headerRef.value.offsetHeight;
     // 吸顶的二级栏（分类筛选、tab 等）用 top: var(--header-h) 对齐，换样式时不用逐页改数值
     document.documentElement.style.setProperty('--header-h', `${headerHeight.value}px`);
@@ -99,6 +105,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('scroll', onScroll, {capture: true});
+  document.documentElement.style.removeProperty('--st-bg');
+  document.documentElement.style.removeProperty('--st-bg-image');
 });
 
 function backHome() {
@@ -130,13 +138,10 @@ defineExpose({headerHeight});
   display: flex;
   align-items: center;
   justify-content: space-between;
-  /* 高度要把状态栏那一条算进去，否则 padding-top 会挤掉内容区 */
-  height: calc(var(--hd-h) + var(--st-top, 0px));
-  /* edge-to-edge：向上顶进状态栏、再用 padding 把图标压回来。
-     #app 已经统一留了 var(--st-top) 的空白，这里负 margin 把它抵消，
-     于是顶栏底色直铺到屏幕顶端，返回箭头也落在可点区域（状态栏那条触摸归系统）。 */
-  margin-top: calc(-1 * var(--st-top, 0px));
-  padding: var(--st-top, 0px) 0.5rem 0;
+  /* 高度就是顶栏本身的高度：状态栏那一条由 #status-scrim 负责上色，
+     页面内容统一从状态栏下方开始，图标和返回箭头不会被系统状态栏吃掉触摸。 */
+  height: var(--hd-h);
+  padding: 0 0.5rem;
   background-color: $blue;
   color: var(--hd-fg);
   position: sticky;

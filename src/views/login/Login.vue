@@ -141,11 +141,11 @@
           <div class="oauth-divider"><span>其他登录方式</span></div>
           <div class="oauth-buttons">
             <button
-                v-if="oauthProviders.wechat"
+                v-if="wechatProvider"
                 type="button"
                 class="oauth-btn wechat"
                 :disabled="!!oauthLoading"
-                @click="handleOAuthLogin('wechat')"
+                @click="handleOAuthLogin(wechatProvider)"
             >
               <span class="oauth-badge">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -153,7 +153,7 @@
                   <path d="M22 13.8c0-2.7-2.6-4.9-5.9-4.9s-5.9 2.2-5.9 4.9 2.6 4.9 5.9 4.9c.7 0 1.4-.1 2-.3l1.9 1-.5-1.7c1.5-.9 2.5-2.3 2.5-3.9Zm-7.8-1.5a.8.8 0 1 1 0 1.5.8.8 0 0 1 0-1.5Zm3.9 0a.8.8 0 1 1 0 1.5.8.8 0 0 1 0-1.5Z"/>
                 </svg>
               </span>
-              <span>{{ oauthLoading === "wechat" ? "跳转中…" : "微信登录" }}</span>
+              <span>{{ oauthLoading ? "跳转中…" : (isInWechat ? "微信登录" : "微信扫码登录") }}</span>
             </button>
 
             <button
@@ -207,10 +207,21 @@ const errors = reactive({
 });
 
 // 第三方登录渠道可用性：由后端配置决定，未配置的渠道不渲染
-const oauthProviders = reactive<Record<OAuthProvider, boolean>>({wechat: false, alipay: false});
+const oauthProviders = reactive<Record<OAuthProvider, boolean>>({wechat: false, wechat_mp: false, alipay: false});
 // 正在跳转的渠道，用于禁用按钮并给出"跳转中"反馈
 const oauthLoading = ref<OAuthProvider | "">("");
-const oauthAvailable = computed(() => oauthProviders.wechat || oauthProviders.alipay);
+
+// 微信内置浏览器走公众号网页授权（免扫码），普通浏览器走开放平台扫码。
+// UA 只用来选入口，渠道是否真的可用仍以后端 /providers 为准。
+const isInWechat = /MicroMessenger/i.test(navigator.userAgent);
+const wechatProvider = computed<OAuthProvider | "">(() => {
+  if (isInWechat) {
+    return oauthProviders.wechat_mp ? "wechat_mp" : (oauthProviders.wechat ? "wechat" : "");
+  }
+  // 网页授权页在普通浏览器会被微信拒绝，所以外部只展示扫码入口
+  return oauthProviders.wechat ? "wechat" : "";
+});
+const oauthAvailable = computed(() => Boolean(wechatProvider.value) || oauthProviders.alipay);
 
 /**
  * 探测可用渠道。
@@ -221,6 +232,7 @@ const loadOAuthProviders = async () => {
     const result = await useOAuthProviders();
     if (result && String(result.code) === "200" && result.data) {
       oauthProviders.wechat = Boolean(result.data.wechat);
+      oauthProviders.wechat_mp = Boolean(result.data.wechat_mp);
       oauthProviders.alipay = Boolean(result.data.alipay);
     }
   } catch (error) {

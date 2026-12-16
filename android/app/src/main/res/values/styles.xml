@@ -13,6 +13,8 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- 内容整体下移了状态栏高度，顶部是浅色底，状态栏图标必须用深色才看得见 -->
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 
 

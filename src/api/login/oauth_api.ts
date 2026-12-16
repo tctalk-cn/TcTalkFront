@@ -1,7 +1,7 @@
 import http from "@/utils/http.ts";
 
-/** 支持的第三方登录渠道 */
-export type OAuthProvider = "wechat" | "alipay";
+/** 支持的第三方登录渠道：wechat=PC扫码，wechat_mp=微信内网页授权，alipay=支付宝 */
+export type OAuthProvider = "wechat" | "wechat_mp" | "alipay";
 
 /** 第三方登录成功后返回的登录态 */
 export interface OAuthLoginToken {

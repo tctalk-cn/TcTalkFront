@@ -200,21 +200,12 @@ if (Capacitor.getPlatform() === 'android') {
             });
     };
     applySafeArea();
-    // 临时诊断：确认 --st-top 与实际布局是否对得上，定位顶部多出来的空白来自哪一层
-    setTimeout(() => {
-        const el = document.getElementById('app');
-        const cs = getComputedStyle(document.documentElement);
-        console.warn('[safe-area]', JSON.stringify({
-            stTop: cs.getPropertyValue('--st-top').trim(),
-            appPaddingTop: el ? getComputedStyle(el).paddingTop : 'n/a',
-            appTop: el ? Math.round(el.getBoundingClientRect().top) : -1,
-            innerWidth: window.innerWidth,
-            innerHeight: window.innerHeight,
-            dpr: window.devicePixelRatio,
-            firstChild: el && el.firstElementChild ? el.firstElementChild.className : 'none',
-            firstChildTop: el && el.firstElementChild ? Math.round(el.firstElementChild.getBoundingClientRect().top) : -1,
-        }));
-    }, 2500);
+    // 状态栏那一条的填色层：颜色由各页顶栏（HeaderTop）挂载时写入 --st-bg
+    if (!document.getElementById('status-scrim')) {
+        const scrim = document.createElement('div');
+        scrim.id = 'status-scrim';
+        document.body.appendChild(scrim);
+    }
     // 横竖屏切换后状态栏/手势条高度会变，重新取一次
     window.addEventListener('resize', applySafeArea);
 }

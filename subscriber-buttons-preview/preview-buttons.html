@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<title>订阅列表按钮优化预览</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #eef0f3; font-family: -apple-system, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 22px 24px 26px; }
+  .col-title { font-size: 13px; font-weight: 700; color: #333; margin: 0 0 10px 2px; letter-spacing: .3px; }
+  .col-title span { font-weight: 500; color: #8a9099; font-size: 12px; margin-left: 6px; }
+  .panel { background: #f7f7f8; border-radius: 14px; padding: 12px; box-shadow: 0 2px 10px rgba(16,24,40,.06); }
+  .sub-item { display: flex; gap: 10px; padding: 10px; background: #fff; border-radius: 11px; box-shadow: 0 1px 5px rgba(0,0,0,.05); margin-bottom: 10px; }
+  .sub-item:last-child { margin-bottom: 0; }
+  .cover { position: relative; width: 74px; height: 74px; border-radius: 8px; flex: none; background: linear-gradient(135deg,#f0c9a8,#d98f6b); display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,.9); font-size: 22px; }
+  .cover--2 { background: linear-gradient(135deg,#a8c6f0,#6b8fd9); }
+  .play-dot { position: absolute; right: 4px; bottom: 4px; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; }
+  .play-dot--old { background: rgba(79,79,74,.86); }
+  .play-dot--new { background: linear-gradient(135deg, rgba(255,138,92,.95), rgba(238,91,63,.95)); box-shadow: 0 2.4px 5.6px rgba(238,91,63,.35); }
+  .info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+  .name { font-size: 14.4px; font-weight: 600; color: #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { display: flex; align-items: center; gap: 3px; font-size: 10.9px; color: #999; }
+  .actions { display: flex; align-items: center; gap: 6.4px; }
+  .actions--new { margin-top: 6.4px; }
+
+  /* 优化前：Vant mini + plain 两颗描边小按钮 */
+  .btn-old { height: 24px; padding: 0 8px; font-size: 10px; border-radius: 999px; background: #fff; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+  .btn-old--primary { border: 1px solid #ee5b3f; color: #ee5b3f; }
+  .btn-old--default { border: 1px solid #dcdee0; color: #323233; }
+
+  /* 优化后 */
+  .act { display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 12.8px; font-size: 12px; font-weight: 500; line-height: 1; border-radius: 999px; }
+  .act--play { border: 0; color: #fff; background: #ee5b3f; box-shadow: 0 2.4px 5.6px rgba(238,91,63,.24); }
+  .act--more { border: 1px solid rgba(15,18,24,.12); color: #6b7076; background: transparent; }
+  .ic { margin-right: 3.2px; display: inline-block; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <div class="col-title">优化前<span>两颗 mini + plain 白底描边</span></div>
+    <div class="panel">
+      <div class="sub-item">
+        <div class="cover">♪<div class="play-dot play-dot--old">▶</div></div>
+        <div class="info">
+          <div class="name">深夜电台 · 治愈系</div>
+          <div class="meta">🕘 订阅于 2026-12-01</div>
+          <div class="actions">
+            <span class="btn-old btn-old--primary">播放</span>
+            <span class="btn-old btn-old--default">更多</span>
+          </div>
+        </div>
+      </div>
+      <div class="sub-item">
+        <div class="cover cover--2">♪<div class="play-dot play-dot--old">▶</div></div>
+        <div class="info">
+          <div class="name">儿童睡前故事精选</div>
+          <div class="meta">🕘 订阅于 2026-11-18</div>
+          <div class="actions">
+            <span class="btn-old btn-old--primary">播放</span>
+            <span class="btn-old btn-old--default">更多</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="col-title">优化后<span>实心主色胶囊 + 细描边胶囊，尺寸对齐专辑卡片</span></div>
+    <div class="panel">
+      <div class="sub-item">
+        <div class="cover">♪<div class="play-dot play-dot--new">▶</div></div>
+        <div class="info">
+          <div class="name">深夜电台 · 治愈系</div>
+          <div class="meta">🕘 订阅于 2026-12-01</div>
+          <div class="actions actions--new">
+            <span class="act act--play"><span class="ic">▶</span>播放</span>
+            <span class="act act--more"><span class="ic">⋯</span>更多</span>
+          </div>
+        </div>
+      </div>
+      <div class="sub-item">
+        <div class="cover cover--2">♪<div class="play-dot play-dot--new">▶</div></div>
+        <div class="info">
+          <div class="name">儿童睡前故事精选</div>
+          <div class="meta">🕘 订阅于 2026-11-18</div>
+          <div class="actions actions--new">
+            <span class="act act--play"><span class="ic">▶</span>播放</span>
+            <span class="act act--more"><span class="ic">⋯</span>更多</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
