@@ -109,9 +109,12 @@ const load = async () => {
 };
 
 const goPlay = (item: VideoData) => {
+  // 与作品详情跳转口径一致：mediaType=0 视频走视频详情，其余（1-音频）走音频详情
+  const path = Number(item.mediaType) === 0 ? '/sound/soundDetail' : '/sound/audioDetail'
   router.push({
-    path: '/sound/soundDetail',
+    path,
     query: {
+      albumId: String(item.albumId ?? ''),
       mediaId: String(item.id),
       creatorMemberId: String(item.creatorMemberId ?? memberInfo.value?.id ?? ''),
     },

@@ -254,6 +254,7 @@ import {
   useAddWatchLater,
   useRemoveWatchLater,
   useWatchLaterCheck,
+  watchLaterConsumedIds,
 } from "@/api/member/watch_later_api.ts";
 import {MediaData} from "@/models/media.ts";
 import {useIncrPlayCount} from "@/api/creation/video_api.ts";
@@ -578,6 +579,8 @@ const toggleWatchLater = async () => {
         albumId: albumId.value,
         mediaTitle: mediaData.value?.title,
         mediaCoverUrl: mediaData.value?.coverUrl,
+        mediaType: Number(mediaData.value?.mediaType ?? 0),
+        creatorMemberId: creatorMemberId.value,
       });
     } else {
       await useRemoveWatchLater([mediaId.value]);
@@ -591,6 +594,14 @@ const toggleWatchLater = async () => {
     watchLaterLoading.value = false;
   }
 };
+
+// 看完自动移出稍后再看后，按钮要跟着回弹为未选中（服务端记录已删，不能再亮着）
+watch(
+    () => watchLaterConsumedIds.value.has(String(mediaId.value)),
+    (consumed) => {
+      if (consumed) inWatchLater.value = false;
+    },
+);
 
 /**
  * 分享：优先系统分享，不支持时复制链接

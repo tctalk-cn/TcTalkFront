@@ -218,6 +218,8 @@ import {useRoute, useRouter} from "vue-router";
 import {useVideoStore} from "@/stores/video_store.ts";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useTagStore} from "@/stores/tag_store.ts";
+import {useManuscriptPublish} from "@/composables/useManuscriptPublish.ts";
+import type {MemberManuscriptDraft} from "@/api/creation/media_api.ts";
 import {Album} from "@/models/album.ts";
 
 const {loadAlbums, queryLastSelected} = useAlbumStore();
@@ -246,6 +248,24 @@ const canvasRef = ref(null);
 const publishData = new VideoDataCreator();
 const videoType = ref(0);
 const lastSelectedAlbumName = ref("暂无专辑");
+
+/* ------------------------------ 稿件三态 ------------------------------ */
+/** 把当前视频打包成稿件草稿字段，发布时复用同一条稿件 */
+const buildDraft = (status: 2 | 3): MemberManuscriptDraft => ({
+  status,
+  title: (title.value || '视频').slice(0, 100),
+  description: (videoDescription.value || '').slice(0, 512),
+  coverUrl: publishData.coverUrl || '',
+  playUrl: publishData.playUrl || '',
+  fullHlsUrl: '',
+  albumId: usedAlbumId.value || null,
+  albumName: lastSelectedAlbumName.value || '',
+  mediaType: 0,
+  durationInMs: Math.round(publishData.durationInMs || 0),
+});
+const manuscript = useManuscriptPublish(buildDraft);
+// 作品编辑场景：route 已带 mediaId，回填后发布走更新原作品，不新建
+manuscript.existingMediaId.value = String(route.query.mediaId || '');
 // 是否显示权限选择框
 const showPermissions = ref(false);
 // 是否显示自定义标签对话框
@@ -306,6 +326,8 @@ const afterRead = async (file) => {
     message: '上传中...',
     url: null,
   };
+  // 开始上传即落一条「上传中」稿件，刷新后稿件页还能看到状态并继续编辑
+  await manuscript.saveDraft(3, true);
   const videoResp = await uploadVideo(file.file);
   newFile.status = "done";
   newFile.message = "上传完成";
@@ -315,6 +337,8 @@ const afterRead = async (file) => {
   publishData.playUrl = videoResp.videoUrl;
   publishData.durationInMs = videoResp.durationInSec * 1000;
   publishData.sizeInBytes = videoResp.sizeInBytes;
+  // 上传完成转草稿，发布时复用同一条稿件
+  await manuscript.saveDraft(2, true);
 };
 
 const selectCover = async (frameURL: string) => {
@@ -347,9 +371,14 @@ const publish = async () => {
   publishData.tags = usedTags.value.join(",");
   publishData.albumId = usedAlbumId.value;
   publishData.permissions = permissions.value;
-  await videoCreator(publishData);
-  // 创建成功后跳转
-  await router.push({name: Pages.creativeCenter, replace: true});
+  // 统一走稿件三态：新发布建草稿，作品编辑走更新原作品，发布复用同一条稿件
+  await manuscript.publishWithManuscript({
+    ...publishData,
+    albumName: lastSelectedAlbumName.value || '',
+    mediaType: 0,
+  });
+  // 发布完回稿件页：三态都在同一处管理
+  await router.push({name: Pages.manuscripts, replace: true});
 }
 
 // 修改权限

@@ -131,3 +131,65 @@ export async function useUploadNoteCover(formData: FormData) {
         data: string,
     }>("/creation_api/member/note/uploadCover", formData);
 }
+
+/**
+ * 按关联媒体查询我的笔记（详情页边听边记回看历史用）。
+ *
+ * @param mediaId  关联媒体ID（必填）
+ * @param albumId  关联专辑ID（可选，不传则不按专辑过滤）
+ * @param pageSize 分页大小，默认 10
+ */
+export async function useListNotesByMedia(
+    mediaId: number | string,
+    albumId?: number | string,
+    pageSize: number = 10,
+) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: MemberNote[],
+    }>("/creation_api/member/note/listByMedia", {
+        mediaId,
+        albumId,
+        pageSize,
+    });
+}
+
+/**
+ * 查询单条我的笔记，用于详情弹窗回填编辑。
+ *
+ * @param id 笔记ID
+ */
+export async function useNoteDetail(id: number | string) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: MemberNote,
+    }>("/creation_api/member/note/detail?id=" + id);
+}
+
+/**
+ * 更新我的笔记（详情页续改历史笔记用）。
+ *
+ * @param payload id 笔记ID（定位条件）；title 必填；content / coverUrl / tags / permissions /
+ *                mediaId / albumId / mediaTitle / mediaType / noteTimeInMs 为待更新内容
+ */
+export async function useUpdateNote(payload: {
+    id: number | string;
+    title: string;
+    content?: string;
+    coverUrl?: string;
+    tags?: string;
+    permissions?: number;
+    mediaId?: number;
+    albumId?: number;
+    mediaTitle?: string;
+    mediaType?: number;
+    noteTimeInMs?: number;
+}) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: boolean,
+    }>("/creation_api/member/note/update", payload);
+}

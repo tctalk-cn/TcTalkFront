@@ -471,6 +471,12 @@ const router = createRouter({
                         name: Pages.favorites,
                         component: () => import("@/views/favorites/FavoritesPage.vue"),
                     },
+                    // 我的-我的投票（声音投票记录，数据来自 crms_media_vote）
+                    {
+                        path: '/member/myVotes',
+                        name: Pages.myVotes,
+                        component: () => import("@/views/member/MyVotes.vue"),
+                    },
                     // 消息中心（站内信）
                     {
                         path: '/messageCenter',

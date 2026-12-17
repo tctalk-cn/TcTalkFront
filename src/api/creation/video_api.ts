@@ -26,8 +26,20 @@ export async function useVideoCreator(videoData: VideoDataCreator) {
     return await http.post<{
         code: number,
         message: string,
-        data: any,
+        // 后端返回 crms_media.id，回写稿件的 mediaId；重新编辑发布时按它更新同一作品
+        data: number | string,
     }>("/creation_api/media/creation/add", videoData);
+}
+
+/**
+ * 重新编辑已发布作品后发布：按 mediaId 更新原作品，不再新建一条 crms_media。
+ */
+export async function useUpdateCreationMedia(videoData: VideoDataCreator & { id: number | string }) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: boolean,
+    }>("/creation_api/media/creation/update", videoData);
 }
 
 export async function useMemberWorks(pageNum: number, pageSize: number, memberId: string) {

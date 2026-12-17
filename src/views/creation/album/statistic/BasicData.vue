@@ -86,6 +86,41 @@
       </div>
     </section>
 
+    <!-- 互动数据：投票（数据来自 crms_media_vote，作者与用户中心同源） -->
+    <section class="stat-section">
+      <header class="section-header">
+        <span class="section-title">互动数据 · 投票</span>
+        <span class="section-sub">每人每天对本集可投 1 票</span>
+      </header>
+
+      <div class="overview-strip vote-strip">
+        <div class="overview-item">
+          <span class="overview-label">累计票数</span>
+          <span class="overview-value">{{ formatCount(voteStat.totalCount) }}</span>
+        </div>
+        <div class="overview-divider"></div>
+        <div class="overview-item">
+          <span class="overview-label">今日票数</span>
+          <span class="overview-value">{{ formatCount(voteStat.todayCount) }}</span>
+        </div>
+        <div class="overview-divider"></div>
+        <div class="overview-item">
+          <span class="overview-label">投票人数</span>
+          <span class="overview-value">{{ formatCount(voteStat.voterCount) }}</span>
+        </div>
+      </div>
+
+      <div class="vote-breakdown">
+        <div v-for="option in voteStat.options" :key="option.optionKey" class="vote-row">
+          <span class="vote-row__label">{{ option.label }}</span>
+          <div class="vote-row__bar">
+            <i :style="{width: `${Math.min(100, option.ratio || 0)}%`}"></i>
+          </div>
+          <span class="vote-row__value">{{ formatCount(option.count) }}票</span>
+        </div>
+      </div>
+    </section>
+
     <!-- 趋势图 -->
     <section class="chart-section">
       <header class="section-header">
@@ -113,6 +148,7 @@ import VChart from "vue-echarts";
 import {useAlbumStore} from "@/stores/album_store.js";
 import {useRoute} from "vue-router";
 import {MediaSummary} from "@/models/media_summary.ts";
+import {useAlbumVoteStat} from "@/api/creation/vote_api.ts";
 
 use([LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer]);
 
@@ -121,6 +157,31 @@ const {latest7DayPlayStats, yesterdayPlayStats, latest30DayPlayStats, latestOneY
 
 const albumId = route.query.albumId as string;
 const albumCreatorMemberId = route.query.albumCreatorMemberId as string;
+
+// 互动数据（投票）：与声音详情页、用户中心「我的投票」同源，实时聚合
+const voteStat = ref<{
+  totalCount: number,
+  todayCount: number,
+  voterCount: number,
+  options: Array<{ optionKey: string, label: string, count: number, ratio: number }>,
+}>({totalCount: 0, todayCount: 0, voterCount: 0, options: []})
+
+const loadVoteStat = async () => {
+  if (!albumId) return
+  try {
+    const res = await useAlbumVoteStat(albumId)
+    if (String(res?.code) === '200' && res.data) {
+      voteStat.value = {
+        totalCount: res.data.totalCount || 0,
+        todayCount: res.data.todayCount || 0,
+        voterCount: res.data.voterCount || 0,
+        options: res.data.options || [],
+      }
+    }
+  } catch (e) {
+    // 投票数据拉取失败不影响播放数据展示
+  }
+}
 
 interface OptionItem {
   label: string;
@@ -466,6 +527,8 @@ const chartOption = computed(() => {
 
 async function loadData() {
   isLoading.value = true;
+  // 投票是累计口径，与时间/类型筛选无关，单独拉取
+  loadVoteStat();
   try {
     if (selectedTimeRange.value === "yesterday") {
       mediaSummaryData.value = await yesterdayPlayStats(albumCreatorMemberId, albumId);
@@ -772,6 +835,58 @@ onMounted(() => {
       align-items: center;
       justify-content: center;
       height: 220px;
+    }
+  }
+
+  /* 互动数据：投票 */
+  .vote-strip {
+    margin-top: 0.2rem;
+  }
+
+  .vote-breakdown {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin-top: 0.55rem;
+    padding: 0.6rem 0.7rem;
+    border-radius: 0.7rem;
+    background: #fff;
+    border: 1px solid rgba(31, 35, 41, 0.05);
+  }
+
+  .vote-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    &__label {
+      width: 4.2rem;
+      flex-shrink: 0;
+      font-size: 0.62rem;
+      color: #5a6072;
+    }
+
+    &__bar {
+      flex: 1;
+      height: 0.32rem;
+      border-radius: 0.16rem;
+      background: #f0f2f5;
+      overflow: hidden;
+
+      i {
+        display: block;
+        height: 100%;
+        border-radius: 0.16rem;
+        background: linear-gradient(90deg, #ffb066, #ff7a45);
+        transition: width 0.3s ease;
+      }
+    }
+
+    &__value {
+      width: 3.2rem;
+      text-align: right;
+      font-size: 0.62rem;
+      color: #5a6072;
     }
   }
 }

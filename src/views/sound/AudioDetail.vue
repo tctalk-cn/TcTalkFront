@@ -93,6 +93,11 @@
             <van-icon name="comment-o"/>
             <span>评论</span>
           </button>
+          <!-- 稍后再看：与作品详情页同一条链路，加入后可在 /watchLater 列表找到 -->
+          <button type="button" class="toolbar__item" :class="{active: inWatchLater}" @click="toggleWatchLater">
+            <van-icon :name="inWatchLater ? 'clock-o' : 'clock'"/>
+            <span>稍后看</span>
+          </button>
           <!-- 边听边记：把当前播放位置钉进笔记，之后能跳回这一段 -->
           <button type="button" class="toolbar__item" @click="openNoteComposer">
             <van-icon name="edit"/>
@@ -180,11 +185,12 @@
             <van-icon :name="subscribed ? 'star' : 'star-o'"/>
             <span>{{ subscribed ? '已收藏' : '收藏专辑' }}</span>
           </button>
-          <button type="button" class="earn" @click="showVote = true">
+          <button type="button" class="earn" @click="openVote">
             <van-icon name="good-job-o"/>
             <span>投票</span>
           </button>
-          <button type="button" class="earn" @click="showTip = true">
+          <!-- 自己的作品不能给自己打赏：与后端下单校验口径一致，本人直接隐藏入口，不展示打赏操作 -->
+          <button v-if="!isSelfCreator" type="button" class="earn" @click="openTip">
             <van-icon name="gift-o"/>
             <span>打赏</span>
           </button>
@@ -300,22 +306,25 @@
         <div class="vote-list">
           <button
               v-for="option in voteOptions"
-              :key="option.label"
+              :key="option.optionKey"
               type="button"
               class="vote"
-              :class="{'is-voted': votedLabel === option.label}"
+              :class="{'is-voted': myVoteOptionKey === option.optionKey}"
+              :disabled="voting"
               @click="vote(option)"
           >
             <span class="vote__label">{{ option.label }}</span>
             <span class="vote__count">{{ option.count }}票</span>
           </button>
         </div>
-        <p class="sheet__note">每人每天可投 1 票，投票结果会展示在作者主页</p>
+        <p class="sheet__note">
+          {{ myVoteOptionKey ? '今天已投过，明天可以再投 1 票' : `每人每天可投 1 票，今日已有 ${voteTodayCount} 票` }}
+        </p>
       </div>
     </van-popup>
 
-    <!-- 打赏 -->
-    <van-popup v-model:show="showTip" position="bottom" round>
+    <!-- 打赏：本人作品不展示，弹层一并隐藏避免残留 -->
+    <van-popup v-if="!isSelfCreator" v-model:show="showTip" position="bottom" round>
       <div class="sheet sheet--tip">
         <p class="sheet__title">打赏作者</p>
         <div class="tip__amounts">
@@ -330,8 +339,10 @@
             {{ amount }}元
           </button>
         </div>
-        <button type="button" class="tip__submit" @click="sendTip">打赏 {{ tipAmount }} 元</button>
-        <p class="sheet__note">打赏收入全部归作者所有，用于支持持续更新</p>
+        <button type="button" class="tip__submit" :disabled="tipping" @click="sendTip">
+          {{ tipping ? '支付处理中...' : `打赏 ${tipAmount} 元` }}
+        </button>
+        <p class="sheet__note">打赏金额扣除平台服务费后结算给作者，会记入作者创作收益</p>
       </div>
     </van-popup>
 
@@ -419,7 +430,7 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
-import {showToast} from 'vant'
+import {closeToast, showLoadingToast, showToast} from 'vant'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import CommentList from '@/views/sound/comment/CommentList.vue'
 import NoteQuickComposer from '@/components/note/NoteQuickComposer.vue'
@@ -454,6 +465,11 @@ import nofaceImage from '@/assets/images/noface.gif'
 import {reportProgress} from '@/api/learn/learn_api.ts'
 import {useLearnStore} from '@/stores/learn_store.ts'
 import {useAudioPlayerStore} from '@/stores/audio_player_store.ts'
+import {usePayStore} from '@/stores/pay_store.ts'
+import {useSubmitVote, useVoteStat, type MediaVoteStat, type VoteOptionStat} from '@/api/creation/vote_api.ts'
+import {useCreateRewardOrder} from '@/api/order/reward_api.ts'
+import {useAddWatchLater, useRemoveWatchLater, useWatchLaterCheck, watchLaterConsumedIds} from '@/api/member/watch_later_api.ts'
+import {useProfileStore} from '@/stores/member_store.ts'
 
 const route = useRoute()
 const router = useRouter()
@@ -461,6 +477,7 @@ const videoStore = useVideoStore()
 const albumStore = useAlbumStore()
 const learnStore = useLearnStore()
 const player = useAudioPlayerStore()
+const payStore = usePayStore()
 const numberFormat = useNumberFormat
 
 const mediaId = computed(() => String(route.query.mediaId || ''))
@@ -535,6 +552,58 @@ const albumInfo = ref<Album | null>(null)
 const playlist = ref<Partial<MediaData>[]>([])
 const otherAlbums = ref<Album[]>([])
 
+// ------------------------------ 稍后再看 ------------------------------
+// 与 SoundDetail 同一套接口：按钮状态由 check 接口回显，加入/移除幂等
+const profileStore = useProfileStore()
+const inWatchLater = ref(false)
+const watchLaterLoading = ref(false)
+
+/** 未登录时点互动按钮统一拦下并提示，避免拿到 401 才发现 */
+const ensureLogin = () => {
+  if (!profileStore.token) {
+    showToast('请先登录')
+    return false
+  }
+  return true
+}
+
+/** 加入/移除稍后再看：乐观更新按钮态，失败时回滚并提示 */
+const toggleWatchLater = async () => {
+  if (!ensureLogin() || watchLaterLoading.value) return
+  const next = !inWatchLater.value
+  watchLaterLoading.value = true
+  try {
+    if (next) {
+      // 本页是音频详情，mediaType 缺省按音频(1)落库，避免兜底成视频(0)导致稍后再看点错详情页
+      await useAddWatchLater({
+        mediaId: mediaId.value,
+        albumId: media.value.albumId || albumId.value || undefined,
+        mediaTitle: media.value.title,
+        mediaCoverUrl: media.value.coverUrl || albumInfo.value?.coverUrl,
+        mediaType: Number(media.value.mediaType ?? 1),
+        creatorMemberId: creatorMemberId.value || media.value.creatorMemberId || 0,
+      })
+    } else {
+      await useRemoveWatchLater([mediaId.value])
+    }
+    inWatchLater.value = next
+    showToast(next ? '已加入稍后再看' : '已移出稍后再看')
+  } catch (e) {
+    console.error('稍后再看操作失败', e)
+    showToast('操作失败，请稍后再试')
+  } finally {
+    watchLaterLoading.value = false
+  }
+}
+
+// 听完自动移出稍后再看后，按钮要跟着回弹为未选中（服务端记录已删，不能再亮着）
+watch(
+    () => watchLaterConsumedIds.value.has(String(mediaId.value)),
+    (consumed) => {
+      if (consumed) inWatchLater.value = false
+    },
+)
+
 const transcriptRef = ref<HTMLElement | null>(null)
 const autoPlayNext = ref(false)
 
@@ -577,14 +646,19 @@ const timerText = computed(() => {
 })
 
 // 投票 / 打赏 / 评论
-const voteOptions = ref([
-  {label: '主播讲得真好', count: 128},
-  {label: '求更新下一集', count: 96},
-  {label: '内容干货满满', count: 64},
+// 投票选项与票数全部来自后端（crms_media_vote 实时聚合），前端不再本地累加：
+// 这样刷新/换端看到的票数一致，也能靠后端唯一键真正约束"一天一票"
+const voteOptions = ref<VoteOptionStat[]>([
+  {optionKey: 'GREAT', label: '主播讲得真好', count: 0, ratio: 0},
+  {optionKey: 'NEXT', label: '求更新下一集', count: 0, ratio: 0},
+  {optionKey: 'USEFUL', label: '内容干货满满', count: 0, ratio: 0},
 ])
-const votedLabel = ref('')
+const myVoteOptionKey = ref('')
+const voteTodayCount = ref(0)
+const voting = ref(false)
 const tipAmounts = [1, 5, 10, 20, 50]
 const tipAmount = ref(5)
+const tipping = ref(false)
 const showVote = ref(false)
 const showTip = ref(false)
 const showComment = ref(false)
@@ -612,6 +686,15 @@ const feeLabel = computed(() => {
   if (feeType === 'PAID') return '付费'
   return 'VIP专享'
 })
+
+/**
+ * 当前登录人是否就是本作品作者。
+ * 与后端 RewardServiceImpl 的自打赏校验（creatorMemberId == 登录 memberId）口径一致；
+ * 本人作品不展示打赏入口，避免点进去再被后端拦下提示"不能给自己打赏"。
+ */
+const isSelfCreator = computed(() =>
+  profileStore.isSelf(media.value.creatorMemberId || creatorMemberId.value)
+)
 
 // ------------------------------ 付费内容鉴权 ------------------------------
 // 后端 /album/charge/playAuth 给出 FULL / TRAIL / DENY：
@@ -1096,24 +1179,155 @@ const goOtherAlbum = (item: Album) => {
   router.push({path: '/album/albumDetail', query: {albumId: item.id, albumCreatorMemberId: item.creatorMemberId}})
 }
 
-const vote = (option: { label: string; count: number }) => {
-  if (votedLabel.value === option.label) {
-    showToast('今天已经投过这一项了')
+const vote = async (option: VoteOptionStat) => {
+  if (!mediaId.value) {
+    showToast('缺少作品信息，暂时无法投票')
     return
   }
-  if (votedLabel.value) {
-    const prev = voteOptions.value.find(item => item.label === votedLabel.value)
-    if (prev) prev.count = Math.max(0, prev.count - 1)
+  if (myVoteOptionKey.value) {
+    showToast('今天已经投过这一集了，明天再来吧')
+    return
   }
-  option.count += 1
-  votedLabel.value = option.label
-  showVote.value = false
-  showToast('投票成功')
+  if (!creatorMemberId.value) {
+    showToast('缺少作者信息，暂时无法投票')
+    return
+  }
+  if (voting.value) {
+    return
+  }
+  voting.value = true
+  try {
+    const res = await useSubmitVote({
+      mediaId: mediaId.value,
+      albumId: albumId.value || undefined,
+      creatorMemberId: creatorMemberId.value,
+      optionKey: option.optionKey,
+    })
+    if (String(res?.code) === '200' && res.data) {
+      applyVoteStat(res.data)
+      showVote.value = false
+      showToast('投票成功，感谢支持')
+    } else {
+      showToast(res?.message || '投票失败，请稍后重试')
+      // 一天一票是服务端约束：失败时以服务端统计为准，避免本地状态和后端不一致
+      loadVoteStat()
+    }
+  } catch (e) {
+    showToast('网络异常，请稍后重试')
+  } finally {
+    voting.value = false
+  }
 }
 
-const sendTip = () => {
-  showTip.value = false
-  showToast(`感谢打赏 ${tipAmount.value} 元（演示）`)
+/**
+ * 拉取作品投票统计：进入页面和打开弹层时各拉一次，票数以服务端为准
+ */
+const loadVoteStat = async () => {
+  if (!mediaId.value) {
+    return
+  }
+  try {
+    const res = await useVoteStat(mediaId.value, albumId.value || undefined)
+    if (String(res?.code) === '200' && res.data) {
+      applyVoteStat(res.data)
+    }
+  } catch (e) {
+    // 统计失败不影响页面其余功能
+  }
+}
+
+const applyVoteStat = (stat: MediaVoteStat) => {
+  if (stat.options?.length) {
+    voteOptions.value = stat.options
+  }
+  myVoteOptionKey.value = stat.myOptionKey || ''
+  voteTodayCount.value = stat.todayCount || 0
+}
+
+const openVote = () => {
+  showVote.value = true
+  loadVoteStat()
+}
+
+const openTip = () => {
+  showTip.value = true
+}
+
+/**
+ * 打赏：下单 → 生成支付请求 → 发起支付。
+ *
+ * 与专辑购买共用一套支付链路；钱进的是 CONTENT_REWARD 订单，
+ * 支付成功后后端按「打赏平台抽成比例」分账，作者所得进入创作收益。
+ */
+const sendTip = async () => {
+  if (tipping.value) {
+    return
+  }
+  if (!creatorMemberId.value) {
+    showToast('缺少作者信息，暂时无法打赏')
+    return
+  }
+  tipping.value = true
+  showLoadingToast({message: '正在下单...', forbidClick: true, duration: 0})
+  try {
+    const orderRes = await useCreateRewardOrder({
+      creatorMemberId: creatorMemberId.value,
+      albumId: albumId.value || undefined,
+      albumName: albumInfo.value?.name,
+      mediaId: mediaId.value || undefined,
+      amount: tipAmount.value,
+      orderSource: 'DIRECT',
+    })
+    if (String(orderRes?.code) !== '200' || !orderRes?.data?.id) {
+      closeToast()
+      showToast(orderRes?.message || '打赏下单失败，请稍后再试')
+      return
+    }
+    const order = orderRes.data
+
+    const reqRes = await payStore.generateRequestId({
+      orderId: String(order.id),
+      orderNo: order.orderNo,
+      channelCode: 'WECHAT',
+      bizType: 'PAY',
+    })
+    if (String(reqRes?.code) !== '200') {
+      closeToast()
+      showToast(reqRes?.message || '生成支付请求失败')
+      return
+    }
+
+    const payRes = await payStore.createAndPay({
+      orderId: String(order.id),
+      orderNo: order.orderNo,
+      channelCode: 'WECHAT',
+      requestId: reqRes.data,
+      clientType: 'H5',
+      bizType: 'PAY',
+    })
+    if (String(payRes?.code) !== '200') {
+      closeToast()
+      showToast(payRes?.message || '发起支付失败')
+      return
+    }
+    const pay = payRes.data
+    if (pay?.internalPaySuccess) {
+      closeToast()
+      showTip.value = false
+      showToast(`打赏 ${tipAmount.value} 元成功，感谢你的支持`)
+    } else if (pay?.payUrl) {
+      closeToast()
+      showToast('支付页面已打开，完成支付后回来即可')
+    } else {
+      closeToast()
+      showToast('未获取到支付信息，请稍后重试')
+    }
+  } catch (e) {
+    closeToast()
+    showToast('网络异常，请稍后重试')
+  } finally {
+    tipping.value = false
+  }
 }
 
 const clearTimer = () => {
@@ -1156,11 +1370,20 @@ const loadDetail = async () => {
   otherAlbums.value = []
   subscribed.value = false
   showPaywall.value = false
+  inWatchLater.value = false
   // 文字稿与作品详情并行拉取，转写中会自动轮询
   transcriptData.value = null
   loadTranscript()
   try {
     media.value = (await videoStore.queryMediaById(creatorMemberId.value, mediaId.value)) || {}
+    // 详情拿到后回显稍后再看选中态；未登录/接口失败都不影响页面
+    if (profileStore.token) {
+      useWatchLaterCheck(mediaId.value)
+          .then((res) => {
+            inWatchLater.value = !!res?.data
+          })
+          .catch(() => undefined)
+    }
   } catch (e) {
     showToast('作品加载失败')
   } finally {
@@ -1216,11 +1439,14 @@ onMounted(async () => {
     await player.playTrack(currentTrack())
   }
   resumeLearnPosition()
+  // 投票票数以服务端为准：进页面先拉一次，弹层里再刷新
+  loadVoteStat()
 })
 
 // 切换集数：重新拉数据，并保持播放状态
 watch(() => route.query.mediaId, async (newId, oldId) => {
   if (!newId || newId === oldId) return
+  loadVoteStat()
   const shouldPlay = player.playing || autoPlayNext.value
   await loadDetail()
   // 播放器已经在这一集（自动连播切过来的）就不要重复 playTrack，否则会被当成"再点一次"而暂停

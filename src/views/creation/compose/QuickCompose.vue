@@ -499,6 +499,8 @@ import {
 import {takeComposeFiles} from "@/views/creation/compose/compose_draft.ts";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useVideoStore} from "@/stores/video_store.ts";
+import {useManuscriptPublish} from "@/composables/useManuscriptPublish.ts";
+import type {MemberManuscriptDraft} from "@/api/creation/media_api.ts";
 import type {Album} from "@/models/album.ts";
 
 const router = useRouter();
@@ -954,6 +956,22 @@ const selectedAlbum = ref<Album | null>(null);
 const showAlbumPicker = ref(false);
 const publishing = ref(false);
 
+/* ------------------------------ 稿件三态 ------------------------------ */
+/** 把成片打包成稿件草稿字段，发布时复用同一条稿件 */
+const buildDraft = (status: 2 | 3): MemberManuscriptDraft => ({
+  status,
+  title: (title.value.trim() || "我的成片").slice(0, 100),
+  description: "",
+  coverUrl: result.value?.coverUrl || selectedAlbum.value?.coverUrl || "",
+  playUrl: result.value?.videoUrl || "",
+  fullHlsUrl: "",
+  albumId: selectedAlbum.value?.id ?? null,
+  albumName: selectedAlbum.value?.name || "",
+  mediaType: 0,
+  durationInMs: Math.round((result.value?.durationInSec || 0) * 1000),
+});
+const manuscript = useManuscriptPublish(buildDraft);
+
 const ratios = [
   {value: "9:16", label: "竖屏 9:16"},
   {value: "1:1", label: "方形 1:1"},
@@ -1117,6 +1135,8 @@ const onCompose = async () => {
   composing.value = true;
   showResult.value = false;
   startTimers();
+  // 开始合成即落一条「上传中」稿件，刷新后稿件页还能看到状态并继续编辑
+  await manuscript.saveDraft(3, true);
   try {
     const subtitles: ComposeSubtitle[] = [];
     clips.value.forEach((clip, index) => {
@@ -1154,6 +1174,7 @@ const onCompose = async () => {
     }
     result.value = res.data;
     showResult.value = true;
+    await manuscript.saveDraft(2, true);
     showToast("成片已生成");
   } catch (e: any) {
     const message = e?.response?.data?.message || e?.message || "成片失败，请重试";
@@ -1222,7 +1243,8 @@ const onPublish = async () => {
   publishing.value = true;
   try {
     const album = selectedAlbum.value;
-    await videoStore.videoCreator({
+    // 统一走稿件三态：复用同一条稿件与作品，不再只建作品不留稿件
+    await manuscript.publishWithManuscript({
       title: (title.value.trim() || "我的成片").slice(0, 40),
       description: "",
       coverUrl: result.value.coverUrl || album.coverUrl || "",
@@ -1236,11 +1258,12 @@ const onPublish = async () => {
       albumName: album.name,
       mediaType: 0,
       tags: "",
-    } as any);
+    });
     localStorage.setItem(LAST_ALBUM_KEY, String(album.id));
     showResult.value = false;
     showToast("成片已发布");
-    setTimeout(() => router.replace({name: "home"}), 600);
+    // 发布完回稿件页：三态都在同一处管理
+    setTimeout(() => router.replace({name: "manuscripts"}), 600);
   } catch (e: any) {
     showToast(e?.message || "发布失败，请重试");
   } finally {

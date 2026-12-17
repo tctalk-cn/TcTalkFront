@@ -26,6 +26,8 @@ export async function useLoadMediaByType(mediaType: number, beginMediaId: number
  */
 export interface MemberManuscript {
     id: number | string
+    /** 创作中心作品ID（crms_media.id），发布后才有；重新编辑发布时按它更新原作品 */
+    mediaId?: number | string | null
     title: string
     coverUrl: string
     mediaType: number
@@ -33,6 +35,8 @@ export interface MemberManuscript {
     playCount: number
     commentCount: number
     praisedCount: number
+    /** 稿件状态：1-已发布；2-草稿；3-上传中 */
+    status: number
     albumId?: number | string | null
     albumName?: string | null
     creatorMemberId?: number | string | null
@@ -42,6 +46,29 @@ export interface MemberManuscript {
     fullHlsUrl?: string | null
     createTime: string
 }
+
+/** 草稿/上传中稿件提交体：字段与后端 UmsMemberManuscript 对齐，id 非空表示续编辑同一条 */
+export interface MemberManuscriptDraft {
+    id?: number | string | null
+    /** 2-草稿（文件已上传完成）；3-上传中（文件还在传） */
+    status: 2 | 3
+    title: string
+    description: string
+    coverUrl: string
+    playUrl: string
+    fullHlsUrl?: string | null
+    albumId: number | string | null
+    albumName: string
+    mediaType: number
+    durationInMs: number
+}
+
+/** 稿件状态枚举，列表筛选和卡片标签共用 */
+export const MANUSCRIPT_STATUS = {
+    published: 1,
+    draft: 2,
+    uploading: 3,
+} as const
 
 /**
  * 稿件管理-排序口径：new-最新（默认）；old-最早；play-播放最多；praise-点赞最多
@@ -60,25 +87,31 @@ export type ManuscriptSort = 'new' | 'old' | 'play' | 'praise'
  * @param keyword 标题关键词，空串不过滤
  * @param sort 排序口径
  * @param offset 偏移量：仅 play/praise 排序使用，首屏传 0
+ * @param status 状态：1-已发布；2-草稿；3-上传中；不传表示不限（只排除已删除）
  */
 export async function useLoadMemberManuscript(mediaType: number,
                                               beginMediaId: number | string,
                                               pageSize: number,
                                               keyword = '',
                                               sort: ManuscriptSort = 'new',
-                                              offset = 0) {
-    return await http.get<{
-        code: number,
-        message: string,
-        data: MemberManuscript[],
-    }>("/member_api/member/manuscript/loadByType", {
+                                              offset = 0,
+                                              status?: number) {
+    const params: Record<string, any> = {
         mediaType: mediaType,
         beginMediaId: beginMediaId,
         pageSize: pageSize,
         keyword: keyword,
         sort: sort,
         offset: offset,
-    });
+    };
+    if (status != null) {
+        params.status = status;
+    }
+    return await http.get<{
+        code: number,
+        message: string,
+        data: MemberManuscript[],
+    }>("/member_api/member/manuscript/loadByType", params);
 }
 
 /**
@@ -102,12 +135,16 @@ export interface MemberManuscriptStat {
     totalPraised: number
 }
 
-export async function useQueryMemberManuscriptStat() {
+export async function useQueryMemberManuscriptStat(status?: number) {
+    const params: Record<string, any> = {};
+    if (status != null) {
+        params.status = status;
+    }
     return await http.get<{
         code: number,
         message: string,
         data: MemberManuscriptStat,
-    }>("/member_api/member/manuscript/stat");
+    }>("/member_api/member/manuscript/stat", params);
 }
 
 /**
@@ -131,6 +168,66 @@ export async function useUpdateMemberManuscript(mediaId: string,
         message: string,
         data: boolean,
     }>("/member_api/member/manuscript/update?" + query.toString());
+}
+
+/**
+ * 保存草稿/上传中稿件：新建时 id 传空，后端返回新稿件ID；续编辑传同一个 id 更新原记录。
+ *
+ * 稿件管理的三态共用一条数据：选中文件时 status=3，上传完成后 status=2，
+ * 发布时再由 publish 接口改成 1 并绑定 mediaId，全程不新建稿件。
+ */
+export async function useSaveMemberManuscriptDraft(draft: MemberManuscriptDraft) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: number | string,
+    }>("/member_api/member/manuscript/saveDraft", draft);
+}
+
+/**
+ * 发布稿件：同一条稿件由草稿/上传中改为已发布，并绑定创作中心作品ID。
+ *
+ * @param manuscriptId 稿件ID（ drafts 返回的 id）
+ * @param mediaId      创作中心作品ID（creation/add 返回的 id）
+ * @param draft        发布时的最新字段快照
+ */
+export async function usePublishMemberManuscript(manuscriptId: number | string,
+                                                 mediaId: number | string,
+                                                 draft: MemberManuscriptDraft) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: boolean,
+    }>("/member_api/member/manuscript/publish", {
+        ...draft,
+        id: manuscriptId,
+        mediaId: mediaId,
+    });
+}
+
+/**
+ * 查询本人稿件（含草稿/上传中），供上传页按 manuscriptId 回填续编辑数据。
+ * 公开详情页仍走 useQueryMemberManuscript（只看已发布），不要用本接口替代。
+ */
+export async function useQueryOwnMemberManuscript(manuscriptId: number | string) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: MemberManuscript | null,
+    }>("/member_api/member/manuscript/ownItem", {manuscriptId: manuscriptId});
+}
+
+/**
+ * 专辑详情页加载「当前登录人」在该专辑下的草稿/上传中稿件。
+ *
+ * 后端按 memberId（网关注入）+ albumId 隔离：访客查不到作者草稿，只有本人能看到自己的草稿。
+ */
+export async function useLoadManuscriptDraftsByAlbum(albumId: number | string) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: MemberManuscript[],
+    }>("/member_api/member/manuscript/draftsByAlbum", {albumId: albumId});
 }
 
 /**

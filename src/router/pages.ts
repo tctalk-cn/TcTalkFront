@@ -115,6 +115,7 @@ export const Pages = {
     serviceCenter:'serviceCenter',
     manuscripts:'manuscripts',
     favorites:'favorites',
+    myVotes:'myVotes',
     messageCenter:'messageCenter',
     teamInvitations:'teamInvitations',
     vipCard:'vipCard',

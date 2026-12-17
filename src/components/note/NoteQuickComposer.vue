@@ -25,9 +25,41 @@
         <span v-if="timeLabel" class="note-composer__source-time">{{ timeLabel }} 处</span>
       </div>
 
+      <!-- 本音频历史笔记：点开回填续改，避免重复写同一条 -->
+      <div v-if="historyNotes.length" class="note-composer__history">
+        <div class="note-composer__history-head">
+          <span class="note-composer__history-label">本音频的历史笔记</span>
+          <button type="button" class="note-composer__history-new" @click="resetDraft">写新笔记</button>
+        </div>
+        <button
+            v-for="item in historyNotes"
+            :key="item.id"
+            type="button"
+            class="note-composer__history-item"
+            :class="{'is-active': editingId === item.id}"
+            @click="applyNote(item)"
+        >
+          <span class="note-composer__history-top">
+            <span class="note-composer__history-title">{{ item.title }}</span>
+            <span v-if="editingId === item.id" class="note-composer__history-badge">编辑中</span>
+            <span v-if="item.noteTimeInMs > 0" class="note-composer__history-time">
+              {{ durationText(item.noteTimeInMs) }}
+            </span>
+          </span>
+          <span v-if="item.content" class="note-composer__history-content">{{ item.content }}</span>
+        </button>
+      </div>
+
+      <!-- 续改态提示：明确当前表单在编辑哪条历史笔记，保存会覆盖原内容 -->
+      <div v-if="editingId != null" class="note-composer__editing-tip">
+        <van-icon name="edit" class="note-composer__editing-tip-icon"/>
+        <span>正在编辑历史笔记，保存后覆盖原内容</span>
+      </div>
+
       <input
           v-model="title"
           class="note-composer__title-input"
+          :class="{'is-editing': editingId != null}"
           type="text"
           :maxlength="MAX_TITLE_LENGTH"
           placeholder="给这条笔记起个标题（必填）"
@@ -36,6 +68,7 @@
       <textarea
           v-model="content"
           class="note-composer__input"
+          :class="{'is-editing': editingId != null}"
           :maxlength="MAX_CONTENT_LENGTH"
           placeholder="记录这一段的听感、金句、想接着展开的点…"
       ></textarea>
@@ -61,7 +94,7 @@
             class="note-composer__send"
             :disabled="submitting || !title.trim()"
             @click="submit"
-        >{{ submitting ? '保存中' : '保存笔记' }}</button>
+        >{{ submitting ? '保存中' : editingId != null ? '更新笔记' : '保存笔记' }}</button>
       </div>
     </div>
   </van-popup>
@@ -70,7 +103,8 @@
 <script setup lang="ts">
 import {computed, ref, watch} from 'vue'
 import {showToast} from 'vant'
-import {useAddNote} from '@/api/creation/center_tabs_api.ts'
+import {useAddNote, useListNotesByMedia, useUpdateNote} from '@/api/creation/center_tabs_api.ts'
+import type {MemberNote} from '@/models/member_note.ts'
 
 const props = defineProps<{
   /** 弹层显隐，配合 v-model:show 使用 */
@@ -102,6 +136,13 @@ const content = ref('')
 const permissions = ref(0)
 const submitting = ref(false)
 
+/** 本音频下我之前记的历史笔记，用于点开回填续改 */
+const historyNotes = ref<MemberNote[]>([])
+/** 当前正在编辑的历史笔记ID；null 表示写新笔记 */
+const editingId = ref<number | string | null>(null)
+/** 回填历史笔记时记录其原播放位置（毫秒），更新时沿用 */
+const editingNoteTimeInMs = ref(0)
+
 const permissionOptions = [
   {label: '公开', value: 0},
   {label: '仅自己可见', value: 1},
@@ -111,23 +152,60 @@ const permissionOptions = [
 const timeLabel = computed(() => {
   const ms = props.noteTimeInMs ?? 0
   if (!ms || ms <= 0) return ''
+  return durationText(ms)
+})
+
+/** 毫秒格式化成 mm:ss，历史笔记列表与回填共用 */
+const durationText = (ms?: number) => {
+  if (!ms || ms <= 0) return ''
   const totalSec = Math.floor(ms / 1000)
   const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`)
   return `${pad(Math.floor(totalSec / 60))}:${pad(totalSec % 60)}`
-})
+}
+
+/** 清空当前草稿，回到「写新笔记」状态 */
+const resetDraft = () => {
+  const base = props.mediaTitle ? `《${props.mediaTitle}》` : ''
+  title.value = timeLabel.value ? `${base}${timeLabel.value} 处的想法` : base
+  content.value = ''
+  permissions.value = 0
+  editingId.value = null
+  editingNoteTimeInMs.value = 0
+}
+
+/** 拉取本音频下我之前记的笔记，失败时静默清空，不打断写作 */
+const loadHistory = async () => {
+  if (!props.mediaId) {
+    historyNotes.value = []
+    return
+  }
+  try {
+    const res = await useListNotesByMedia(props.mediaId, props.albumId)
+    historyNotes.value = res?.data ?? []
+  } catch (e) {
+    historyNotes.value = []
+  }
+}
+
+/** 把某条历史笔记回填到表单，进入续改状态 */
+const applyNote = (note: MemberNote) => {
+  editingId.value = note.id
+  title.value = note.title
+  content.value = note.content ?? ''
+  permissions.value = note.permissions === 1 ? 1 : 0
+  editingNoteTimeInMs.value = note.noteTimeInMs ?? 0
+}
 
 /**
- * 打开时重置草稿：标题默认按「《作品》mm:ss 处的想法」生成，
+ * 打开时重置草稿并拉历史：标题默认按「《作品》mm:ss 处的想法」生成，
  * 用户可以直接改，也避免每次进来残留上一次没保存的内容。
  */
 watch(
     () => props.show,
     (visible) => {
       if (!visible) return
-      const base = props.mediaTitle ? `《${props.mediaTitle}》` : ''
-      title.value = timeLabel.value ? `${base}${timeLabel.value} 处的想法` : base
-      content.value = ''
-      permissions.value = 0
+      resetDraft()
+      loadHistory()
     },
     {immediate: true}
 )
@@ -140,18 +218,35 @@ const submit = async () => {
   }
   submitting.value = true
   try {
-    const res = await useAddNote({
-      title: noteTitle,
-      content: content.value.trim(),
-      permissions: permissions.value,
-      mediaId: props.mediaId ? Number(props.mediaId) : undefined,
-      albumId: props.albumId ? Number(props.albumId) : undefined,
-      mediaTitle: props.mediaTitle,
-      mediaType: props.mediaType,
-      noteTimeInMs: props.noteTimeInMs && props.noteTimeInMs > 0 ? Math.floor(props.noteTimeInMs) : 0,
-    })
+    let savedId: number | string | null = editingId.value
+    if (editingId.value != null) {
+      // 续改历史笔记：走更新，归属与状态由后端校验
+      await useUpdateNote({
+        id: editingId.value,
+        title: noteTitle,
+        content: content.value.trim(),
+        permissions: permissions.value,
+        mediaId: props.mediaId ? Number(props.mediaId) : undefined,
+        albumId: props.albumId ? Number(props.albumId) : undefined,
+        mediaTitle: props.mediaTitle,
+        mediaType: props.mediaType,
+        noteTimeInMs: editingNoteTimeInMs.value > 0 ? editingNoteTimeInMs.value : 0,
+      })
+    } else {
+      const res = await useAddNote({
+        title: noteTitle,
+        content: content.value.trim(),
+        permissions: permissions.value,
+        mediaId: props.mediaId ? Number(props.mediaId) : undefined,
+        albumId: props.albumId ? Number(props.albumId) : undefined,
+        mediaTitle: props.mediaTitle,
+        mediaType: props.mediaType,
+        noteTimeInMs: props.noteTimeInMs && props.noteTimeInMs > 0 ? Math.floor(props.noteTimeInMs) : 0,
+      })
+      savedId = res?.data ?? null
+    }
     showToast('笔记已保存')
-    emit('saved', Number(res?.data ?? 0))
+    emit('saved', Number(savedId ?? 0))
     emit('update:show', false)
   } catch (e) {
     showToast('保存失败，请稍后重试')
@@ -239,6 +334,112 @@ const submit = async () => {
     color: #2f7cf6;
   }
 
+  &__history {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin-bottom: 0.55rem;
+  }
+
+  &__history-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__history-label {
+    color: var(--text-secondary, #999);
+    font-size: 0.6rem;
+  }
+
+  &__history-new {
+    border: none;
+    padding: 0;
+    background: transparent;
+    color: #2f7cf6;
+    font-size: 0.58rem;
+  }
+
+  &__history-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.45rem 0.55rem;
+    border: 1px solid #eceef2;
+    border-radius: 0.5rem;
+    background: #fafbfc;
+    text-align: left;
+
+    // 续改态：蓝色实边框 + 浅蓝底 + 轻阴影，与普通历史条目拉开层级
+    &.is-active {
+      border-color: #2f7cf6;
+      background: rgba(47, 124, 246, 0.1);
+      box-shadow: 0 2px 8px rgba(47, 124, 246, 0.18);
+    }
+  }
+
+  &__history-badge {
+    flex: none;
+    padding: 0.02rem 0.35rem;
+    border-radius: 999px;
+    background: #2f7cf6;
+    color: #fff;
+    font-size: 0.54rem;
+    line-height: 1.5;
+  }
+
+  &__history-top {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  &__history-title {
+    flex: 1;
+    min-width: 0;
+    color: var(--text, #333);
+    font-size: 0.72rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__history-time {
+    flex: none;
+    color: var(--text-secondary, #999);
+    font-size: 0.58rem;
+  }
+
+  &__history-content {
+    color: var(--text-secondary, #888);
+    font-size: 0.62rem;
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  // 续改态提示条：说明下方表单在覆盖哪条历史笔记
+  &__editing-tip {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-bottom: 0.45rem;
+    padding: 0.35rem 0.55rem;
+    border-radius: 0.5rem;
+    background: rgba(47, 124, 246, 0.1);
+    color: #2f7cf6;
+    font-size: 0.62rem;
+    line-height: 1.4;
+
+    &-icon {
+      flex: none;
+      font-size: 0.66rem;
+    }
+  }
+
   &__title-input {
     width: 100%;
     padding: 0.45rem 0.55rem;
@@ -251,6 +452,12 @@ const submit = async () => {
     font-weight: 600;
     line-height: 1.5;
     font-family: inherit;
+
+    // 续改态：输入框边框随主色，提示正在编辑已有笔记
+    &.is-editing {
+      border-color: #2f7cf6;
+      background: #f7faff;
+    }
 
     &::placeholder {
       color: #b6bcc6;
@@ -272,6 +479,11 @@ const submit = async () => {
     font-size: 0.74rem;
     line-height: 1.6;
     font-family: inherit;
+
+    &.is-editing {
+      border-color: #2f7cf6;
+      background: #f7faff;
+    }
 
     &::placeholder {
       color: #b6bcc6;
@@ -363,8 +575,33 @@ const submit = async () => {
     color: #e6e8ec;
   }
 
+  &__title-input.is-editing,
+  &__input.is-editing {
+    border-color: rgba(76, 158, 240, 0.6);
+    background: rgba(47, 124, 246, 0.12);
+  }
+
   &__source {
     background: rgba(255, 255, 255, 0.06);
+  }
+
+  &__editing-tip {
+    background: rgba(47, 124, 246, 0.18);
+    color: #7cb3ff;
+  }
+
+  &__history-item {
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.05);
+
+    &.is-active {
+      border-color: rgba(76, 158, 240, 0.6);
+      background: rgba(47, 124, 246, 0.16);
+    }
+  }
+
+  &__history-title {
+    color: #e6e8ec;
   }
 
   &__permission {

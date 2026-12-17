@@ -2,7 +2,7 @@
   <div class="show-list-container">
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
       <div class="media-list-header">
-        <p>共 {{ totalCount }} 个节目</p>
+        <p>共 {{ totalCount + draftList.length }} 个节目</p>
         <div class="sort-toggle" @click="toggleSortOrder">
           <van-icon
               :name="isAscending ? 'ascending' : 'descending'"
@@ -18,24 +18,27 @@
           @load="loadMediaData('load')"
       >
         <div v-for="(item) in sortedList"
-             :key="item.id"
+             :key="item._draft ? `draft-${item.id}` : `media-${item.id}`"
              :title="item.name">
           <Show
               :title="item.title"
               :description="item.description"
               :cover-url="item.coverUrl"
               show-comment-count
-              :comment-count="item.commentCount"
-              :play-count="item.playCount"
+              :comment-count="item.commentCount || 0"
+              :play-count="item.playCount || 0"
               showPlayCount
               :media-type="item.mediaType"
               :create-time="item.createTime"
               :duration-in-ms="item.durationInMs"
-              :pin2-top="item.position===1"
-              :on-play="() => goPlay(item)"
-              :on-pin2-top="() => {pin2Top(route.query.albumId as string,item.id)}"
-              :on-edit="()=>{router.push({path:'/creative/videoUpload',query:{mediaId:item.id,creatorMemberId:item.creatorMemberId}})}"
-              :on-delete="() => {deleteMediaById(item.id);loadMediaData('refresh');}"
+              :pin2-top="!item._draft && item.position===1"
+              :status-badge="item._draft ? statusText(item.status) : ''"
+              :status-badge-cls="item.status===3 ? 'chip--uploading' : 'chip--draft'"
+              :hide-pin="!!item._draft"
+              :on-play="() => item._draft ? continueEdit(item) : goPlay(item)"
+              :on-pin2-top="() => {if(!item._draft) pin2Top(route.query.albumId as string,item.id)}"
+              :on-edit="()=> item._draft ? continueEdit(item) : router.push({path:'/creative/videoUpload',query:{mediaId:item.id,creatorMemberId:item.creatorMemberId}})"
+              :on-delete="() => item._draft ? deleteDraft(item) : deletePublished(item)"
           />
         </div>
       </van-list>
@@ -47,8 +50,14 @@
 import {computed, ref} from "vue";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useRoute, useRouter} from "vue-router";
+import {showToast} from "vant";
 import Show from "@/components/common/Show.vue";
 import {useVideoStore} from "@/stores/video_store.ts";
+import {
+  useDeleteMemberManuscript,
+  useLoadManuscriptDraftsByAlbum,
+} from "@/api/creation/media_api.ts";
+import type {MemberManuscript} from "@/api/creation/media_api.ts";
 
 const {listMediaByAlbum, pin2Top} = useAlbumStore();
 const {deleteMediaById} = useVideoStore();
@@ -66,9 +75,11 @@ const searchParam = {
   pageSize: 6,
 };
 
-// 媒体数据列表
+// 媒体数据列表（已发布作品）
 const mediaList = ref([]);
-// 总数量
+// 本专辑下当前登录人的草稿/上传中（后端按 memberId 隔离，访客为空）
+const draftList = ref<MemberManuscript[]>([]);
+// 总数量（已发布作品数，草稿单独叠加展示）
 const totalCount = ref(0);
 // 排序状态
 const isAscending = ref(false);
@@ -113,6 +124,10 @@ const loadMediaData = async (type = 'refresh') => {
   }
 
   try {
+    // 草稿/上传中只在首屏或下拉刷新时拉一次，翻页不必重复请求；后端按当前登录人隔离
+    if (type === 'refresh') {
+      await loadDrafts();
+    }
     const medias = await listMediaByAlbum(route.query.albumId as string, searchParam.beginMediaId, searchParam.pageSize, null);
     if (medias.list && medias.list.length > 0) {
       if (type === 'refresh') {
@@ -185,13 +200,59 @@ const toggleSortOrder = () => {
 };
 
 const sortedList = computed(() => {
-  return mediaList.value.slice().sort((a, b) => {
+  // 草稿/上传中置顶展示（本人私有），已发布作品沿用原置顶+id 排序
+  const drafts = draftList.value.map((item) => ({...item, _draft: true}));
+  const published = mediaList.value.slice().sort((a, b) => {
     if (a.position !== b.position) {
       return b.position - a.position;
     }
     return isAscending.value ? a.id - b.id : b.id - a.id;
   });
+  return [...drafts, ...published];
 });
+
+// 草稿状态角标文案
+const statusText = (status: number) => Number(status) === 3 ? '上传中' : '草稿';
+
+// 加载本专辑下当前登录人的草稿/上传中；失败不影响已发布列表展示
+const loadDrafts = async () => {
+  try {
+    const res = await useLoadManuscriptDraftsByAlbum(route.query.albumId as string);
+    draftList.value = Array.isArray(res?.data) ? res.data : [];
+  } catch (err) {
+    draftList.value = [];
+  }
+};
+
+// 草稿没有可播放的正式作品，点进去直接续编辑
+const continueEdit = (item: MemberManuscript) => {
+  const target = Number(item.mediaType) === 0 ? 'video' : 'audio';
+  router.push({
+    name: 'quickUpload',
+    query: {type: target, manuscriptId: String(item.id)},
+  });
+};
+
+// 删除草稿：走稿件软删，成功后从本地列表移除
+const deleteDraft = async (item: MemberManuscript) => {
+  try {
+    const res = await useDeleteMemberManuscript(String(item.id));
+    if (res?.data) {
+      draftList.value = draftList.value.filter((d) => String(d.id) !== String(item.id));
+      showToast('草稿已删除');
+    } else {
+      showToast('删除失败，请稍后重试');
+    }
+  } catch (err) {
+    showToast('删除失败，请稍后重试');
+  }
+};
+
+// 删除已发布作品：沿用原作品删除，成功后刷新
+const deletePublished = async (id: number | string) => {
+  await deleteMediaById(String(id));
+  await loadMediaData('refresh');
+};
 </script>
 
 <style lang="scss" scoped>

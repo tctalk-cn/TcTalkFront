@@ -52,6 +52,19 @@
         </button>
       </div>
 
+      <!-- 状态筛选：上传中/草稿是未发布的稿件，点进去继续编辑而不是新建一条数据 -->
+      <div class="status-bar">
+        <button
+            v-for="item in statusOptions"
+            :key="item.value"
+            type="button"
+            class="status-bar__item"
+            :class="{'is-active': statusFilter === item.value}"
+            @click="onStatusChange(item.value)"
+        >{{ item.label }}
+        </button>
+      </div>
+
       <van-tabs v-model:active="activeTab" shrink @change="onTabChange">
         <van-tab name="all" title="全部"/>
         <van-tab :name="0" title="视频"/>
@@ -79,7 +92,7 @@
                 <van-icon :name="isSelected(item) ? 'checked' : 'circle'" :color="isSelected(item) ? '#ee5b3f' : '#c8c9cc'"/>
               </div>
 
-              <div class="manuscript-card__cover" :class="{'is-video': item.mediaType === 0}" @click.stop="goPlay(item)">
+              <div class="manuscript-card__cover" :class="{'is-video': item.mediaType === 0}" @click.stop="openItem(item)">
                 <van-image :src="item.coverUrl" :alt="item.title" fit="cover"/>
                 <span v-if="item.durationInMs" class="manuscript-card__duration">
                   {{ durationText(item.durationInMs) }}
@@ -88,8 +101,11 @@
 
               <div class="manuscript-card__content">
                 <div class="manuscript-card__top">
-                  <h3 class="manuscript-card__title" @click.stop="goPlay(item)">{{ item.title || '未命名稿件' }}</h3>
-                  <span class="manuscript-card__status">已发布</span>
+                  <h3 class="manuscript-card__title" @click.stop="openItem(item)">{{ item.title || '未命名稿件' }}</h3>
+                  <span
+                      class="manuscript-card__status"
+                      :class="statusClass(item.status)"
+                  >{{ statusText(item.status) }}</span>
                 </div>
 
                 <div class="manuscript-card__meta">
@@ -118,11 +134,19 @@
 
                 <!-- 管理态隐藏单条操作，避免和批量删除混在一起误触 -->
                 <div v-if="!managing" class="manuscript-card__actions">
-                  <button type="button" class="manuscript-card__action manuscript-card__action--primary"
+                  <button v-if="isPublished(item)" type="button"
+                          class="manuscript-card__action manuscript-card__action--primary"
                           @click.stop="goPlay(item)">查看
                   </button>
-                  <button type="button" class="manuscript-card__action" @click.stop="openEdit(item)">编辑</button>
-                  <button type="button" class="manuscript-card__action" @click.stop="onShare(item)">分享</button>
+                  <!-- 三态统一继续编辑：带 manuscriptId 回上传页，发布时更新同一条数据 -->
+                  <button type="button"
+                          class="manuscript-card__action"
+                          :class="{'manuscript-card__action--primary': !isPublished(item)}"
+                          @click.stop="goEdit(item)">继续编辑
+                  </button>
+                  <button v-if="isPublished(item)" type="button" class="manuscript-card__action"
+                          @click.stop="onShare(item)">分享
+                  </button>
                   <button type="button" class="manuscript-card__action manuscript-card__action--danger"
                           @click.stop="onDelete(item)">删除
                   </button>
@@ -154,51 +178,6 @@
       </button>
     </div>
 
-    <!-- 稿件信息编辑（标题必填、简介可空；后端限 100 / 512 字） -->
-    <van-popup v-model:show="showEdit" position="bottom" round :style="{maxHeight: '78vh'}">
-      <div class="edit-sheet">
-        <div class="edit-sheet__header">
-          <span class="edit-sheet__cancel" @click="showEdit = false">取消</span>
-          <span class="edit-sheet__title">编辑稿件</span>
-          <span class="edit-sheet__save" :class="{'is-disabled': editSaving}" @click="saveEdit">
-            {{ editSaving ? '保存中' : '保存' }}
-          </span>
-        </div>
-
-        <div class="edit-sheet__field">
-          <div class="edit-sheet__label">
-            标题
-            <em>{{ editTitle.length }}/100</em>
-          </div>
-          <van-field
-              v-model="editTitle"
-              rows="1"
-              autosize
-              type="textarea"
-              maxlength="100"
-              show-word-limit
-              placeholder="请输入稿件标题"
-          />
-        </div>
-
-        <div class="edit-sheet__field">
-          <div class="edit-sheet__label">
-            简介
-            <em>{{ editDescription.length }}/512</em>
-          </div>
-          <van-field
-              v-model="editDescription"
-              rows="4"
-              autosize
-              type="textarea"
-              maxlength="512"
-              show-word-limit
-              placeholder="补充稿件简介，方便听众了解内容"
-          />
-        </div>
-      </div>
-    </van-popup>
-
     <!--发布作品：音频/视频二选一-->
     <van-action-sheet
         v-model:show="showPublish"
@@ -223,7 +202,7 @@ import {
   useDeleteMemberManuscript,
   useLoadMemberManuscript,
   useQueryMemberManuscriptStat,
-  useUpdateMemberManuscript,
+  MANUSCRIPT_STATUS,
 } from '@/api/creation/media_api.ts'
 import type {ManuscriptSort, MemberManuscript, MemberManuscriptStat} from '@/api/creation/media_api.ts'
 import {useNumberFormat} from '@/utils/number.ts'
@@ -265,6 +244,8 @@ const stat = reactive<MemberManuscriptStat>({
 })
 
 const activeTab = ref<'all' | 0 | 1>('all')
+/** 状态筛选：all 表示不限（只排除已删除），其余对应后端 status 1/2/3 */
+const statusFilter = ref<'all' | number>('all')
 const listLoading = ref(false)
 const refreshing = ref(false)
 const keyword = ref('')
@@ -274,12 +255,6 @@ const showPublish = ref(false)
 // 批量管理态与已选稿件ID（字符串化，避免 number/string 混用比较失效）
 const managing = ref(false)
 const selectedIds = ref<string[]>([])
-// 编辑浮层
-const showEdit = ref(false)
-const editItem = ref<MemberManuscript | null>(null)
-const editTitle = ref('')
-const editDescription = ref('')
-const editSaving = ref(false)
 
 const numberFormat = useNumberFormat
 
@@ -288,6 +263,14 @@ const sortOptions: Array<{ label: string; value: ManuscriptSort }> = [
     {label: '最早', value: 'old'},
     {label: '播放最多', value: 'play'},
     {label: '点赞最多', value: 'praise'},
+]
+
+/** 状态筛选口径与后端一致；未发布的两态也要能进列表继续编辑 */
+const statusOptions: Array<{ label: string; value: 'all' | number }> = [
+    {label: '全部', value: 'all'},
+    {label: '已发布', value: MANUSCRIPT_STATUS.published},
+    {label: '草稿', value: MANUSCRIPT_STATUS.draft},
+    {label: '上传中', value: MANUSCRIPT_STATUS.uploading},
 ]
 
 // 排行榜类排序不走ID游标，翻页要用 offset
@@ -336,12 +319,30 @@ const allSelected = computed(() => visibleList.value.length > 0
 
 const isSelected = (item: MemberManuscript) => selectedIds.value.includes(String(item.id))
 
-// 请求序号：关键词/排序快速切换时丢弃过期响应，避免旧结果覆盖新结果
+// 请求序号：关键词/排序/状态快速切换时丢弃过期响应，避免旧结果覆盖新结果
 let reqSeq = 0
+
+const isPublished = (item: MemberManuscript) => Number(item.status) === MANUSCRIPT_STATUS.published
+
+/** 三态文案：未发布的两态给明确提示，避免用户以为数据丢了 */
+const statusText = (status?: number) => {
+    if (Number(status) === MANUSCRIPT_STATUS.draft) return '草稿'
+    if (Number(status) === MANUSCRIPT_STATUS.uploading) return '上传中'
+    return '已发布'
+}
+
+/** 给状态标签加样式类，颜色只做辅助区分，文字仍然可读 */
+const statusClass = (status?: number) => {
+    if (Number(status) === MANUSCRIPT_STATUS.draft) return 'is-draft'
+    if (Number(status) === MANUSCRIPT_STATUS.uploading) return 'is-uploading'
+    return ''
+}
 
 const loadStat = async () => {
     try {
-        const res = await useQueryMemberManuscriptStat()
+        const res = await useQueryMemberManuscriptStat(
+            statusFilter.value === 'all' ? undefined : statusFilter.value
+        )
         const data = res?.data
         if (!data) return
         stat.totalCount = Number(data.totalCount || 0)
@@ -374,6 +375,7 @@ const loadType = async (mediaType: number, reset = false, seq = reqSeq) => {
             keyword.value.trim(),
             sort.value,
             isRankSort.value ? state.offset : 0,
+            statusFilter.value === 'all' ? undefined : statusFilter.value,
         )
         // 期间用户改了关键词/排序，本次结果已过期
         if (seq !== reqSeq) {
@@ -470,10 +472,17 @@ const resetFilter = () => {
     const hadKeyword = !!keyword.value
     keyword.value = ''
     sort.value = 'new'
+    statusFilter.value = 'all'
     // 关键词从有到无会触发上面的 watch（300ms 后重载），这里只在没有关键词变化时补一次
     if (!hadKeyword) {
         reload()
     }
+}
+
+const onStatusChange = (value: 'all' | number) => {
+    if (statusFilter.value === value) return
+    statusFilter.value = value
+    reload()
 }
 
 const onSortChange = (value: ManuscriptSort) => {
@@ -527,19 +536,47 @@ const formatTime = (time?: string) => {
     return formatDate(new Date(ts), 'yyyy-MM-dd')
 }
 
+/** 点封面/标题：已发布去详情，未发布回到上传页续编辑 */
+const openItem = (item: MemberManuscript) => {
+    if (managing.value) {
+        toggleSelect(item)
+        return
+    }
+    if (isPublished(item)) {
+        goPlay(item)
+    } else {
+        goEdit(item)
+    }
+}
+
 const goPlay = (item: MemberManuscript) => {
     if (managing.value) {
         toggleSelect(item)
         return
     }
-    // 音频（含音频节目）走独立的声音详情页
+    // 音频（含音频节目）走独立的声音详情页；新发布的数据用创作中心作品ID，老种子数据用稿件ID兜底
     const path = Number(item.mediaType) === 0 ? '/sound/soundDetail' : '/sound/audioDetail'
     router.push({
         path,
         query: {
             albumId: String(item.albumId ?? ''),
-            mediaId: String(item.id),
+            mediaId: String(item.mediaId ?? item.id),
             creatorMemberId: String(item.creatorMemberId ?? ''),
+        },
+    })
+}
+
+/** 继续编辑：带 manuscriptId 回上传页，发布时更新同一条稿件，不再新建数据 */
+const goEdit = (item: MemberManuscript) => {
+    if (managing.value) {
+        toggleSelect(item)
+        return
+    }
+    router.push({
+        name: 'quickUpload',
+        query: {
+            type: Number(item.mediaType) === 0 ? 'video' : 'audio',
+            manuscriptId: String(item.id),
         },
     })
 }
@@ -559,7 +596,7 @@ const onPublishSelect = (action: { type?: string }) => {
 
 const onShare = async (item: MemberManuscript) => {
     const detailPath = Number(item.mediaType) === 0 ? 'soundDetail' : 'audioDetail'
-    const url = `${window.location.origin}${window.location.pathname}#/sound/${detailPath}?mediaId=${item.id}&creatorMemberId=${item.creatorMemberId ?? ''}`
+    const url = `${window.location.origin}${window.location.pathname}#/sound/${detailPath}?mediaId=${item.mediaId ?? item.id}&creatorMemberId=${item.creatorMemberId ?? ''}`
     try {
         if (navigator.clipboard && window.isSecureContext) {
             await navigator.clipboard.writeText(url)
@@ -665,50 +702,6 @@ const onBatchDelete = async () => {
     }
 }
 
-const openEdit = (item: MemberManuscript) => {
-    editItem.value = item
-    editTitle.value = item.title || ''
-    editDescription.value = item.description || ''
-    showEdit.value = true
-}
-
-const saveEdit = async () => {
-    if (!editItem.value || editSaving.value) return
-    const title = editTitle.value.trim()
-    if (!title) {
-        showToast('标题不能为空')
-        return
-    }
-    if (title.length > 100) {
-        showToast('标题最多 100 个字')
-        return
-    }
-    if (editDescription.value.length > 512) {
-        showToast('简介最多 512 个字')
-        return
-    }
-    editSaving.value = true
-    try {
-        const res = await useUpdateMemberManuscript(
-            String(editItem.value.id),
-            title,
-            editDescription.value.trim(),
-        )
-        if (!res?.data) {
-            showToast('保存失败，请稍后重试')
-            return
-        }
-        // 就地更新，避免整页重拉导致滚动位置与已翻页数据丢失
-        editItem.value.title = title
-        editItem.value.description = editDescription.value.trim()
-        showEdit.value = false
-        showToast('已保存')
-    } catch (e) {
-        showToast('保存失败，请稍后重试')
-    } finally {
-        editSaving.value = false
-    }
-}
 </script>
 
 <style lang="scss" scoped>
@@ -822,6 +815,32 @@ const saveEdit = async () => {
     }
 }
 
+// 状态筛选与排序分开两行：状态是工作流口径，排序是展示口径，混在一起用户分不清
+.status-bar {
+    display: flex;
+    gap: 0.4rem;
+    padding: 0 0 0.5rem;
+    overflow-x: auto;
+
+    &__item {
+        flex: none;
+        padding: 0.16rem 0.6rem;
+        border: 1px solid var(--border, #e5e5e5);
+        border-radius: 999px;
+        background: transparent;
+        color: var(--text-secondary, #666);
+        font-size: 0.62rem;
+        line-height: 1.5;
+
+        &.is-active {
+            border-color: rgba(238, 91, 63, 0.4);
+            background: rgba(238, 91, 63, 0.08);
+            color: #ee5b3f;
+            font-weight: 600;
+        }
+    }
+}
+
 .manuscript-list {
     display: flex;
     flex-direction: column;
@@ -923,6 +942,16 @@ const saveEdit = async () => {
         color: #3f9c3f;
         font-size: 0.52rem;
         line-height: 1.6;
+
+        &.is-draft {
+            background: rgba(238, 91, 63, 0.12);
+            color: #ee5b3f;
+        }
+
+        &.is-uploading {
+            background: rgba(250, 173, 20, 0.14);
+            color: #d48806;
+        }
     }
 
     &__meta {
@@ -1045,73 +1074,6 @@ const saveEdit = async () => {
         text-align: center;
         color: var(--text-secondary, #999);
         font-size: 0.64rem;
-    }
-}
-
-.edit-sheet {
-    padding: 0.2rem 0.8rem calc(1rem + env(safe-area-inset-bottom, 0px));
-
-    &__header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        height: 2.6rem;
-        border-bottom: 1px solid rgba(0, 0, 0, 0.05);
-    }
-
-    &__title {
-        color: var(--text, #333);
-        font-size: 0.78rem;
-        font-weight: 600;
-    }
-
-    &__cancel,
-    &__save {
-        color: var(--text-secondary, #999);
-        font-size: 0.7rem;
-    }
-
-    &__save {
-        color: #ee5b3f;
-        font-weight: 600;
-
-        &.is-disabled {
-            opacity: 0.5;
-        }
-    }
-
-    &__field {
-        margin-top: 0.7rem;
-        padding: 0.55rem 0.6rem;
-        border-radius: 0.6rem;
-        background: var(--body-bg, #f7f7f7);
-
-        :deep(.van-field) {
-            padding: 0.3rem 0 0;
-            background: transparent;
-        }
-
-        :deep(.van-field__control) {
-            font-size: 0.7rem;
-            line-height: 1.5;
-            color: var(--text, #333);
-        }
-    }
-
-    &__label {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        color: var(--text, #333);
-        font-size: 0.68rem;
-        font-weight: 600;
-
-        em {
-            color: var(--text-secondary, #aaa);
-            font-size: 0.56rem;
-            font-style: normal;
-            font-weight: 400;
-        }
     }
 }
 

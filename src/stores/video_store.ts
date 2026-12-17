@@ -5,7 +5,7 @@ import {useUploadVideo} from "@/api/creation/video_api.ts";
 import {useDeleteMediaById} from "@/api/creation/video_api.ts";
 import {useUploadCover} from "@/api/creation/video_api.ts";
 import {useAddComment, useListComment} from "@/api/creation/comment_api.ts";
-import {useQueryMediaById, useVideoCreator} from "@/api/creation/video_api.ts";
+import {useQueryMediaById, useUpdateCreationMedia, useVideoCreator} from "@/api/creation/video_api.ts";
 import {useQueryMemberManuscript} from "@/api/creation/media_api.ts";
 import {MediaReplayCreator} from "@/models/media_replay.ts";
 import {MediaCommentCreator} from "@/models/media_comment.ts";
@@ -58,9 +58,14 @@ export const useVideoStore = defineStore(
                     throw new Error(err);
                 }
             },
-            // 添加视频作品
+            // 添加视频作品；返回创作中心作品ID，稿件发布时用它绑定同一条稿件
             async videoCreator(videoDataCreator: VideoDataCreator) {
                 const {data} = await useVideoCreator(videoDataCreator);
+                return data;
+            },
+            // 重新编辑发布：按作品ID更新原作品，不新建数据
+            async updateCreationMedia(videoDataCreator: VideoDataCreator & { id: number | string }) {
+                const {data} = await useUpdateCreationMedia(videoDataCreator);
                 return data;
             },
             // 获取作品明细：优先创作中心，稿件管理（会员稿件表）的数据兜底

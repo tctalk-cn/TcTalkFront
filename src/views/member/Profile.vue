@@ -169,6 +169,11 @@ const navItems = ref([
     text: "我的收藏",
     to: "/favorites",
   },
+  {
+    icon: "good-job-o",
+    text: "我的投票",
+    to: "/member/myVotes",
+  },
 ]);
 
 const createItems = ref([

@@ -250,6 +250,8 @@ import {showConfirmDialog, showToast} from "vant";
 import type {Album} from "@/models/album.ts";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useVideoStore} from "@/stores/video_store.ts";
+import {useManuscriptPublish} from "@/composables/useManuscriptPublish.ts";
+import type {MemberManuscriptDraft} from "@/api/creation/media_api.ts";
 import {Pages} from "@/router/pages.ts";
 import {
   convertToWavBlob,
@@ -608,6 +610,8 @@ const stopRecording = async () => {
     if (previewUrl.value) URL.revokeObjectURL(previewUrl.value);
     previewUrl.value = URL.createObjectURL(audioBlob);
 
+    // 开始上传即落一条「上传中」稿件，刷新后稿件页还能看到状态并继续编辑
+    await manuscriptFlow.saveDraft(3, true);
     const response = await videoStore.uploadVideo(file);
     if (!response?.videoUrl) {
       throw new Error('上传失败，未获取到音频地址');
@@ -619,6 +623,8 @@ const stopRecording = async () => {
         : result.durationMs;
     sizeInBytes.value = response.sizeInBytes || file.size;
     applyAutoText();
+    // 上传完成转草稿，发布时复用同一条稿件
+    await manuscriptFlow.saveDraft(2, true);
     showToast('录音上传成功');
   } catch (e: any) {
     recorder.cancel();
@@ -687,6 +693,23 @@ const lastSelectedAlbumId = ref('');
 const showAlbumPicker = ref(false);
 const coverList = ref<any[]>([]);
 const coverUrl = ref('');
+
+/* ------------------------------ 稿件三态 ------------------------------ */
+/** 把录音打包成稿件草稿字段，发布时复用同一条稿件 */
+const buildDraft = (status: 2 | 3): MemberManuscriptDraft => ({
+  status,
+  title: (title.value.trim() || '录音').slice(0, 100),
+  description: description.value.slice(0, 512),
+  coverUrl: coverUrl.value || selectedAlbum.value?.coverUrl || '',
+  playUrl: playUrl.value || '',
+  fullHlsUrl: '',
+  albumId: selectedAlbum.value?.id ?? null,
+  albumName: selectedAlbum.value?.name || '',
+  mediaType: 1,
+  durationInMs: Math.round(durationInMs.value || 0),
+});
+// 注意：本页已有提词器文本变量 manuscript，这里用 manuscriptFlow 区分稿件发布流程
+const manuscriptFlow = useManuscriptPublish(buildDraft);
 
 const loadAlbums = async () => {
   try {
@@ -762,7 +785,8 @@ const publish = async () => {
   submitting.value = true;
   try {
     const album = selectedAlbum.value;
-    await videoStore.videoCreator({
+    // 统一走稿件三态：复用同一条稿件与作品，不再只建作品不留稿件
+    await manuscriptFlow.publishWithManuscript({
       title: title.value.trim(),
       description: description.value,
       coverUrl: coverUrl.value || album.coverUrl || '',
@@ -776,10 +800,11 @@ const publish = async () => {
       albumName: album.name,
       mediaType: 1,
       tags: '',
-    } as any);
+    });
     localStorage.setItem(LAST_ALBUM_KEY, String(album.id));
     showToast('声音已发布');
-    window.setTimeout(() => router.replace({name: Pages.myAlbum}), 600);
+    // 发布完回稿件页：三态都在同一处管理
+    window.setTimeout(() => router.replace({name: Pages.manuscripts}), 600);
   } catch (e: any) {
     showToast(e?.message || '发布失败，请重试');
   } finally {

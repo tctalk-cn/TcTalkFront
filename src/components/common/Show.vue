@@ -39,6 +39,7 @@
 
       <div class="show-card__meta">
         <span v-if="pin2Top" class="chip chip--pin">置顶</span>
+        <span v-if="statusBadge" class="chip" :class="statusBadgeCls">{{ statusBadge }}</span>
         <span v-if="payBadge" class="chip" :class="payBadge.cls">
           <van-icon :name="payBadge.icon"/>{{ payBadge.text }}
         </span>
@@ -62,9 +63,9 @@
              :close-on-click-overlay="false">
     <div class="show-popup-content">
       <van-cell-group inset>
-        <van-cell title="置顶" icon="back-top" @click="handlePin2Top"/>
-        <van-cell title="编辑" icon="edit" @click="handleEdit"/>
-        <van-cell title="下载" icon="down"/>
+        <van-cell v-if="!hidePin" title="置顶" icon="back-top" @click="handlePin2Top"/>
+        <van-cell :title="statusBadge ? '继续编辑' : '编辑'" icon="edit" @click="handleEdit"/>
+        <van-cell v-if="!hidePin" title="下载" icon="down"/>
         <van-cell title="删除" icon="delete-o" @click="handleDelete"/>
       </van-cell-group>
     </div>
@@ -101,6 +102,11 @@ const props = defineProps<{
   index?: number;
   // 播放鉴权结果：FULL / TRAIL / DENY，用于展示「锁 / 试听」角标
   payAuthType?: string;
+  // 稿件状态角标文案（草稿 / 上传中），由稿件管理/专辑草稿场景传入
+  statusBadge?: string;
+  statusBadgeCls?: string;
+  // 草稿没有置顶/下载语义，隐藏这两项
+  hidePin?: boolean;
 }>();
 
 const showMoreDialog = ref(false);
@@ -326,6 +332,17 @@ const handleDelete = () => {
     gap: 0.08rem;
     background: #eaf5ff;
     color: #2f7fd8;
+  }
+
+  /* 草稿：灰底；上传中：橙底 */
+  &--draft {
+    background: #f2f3f5;
+    color: #86909c;
+  }
+
+  &--uploading {
+    background: #fff4e6;
+    color: #d9822b;
   }
 }
 

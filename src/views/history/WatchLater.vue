@@ -2,7 +2,7 @@
   <div class="watch-later">
     <HeaderTop go-back="true" head-title="稍后再看" go-back-url="/member">
       <template #actions>
-        <van-icon v-if="records.length" name="delete-o" @click="clearAll"/>
+        <van-icon v-if="visibleRecords.length" name="delete-o" @click="clearAll"/>
       </template>
     </HeaderTop>
 
@@ -10,12 +10,12 @@
       <van-list
           v-model:loading="loading"
           :finished="finished"
-          :finished-text="records.length ? '没有更多了' : ''"
+          :finished-text="visibleRecords.length ? '没有更多了' : ''"
           :immediate-check="false"
           @load="loadMore"
       >
-        <div v-if="records.length" class="watch-later__list">
-          <SwipeCell v-for="item in records" :key="item.id" class="watch-later__cell">
+        <div v-if="visibleRecords.length" class="watch-later__list">
+          <SwipeCell v-for="item in visibleRecords" :key="item.id" class="watch-later__cell">
             <div class="watch-later__item" @click="goPlay(item)">
               <div class="watch-later__cover">
                 <van-image :src="item.mediaCoverUrl" fit="cover"/>
@@ -42,11 +42,16 @@
 </template>
 
 <script setup lang="ts">
-import {onMounted, ref} from 'vue'
+import {computed, onMounted, ref} from 'vue'
 import {useRouter} from 'vue-router'
 import {SwipeCell, showConfirmDialog, showToast} from 'vant'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
-import {useRemoveWatchLater, useWatchLaterList, type WatchLaterItem} from '@/api/member/watch_later_api.ts'
+import {
+  useRemoveWatchLater,
+  useWatchLaterList,
+  watchLaterConsumedIds,
+  type WatchLaterItem,
+} from '@/api/member/watch_later_api.ts'
 import {formatDate} from '@/utils/date.ts'
 
 const PAGE_SIZE = 20
@@ -58,6 +63,15 @@ const cursor = ref('0')
 const loading = ref(false)
 const finished = ref(false)
 const refreshing = ref(false)
+
+/**
+ * 列表展示用的数据：过滤掉本次会话里已经看完（播放器已自动移除）的作品。
+ * 全局音频播放器会跨页面继续播，曲目听完时本页可能还停留在屏幕上，
+ * 只靠重进页面拉接口会留下一条「已听完」的残留，这里按 consumed 集合即时剔除。
+ */
+const visibleRecords = computed(() =>
+    records.value.filter(item => !watchLaterConsumedIds.value.has(String(item.mediaId))),
+)
 
 const timeText = (item: WatchLaterItem) => {
   const raw = item.createTime
@@ -131,7 +145,7 @@ const clearAll = async () => {
   } catch (e) {
     return
   }
-  const ids = records.value.map(item => String(item.mediaId))
+  const ids = visibleRecords.value.map(item => String(item.mediaId))
   try {
     await useRemoveWatchLater(ids)
     records.value = []
@@ -142,11 +156,14 @@ const clearAll = async () => {
 }
 
 const goPlay = (item: WatchLaterItem) => {
+  // 按加入时快照的媒体类型路由：0=视频（作品详情），非0=音频（声音详情），与稿件/作品列表的跳转口径一致
+  const path = Number(item.mediaType) === 0 ? '/sound/soundDetail' : '/sound/audioDetail'
   router.push({
-    path: '/sound/soundDetail',
+    path,
     query: {
       mediaId: String(item.mediaId),
       albumId: String(item.albumId ?? ''),
+      creatorMemberId: String(item.creatorMemberId ?? ''),
     },
   })
 }

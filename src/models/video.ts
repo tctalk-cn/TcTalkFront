@@ -185,6 +185,9 @@ export interface VideoData {
     praised: boolean;
     subscribed: boolean;
     creatorMemberId: string;
+    /** 媒体类型，0-视频；1-音频（创作中心作品列表按类型分流详情页） */
+    mediaType?: number;
+    albumId?: string;
 }
 
 export interface PersonalizedPrivateContent {

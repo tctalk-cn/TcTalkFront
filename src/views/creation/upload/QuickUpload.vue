@@ -9,6 +9,11 @@
     />
 
     <van-form @submit="onSubmit">
+      <!-- 从稿件页「继续编辑」进来时明确提示：发布后更新同一条稿件，不会新建 -->
+      <div v-if="manuscriptId" class="qu-editing-tip">
+        <van-icon name="info-o"/>
+        <span>{{ editingTip }}</span>
+      </div>
       <!-- 一键成片入口：已经选了素材就直接带过去，不用在成片页再挑一遍 -->
       <div class="qu-compose" @click="goCompose">
         <div class="qu-compose__text">
@@ -537,6 +542,18 @@
       </section>
 
       <div class="qu-actions">
+        <!-- 草稿是真实落库的一条稿件，保存后稿件页能继续编辑；这里显式给按钮，避免用户以为只有发布才有数据 -->
+        <van-button
+            v-if="manuscriptId || playUrl"
+            round
+            block
+            class="qu-actions__draft"
+            native-type="button"
+            :loading="draftSaving"
+            :disabled="submitting || uploading || draftSaving"
+            @click="saveAsDraft"
+        >保存草稿
+        </van-button>
         <van-button
             type="primary"
             round
@@ -654,6 +671,12 @@ import {type BgmTrack, useMixFromUrl, usePreviewWithBgm, usePreviewWithBgmFromUr
 import {type TranscriptPreview, usePreviewTranscript} from "@/api/creation/transcript_api.ts";
 import BgmPicker from "@/views/creation/components/BgmPicker.vue";
 import {stashComposeFiles} from "@/views/creation/compose/compose_draft.ts";
+import {
+  MANUSCRIPT_STATUS,
+  useQueryOwnMemberManuscript,
+} from "@/api/creation/media_api.ts";
+import type {MemberManuscriptDraft} from "@/api/creation/media_api.ts";
+import {useManuscriptPublish} from "@/composables/useManuscriptPublish.ts";
 
 const route = useRoute();
 const router = useRouter();
@@ -682,6 +705,41 @@ const sizeInBytes = ref(0);
 const durationInMs = ref(0);
 const uploading = ref(false);
 const submitting = ref(false);
+
+/* ------------------------------ 稿件三态续编辑 ------------------------------ */
+/** 把当前表单打包成稿件草稿：id 非空表示续编辑同一条，status 区分上传中/草稿 */
+const buildDraft = (status: 2 | 3): MemberManuscriptDraft => ({
+  id: manuscriptId.value || undefined,
+  status,
+  title: title.value.trim().slice(0, 100),
+  description: description.value.slice(0, 512),
+  coverUrl: coverUrl.value || "",
+  playUrl: playUrl.value || "",
+  fullHlsUrl: "",
+  albumId: selectedAlbum.value?.id ?? null,
+  albumName: selectedAlbum.value?.name || "",
+  mediaType: isAudio.value ? 1 : 0,
+  durationInMs: Math.round(durationInMs.value || 0),
+});
+// 三态发布逻辑统一走共用 composable，与其他发布入口保持一致
+const {manuscriptId, existingMediaId, manuscriptStatus, saveDraft, publishWithManuscript} =
+  useManuscriptPublish(buildDraft);
+// 从稿件页带过来的续编辑参数：稿件ID / 已发布作品ID / 状态
+manuscriptId.value = String(route.query.manuscriptId || "");
+existingMediaId.value = String(route.query.mediaId || "");
+manuscriptStatus.value = Number(route.query.status || 0);
+const draftSaving = ref(false);
+
+/** 顶部提示文案，区分续编辑与新建，避免用户以为发布会另起一条 */
+const editingTip = computed(() => {
+  if (Number(manuscriptStatus.value) === MANUSCRIPT_STATUS.uploading) {
+    return "上次上传未完成，请重新选择文件；原稿件会继续沿用，不会新建";
+  }
+  if (existingMediaId.value) {
+    return "正在编辑已有稿件，发布后更新原作品，不会新建数据";
+  }
+  return "正在编辑草稿，发布后仍是同一条稿件";
+});
 
 /** 原始文件留在内存里，换音乐/调音量后可重新合成，不必再选一次文件 */
 const sourceFile = ref<File | null>(null);
@@ -1351,6 +1409,20 @@ const onBgmSwitch = (value: boolean | string | number) => {
 };
 
 /* ------------------------------ 上传 ------------------------------ */
+/** 手动保存草稿：未上传文件时也允许先把标题/简介留在稿件里 */
+const saveAsDraft = async () => {
+  if (draftSaving.value) return;
+  draftSaving.value = true;
+  try {
+    if (await saveDraft(2)) {
+      showToast("已保存到稿件");
+      await router.replace({name: "manuscripts"});
+    }
+  } finally {
+    draftSaving.value = false;
+  }
+};
+
 const afterRead = async (item: any) => {
   const file: File = item?.file;
   if (!file) return;
@@ -1373,6 +1445,11 @@ const afterRead = async (item: any) => {
   } else {
     // 音频先用本地文件试听，上传完成后自动切到线上地址
     audioPreviewUrl.value = URL.createObjectURL(file);
+  }
+  // 选中文件即落一条「上传中」稿件：刷新后稿件页还能看到状态并继续编辑，不会凭空消失。
+  // 已发布稿件在换文件期间 playUrl 会被清空，此时不要把它写回稿表。
+  if (!existingMediaId.value) {
+    await saveDraft(3, true);
   }
   await runUpload(file);
 };
@@ -1419,6 +1496,8 @@ const runUpload = async (file: File) => {
     await autoPickCover();
     // 音频再顺手跑一次字幕识别，用户可逐句修改
     autoGenerateSubtitles();
+    // 文件已经落存储：把上传中改成草稿，用户中途离开也能从稿件页继续
+    await saveDraft(2, true);
   } catch (e: any) {
     showToast(e?.message || "上传失败，请重试");
     fileList.value = [];
@@ -1757,10 +1836,14 @@ const onSubmit = async () => {
     openAlbumPicker();
     return;
   }
+  if (!title.value.trim()) {
+    showToast("请先填写标题");
+    return;
+  }
   const album = selectedAlbum.value;
   submitting.value = true;
   try {
-    await videoStore.videoCreator({
+    const mediaPayload = {
       title: title.value.trim(),
       description: description.value,
       coverUrl: coverUrl.value || album.coverUrl || "",
@@ -1776,20 +1859,60 @@ const onSubmit = async () => {
       tags: "",
       // 上传页确认过的字幕，随作品一起入库，避免发布后再被异步转写覆盖
       ...subtitlePayload.value,
-    } as any);
+    } as any;
+    // 统一走共用三态发布：建/复用草稿 → 创建或更新作品 → 回写已发布
+    await publishWithManuscript(mediaPayload);
     localStorage.setItem(LAST_ALBUM_KEY, String(album.id));
     showToast(isAudio.value ? "音频已发布" : "视频已发布");
-    // 发布完直接回作品列表，而不是推荐页；submitting 保持 true 直到跳转完成
-    await router.replace({name: isAudio.value ? "myAudio" : "myVideo"});
+    // 发布完回稿件页：三态都在同一处管理，submitting 保持 true 直到跳转完成
+    await router.replace({name: "manuscripts"});
   } catch (e: any) {
     showToast(e?.message || "发布失败，请重试");
     submitting.value = false;
   }
 };
 
+/** 从稿件页带 manuscriptId 进来时回填草稿/已发布数据；上传中状态强制重新选文件 */
+const loadExistingManuscript = async () => {
+  if (!manuscriptId.value) return;
+  try {
+    const res = await useQueryOwnMemberManuscript(manuscriptId.value);
+    const item = res?.data;
+    if (!item) {
+      showToast("稿件不存在或已删除");
+      manuscriptId.value = "";
+      return;
+    }
+    manuscriptStatus.value = Number(item.status);
+    existingMediaId.value = String(item.mediaId || "");
+    title.value = item.title || "";
+    description.value = item.description || "";
+    coverUrl.value = item.coverUrl || "";
+    durationInMs.value = item.durationInMs || 0;
+    if (coverUrl.value) {
+      coverList.value = [{url: coverUrl.value}];
+      coverSource.value = "file";
+    }
+    if (Number(item.status) === MANUSCRIPT_STATUS.uploading) {
+      // 文件对象没法跨页面恢复，保留稿件记录让用户重选，避免拿一个不存在的 playUrl 去发布
+      playUrl.value = "";
+      showToast("上次上传未完成，请重新选择文件");
+      return;
+    }
+    playUrl.value = item.playUrl || "";
+    if (item.albumId) {
+      const target = albums.value.find((album) => String(album.id) === String(item.albumId));
+      if (target) selectedAlbum.value = target;
+    }
+  } catch (e) {
+    showToast("稿件加载失败，请稍后重试");
+  }
+};
+
 onMounted(async () => {
   await loadAlbums();
   await initDefaultAlbum();
+  await loadExistingManuscript();
 });
 
 onBeforeUnmount(() => {
@@ -2110,6 +2233,19 @@ onBeforeUnmount(() => {
   color: #b26a00;
 }
 
+.qu-editing-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.3rem;
+  margin: 0.6rem 0.7rem 0;
+  padding: 0.5rem 0.6rem;
+  border-radius: 0.5rem;
+  background: rgba(238, 91, 63, 0.08);
+  color: #ee5b3f;
+  font-size: 0.66rem;
+  line-height: 1.5;
+}
+
 .qu-actions {
   position: fixed;
   left: 0;
@@ -2118,6 +2254,11 @@ onBeforeUnmount(() => {
   padding: 0.6rem 0.8rem calc(0.6rem + env(safe-area-inset-bottom));
   background: #fff;
   box-shadow: 0 -0.1rem 0.4rem rgba(0, 0, 0, 0.06);
+
+  /* 两个按钮叠放：草稿是可选动作，发布仍是主按钮 */
+  &__draft {
+    margin-bottom: 0.4rem;
+  }
 }
 
 /* ------------------------------ 背景音乐 ------------------------------ */
