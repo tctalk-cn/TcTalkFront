@@ -203,11 +203,15 @@ const clearAll = async () => {
 }
 
 const goPlay = (item: MemberListenHistory) => {
+  // 按作品类型分流：0=视频进作品详情，音频进声音详情（此前一律当视频，音频点进去是黑屏）
+  const isVideo = item.mediaType == null || Number(item.mediaType) === 0
   router.push({
-    path: '/sound/soundDetail',
+    path: isVideo ? '/sound/soundDetail' : '/sound/audioDetail',
     query: {
       mediaId: String(item.mediaId),
       albumId: String(item.albumId ?? ''),
+      // 历史行里落的是作者快照；老数据没有这个字段时留空，由详情接口按作品ID兜底
+      creatorMemberId: item.creatorMemberId ? String(item.creatorMemberId) : '',
     },
   })
 }

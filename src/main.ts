@@ -11,6 +11,8 @@ import {App as CapacitorApp} from '@capacitor/app';
 import {SafeArea} from '@/native/safe_area';
 import {createPinia} from 'pinia';
 import piniaPersistedstate from 'pinia-plugin-persistedstate'
+// 个性装扮：启动即把主题皮肤写成 :root 的 CSS 变量，避免首屏先闪一下默认品牌色
+import {useDressStore} from '@/stores/dress_store.ts';
 
 import ElementPlus from 'element-plus';
 
@@ -71,6 +73,8 @@ for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
 const pinia = createPinia();
 pinia.use(piniaPersistedstate);
 app.use(pinia);
+// 必须在挂载前应用装扮主题：CSS 变量在 :root 上，任何页面首帧都能拿到正确主色
+useDressStore(pinia).init();
 app.use(router);
 
 app.use(Toast);

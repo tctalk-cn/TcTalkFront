@@ -54,6 +54,7 @@ import OrderPayBar from '@/views/order/components/OrderPayBar.vue';
 import OrderPayMethods from '@/views/order/components/OrderPayMethods.vue';
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {isOk} from "@/utils/result.ts";
+import {openCashier} from "@/utils/pay.ts";
 
 const route = useRoute();
 const router = useRouter();
@@ -201,12 +202,8 @@ const onSubmitOrder = async () => {
       // 内部支付成功
       await router.push(`/order/paySuccess?recordId=${payResponse.paymentRecordId}`);
     } else if (payResponse.payUrl) {
-      // 外部 H5 支付
-      const payWindow = window.open("", "_blank");
-      if (payWindow) {
-        payWindow.document.write(payResponse.payUrl);
-        payWindow.document.close();
-      } else {
+      // 外部 H5 支付：按地址打开收银台（此处曾把 payUrl 当 HTML 写入空窗口，只显示一串地址）
+      if (!openCashier(payResponse.payUrl)) {
         showToast('支付页面未能自动打开，请检查浏览器设置');
       }
 

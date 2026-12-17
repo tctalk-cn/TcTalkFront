@@ -68,6 +68,7 @@ import {closeToast, showLoadingToast, showToast} from 'vant'
 import {Pages} from '@/router/pages.ts'
 import {useAlbumSku, useCreateAlbumOrder} from '@/api/order/order_api.ts'
 import {usePayStore} from '@/stores/pay_store.ts'
+import {openCashier, watchPaymentReturn} from '@/utils/pay.ts'
 
 const props = withDefaults(defineProps<{
   show: boolean
@@ -138,7 +139,8 @@ const onBuy = async () => {
     return
   }
   buying.value = true
-  showLoadingToast({message: '正在下单...', forbidClick: true, duration: 0})
+  // 用句柄关 loading：finally 里再调 closeToast() 会把分支里弹出的业务提示一起关掉
+  const loadingToast = showLoadingToast({message: '正在下单...', forbidClick: true, duration: 0})
   try {
     // 1. 取专辑 SKU（价格由后端按收费配置返回）
     const skuRes = await useAlbumSku(props.albumId, props.creatorMemberId, props.albumName)
@@ -186,25 +188,32 @@ const onBuy = async () => {
     }
     const pay = payRes.data
     if (pay?.internalPaySuccess) {
-      closeToast()
+      loadingToast.close()
       showToast('购买成功，正在为你解锁')
       emit('update:show', false)
       emit('purchased')
     } else if (pay?.payUrl) {
-      const payWindow = window.open('', '_blank')
-      if (payWindow) {
-        payWindow.document.write(pay.payUrl)
-        payWindow.document.close()
-        showToast('支付页面已打开，完成支付后回来刷新即可')
-      } else {
+      loadingToast.close()
+      // 收银台是订单服务里的页面，必须按地址打开；之前把 payUrl 当 HTML 写进空窗口，页面只有一串文字
+      if (!openCashier(pay.payUrl)) {
         showToast('支付页面未能自动打开，请检查浏览器设置')
+        return
       }
+      showToast('支付页面已打开，完成支付后回到本页即可')
+      // 回到本页补查一次支付结果，成功了直接解锁
+      watchPaymentReturn(String(pay.paymentRecordId || ''), () => {
+        showToast('购买成功，正在为你解锁')
+        emit('update:show', false)
+        emit('purchased')
+      })
     }
   } catch (error) {
     console.error('专辑购买失败:', error)
+    loadingToast.close()
     showToast('网络异常，请稍后重试')
   } finally {
-    closeToast()
+    // 只关自己的 loading，别动已经弹出的业务提示
+    loadingToast.close()
     buying.value = false
   }
 }

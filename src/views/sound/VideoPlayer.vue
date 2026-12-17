@@ -197,6 +197,7 @@ import {onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {Plus} from "@icon-park/vue-next";
 import IconPark from "@/components/common/IconPark.vue";
 import {MemberListenHistoryCreator} from "@/models/member_listen_history.ts";
+import {useRemoveWatchLaterAfterFinished} from "@/api/member/watch_later_api.ts";
 
 const {
   showOrHideControls,
@@ -238,6 +239,8 @@ const props = defineProps<{
     albumId?: string;
     // 视频ID
     mediaId?: string,
+    // 媒体类型：0=视频，非0=音频；写收听历史时落快照，列表页据此决定进哪个详情页
+    mediaType?: number,
     // 会员ID
     creatorMemberId?: string,
     title: string,
@@ -520,6 +523,9 @@ onMounted(async () => {
       videoPlayerState.value.fullscreen = false;
       videoPlayerState.value.finish = true;
 
+      // 看完了就从「稍后再看」清掉：该清单只放待看内容，已看完的不再占位
+      void useRemoveWatchLaterAfterFinished(props.video.mediaId);
+
       // 字幕还原
       resetBarrages();
       // 清除弹幕
@@ -643,6 +649,9 @@ onBeforeUnmount(() => {
       addListenHistory({
         albumId: props.video.albumId,
         mediaId: props.video.mediaId,
+        // 落作者与类型快照：历史列表点进详情靠它，不传就只能让后端按作品ID兜底查
+        creatorMemberId: props.video.creatorMemberId,
+        mediaType: props.video.mediaType,
         mediaTitle: props.video.title,
         mediaCoverUrl: props.video.cover,
         mediaListenTo: Math.floor(videoRef.value.currentTime),

@@ -142,7 +142,8 @@ defineExpose({headerHeight});
      页面内容统一从状态栏下方开始，图标和返回箭头不会被系统状态栏吃掉触摸。 */
   height: var(--hd-h);
   padding: 0 0.5rem;
-  background-color: $blue;
+  /* solid 跟当前主题皮肤走（--dress-header-bg 由装扮 store 写入），未装扮时是品牌橙 */
+  background-color: var(--dress-header-bg, #{$blue});
   color: var(--hd-fg);
   position: sticky;
   top: 0;

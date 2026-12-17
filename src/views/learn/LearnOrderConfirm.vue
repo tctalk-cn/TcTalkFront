@@ -36,6 +36,7 @@ import {usePayStore} from '@/stores/pay_store.ts';
 import {checkAccess, currentUserId} from '@/api/learn/learn_api.ts';
 import {useLearnStore} from '@/stores/learn_store.ts';
 import {isOk} from '@/utils/result.ts';
+import {openCashier} from '@/utils/pay.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -129,11 +130,8 @@ const onSubmitOrder = async () => {
         await router.replace(`/pay/paymentResult?paymentRecordId=${payResponse.paymentRecordId}`);
       }
     } else if (payResponse.payUrl) {
-      const payWindow = window.open('', '_blank');
-      if (payWindow) {
-        payWindow.document.write(payResponse.payUrl);
-        payWindow.document.close();
-      } else {
+      // 按地址打开收银台（此处曾把 payUrl 当 HTML 写入空窗口，只显示一串地址）
+      if (!openCashier(payResponse.payUrl)) {
         showToast('支付页面未能自动打开，请检查浏览器设置');
       }
       await router.replace({path: '/pay/paymentResult', query: {paymentRecordId: payResponse.paymentRecordId}});

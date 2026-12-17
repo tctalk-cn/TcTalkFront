@@ -53,22 +53,27 @@ $modal-index: 1000;
 $gary: #afafaf;
 
 /* ===================== 全站设计令牌（统一色调） =====================
- * 主品牌：珊瑚橙红。全站页面主色只用这一支，
+ * 主品牌：珊瑚橙红。默认（未装扮）时整站就是这一支，
  * 会员身份用金色做点缀，功能色只在对应语义处出现。
+ *
+ * 注意：色阶现在指向 CSS 变量 --dress-brand-*，由「个性装扮 - 主题皮肤」
+ * （stores/dress_store.ts）在 :root 上写入；没装扮时回落到品牌橙。
+ * 这样页面里继续写 $brand-500 就能整体换肤，不必逐页改颜色。
+ * 需要做 rgba() 的地方改用 rgb 三元组变量，别对色阶变量调用 rgba()。
  */
 // 品牌主色阶
-$brand-700: #b93a24;
-$brand-600: #d9432c;
-$brand-500: #ee5b3f; // 全站唯一主色
-$brand-400: #ff7a45;
-$brand-300: #ffa48f;
-$brand-200: #ffd4ca;
-$brand-100: #ffede8;
-$brand-50: #fff7f4;
-$brand-gradient: linear-gradient(135deg, #ff7a45 0%, #ee5b3f 100%);
+$brand-700: var(--dress-brand-700, #b93a24);
+$brand-600: var(--dress-brand-600, #d9432c);
+$brand-500: var(--dress-brand-500, #ee5b3f); // 全站唯一主色
+$brand-400: var(--dress-brand-400, #ff7a45);
+$brand-300: var(--dress-brand-300, #ffa48f);
+$brand-200: var(--dress-brand-200, #ffd4ca);
+$brand-100: var(--dress-brand-100, #ffede8);
+$brand-50: var(--dress-brand-50, #fff7f4);
+$brand-gradient: linear-gradient(135deg, var(--dress-brand-400, #ff7a45) 0%, var(--dress-brand-500, #ee5b3f) 100%);
 // 头部大色块专用：起点与全局导航条同色（无缝衔接），向下压深一档避免整片发飘
-$brand-hero: linear-gradient(168deg, #ee5b3f 0%, #e3543a 50%, #d9432c 100%);
-$brand-gradient-soft: linear-gradient(160deg, #fff2ee 0%, #ffffff 70%);
+$brand-hero: linear-gradient(168deg, var(--dress-brand-500, #ee5b3f) 0%, var(--dress-brand-550, #e3543a) 50%, var(--dress-brand-600, #d9432c) 100%);
+$brand-gradient-soft: linear-gradient(160deg, var(--dress-brand-50, #fff2ee) 0%, #ffffff 70%);
 
 // 会员身份金：仅用于 VIP 徽标/权益标记，不铺整页
 $gold-600: #b8863b;

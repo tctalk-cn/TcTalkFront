@@ -81,6 +81,8 @@ interface ListenCard {
   albumId?: string;
   mediaId?: string;
   creatorMemberId?: string;
+  /** 作品类型快照：0=视频，其他=音频；缺省按视频兜底（历史行为） */
+  mediaType?: number;
   /** 兜底标题：历史取集名，订阅取专辑名 */
   title: string;
   /** 专辑名（异步补齐），有值时卡片主标题用它 */
@@ -233,7 +235,10 @@ const buildCards = () => {
           kind: 'history',
           albumId: h?.albumId,
           mediaId: h?.mediaId,
-          creatorMemberId: h?.memberId,
+          // memberId 是「收听人」自己，作者ID只认历史行里的 creatorMemberId 快照
+          creatorMemberId: h?.creatorMemberId ? String(h.creatorMemberId) : undefined,
+          // 类型快照决定点卡片进哪个详情页；老数据缺这个字段时按视频兜底
+          mediaType: h?.mediaType == null ? undefined : Number(h.mediaType),
           title: albumName || meta?.name || parsed.album || h?.mediaTitle || '',
           // 副标题放集数；标题已经是专辑名但集标题拆不出集数时（如"第五回　乱蟠桃…"），整条集标题就是这一集的标识
           subtitle: parsed.episode || (meta?.name ? (h?.mediaTitle || '') : ''),
@@ -302,10 +307,19 @@ const coverHue = (item: ListenCard) => {
 const isPlaying = (item: ListenCard) =>
     item.kind === 'history' && !!item.mediaId && player.track?.mediaId === item.mediaId && player.playing;
 
-// 点卡片进详情：历史进单集详情，订阅进专辑详情
+// 点卡片进详情：历史按作品类型分流，订阅进专辑详情
 const open = (item: ListenCard) => {
   if (item.kind === 'history' && item.mediaId) {
-    router.push({path: '/sound/soundDetail', query: {mediaId: item.mediaId, creatorMemberId: item.creatorMemberId}});
+    // 0=视频走作品详情，音频走声音详情：以前一律当视频，音频点进去是黑屏详情页
+    const isVideo = item.mediaType == null || Number(item.mediaType) === 0;
+    router.push({
+      path: isVideo ? '/sound/soundDetail' : '/sound/audioDetail',
+      query: {
+        mediaId: item.mediaId,
+        albumId: item.albumId ? String(item.albumId) : '',
+        creatorMemberId: item.creatorMemberId ? String(item.creatorMemberId) : '',
+      },
+    });
     return;
   }
   if (item.albumId) {
@@ -316,11 +330,21 @@ const open = (item: ListenCard) => {
 // 播放按钮与点击卡片互不干扰（按钮已 stop 冒泡）
 const play = (item: ListenCard) => {
   if (item.kind === 'history' && item.mediaId) {
-    player.setPlaylist(memberListenHistories.value.map((h) => ({
+    // 视频条目不能塞进音频播放器「续听」（会当成音源播、且没有画面），直接进详情页播
+    if (item.mediaType == null || Number(item.mediaType) === 0) {
+      open(item);
+      return;
+    }
+    // 播放队列只放音频条目：视频混进音频播放器会在「下一集」时播错东西
+    const audioHistories = memberListenHistories.value.filter(
+        (h) => h.mediaType != null && Number(h.mediaType) !== 0,
+    );
+    player.setPlaylist(audioHistories.map((h) => ({
       id: h.mediaId,
       albumId: h.albumId,
       mediaId: h.mediaId,
-      creatorMemberId: h.memberId,
+      // 同上：用历史行的作者快照，别把收听人ID当作者传给播放器
+      creatorMemberId: h.creatorMemberId ? String(h.creatorMemberId) : undefined,
       title: h.mediaTitle,
       cover: h.mediaCoverUrl,
       duration: Number(h.mediaTotalDuration) || undefined,

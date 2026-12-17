@@ -277,7 +277,20 @@ const {
 
 const albumId = computed(() => String(route.query.albumId ?? ''));
 const mediaId = computed(() => String(route.query.mediaId ?? ''));
-const creatorMemberId = computed(() => String(route.query.creatorMemberId ?? ''));
+// URL 上的作者ID只当兜底：收听历史/外链/旧快照都可能带错（历史上存的是收听人自己）
+const routeCreatorMemberId = computed(() => String(route.query.creatorMemberId ?? ''));
+/**
+ * 作者ID：作品详情里返回的真实作者优先，没有再用 URL 参数。
+ * 带错作者ID会让详情接口双键查不到作品（标题变「未命名」），
+ * 并且把页面上的昵称/头像渲染成访问者自己，所以以作品数据为准。
+ */
+const creatorMemberId = computed(() => {
+  const loaded = String(mediaData.value?.creatorMemberId ?? '');
+  const loadedMediaId = String(mediaData.value?.id ?? '');
+  // store 里的 mediaData 可能还是上一个作品，只有 id 对得上才认它的作者
+  const sameMedia = !loadedMediaId || loadedMediaId === mediaId.value;
+  return sameMedia && loaded ? loaded : routeCreatorMemberId.value;
+});
 
 /** 播放量上报：同一会话内同一作品只上报一次，失败允许下次重试 */
 const reportedPlayIds = new Set<string>();
@@ -331,6 +344,8 @@ const onAlbumPurchased = async () => {
 const playerVideo = computed(() => ({
   albumId: albumId.value,
   mediaId: mediaId.value,
+  // 落收听历史时用，决定「继续收听」下次进哪个详情页
+  mediaType: Number(mediaData.value?.mediaType ?? 0),
   creatorMemberId: creatorMemberId.value,
   title: mediaData.value?.title,
   cover: mediaData.value?.coverUrl,
@@ -380,7 +395,8 @@ const ensureLogin = () => {
  * 其余信息（主播、统计、关注、点赞、收藏）并行加载，单项失败互不影响。
  */
 const loadDetail = async () => {
-  if (!mediaId.value || !creatorMemberId.value) {
+  // 作者ID可以缺（历史记录/外链常见），缺了由后端按作品ID兜底并回填真实作者
+  if (!mediaId.value) {
     loading.value = false;
     showToast('缺少作品参数');
     return;

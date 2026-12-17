@@ -632,7 +632,7 @@ watch(
     gap: 0.6rem;
     padding: 0.55rem;
     border-radius: 0.6rem;
-    background: linear-gradient(135deg, rgba($brand-400, 0.1), rgba($brand-500, 0.04));
+    background: linear-gradient(135deg, rgba(var(--dress-brand-400-rgb, 255, 122, 69), 0.1), rgba(var(--dress-brand-500-rgb, 238, 91, 63), 0.04));
     cursor: pointer;
 
     &:active {
@@ -700,7 +700,7 @@ watch(
   .fee-badge {
     padding: 0.02rem 0.34rem;
     border-radius: 0.4rem;
-    background: rgba($brand-500, 0.12);
+    background: rgba(var(--dress-brand-500-rgb, 238, 91, 63), 0.12);
     color: $brand-600;
     font-weight: 600;
   }
@@ -714,7 +714,7 @@ watch(
   .tag-chip {
     padding: 0.16rem 0.55rem;
     border-radius: 999px;
-    background: rgba($brand-500, 0.08);
+    background: rgba(var(--dress-brand-500-rgb, 238, 91, 63), 0.08);
     color: $brand-600;
     font-size: 0.62rem;
   }

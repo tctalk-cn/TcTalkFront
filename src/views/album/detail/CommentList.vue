@@ -37,7 +37,12 @@
               </span>
             </div>
 
-            <div class="comment-card__content">
+            <!-- 自己的评论可以套用「个性装扮 - 聊天气泡」，别人的保持普通样式 -->
+            <div
+                class="comment-card__content"
+                :class="{'is-bubble': bubbleStyleFor(item)}"
+                :style="bubbleStyleFor(item)"
+            >
               <van-text-ellipsis :content="item.content" expand-text="展开" collapse-text="收起" rows="3"/>
             </div>
 
@@ -141,6 +146,7 @@ import {storeToRefs} from "pinia";
 import {showToast} from "vant";
 import {usePraiseAlbumComment, useAddAlbumCommentReplay} from "@/api/creation/album_comment_api.ts";
 import {useProfileStore} from "@/stores/member_store.js";
+import {useDressStore} from "@/stores/dress_store.ts";
 
 const route = useRoute();
 const router = useRouter();
@@ -153,6 +159,15 @@ const {memberInfo} = storeToRefs(useProfileStore());
 const currentMemberId = computed(() => String(memberInfo.value?.id || ''));
 // 自己的评论不给回复入口，只有别人可以对我的评论回复
 const isMyComment = (item: any) => !!currentMemberId.value && String(item.commentMemberId) === currentMemberId.value;
+
+// 聊天气泡装扮：只作用于自己的评论，别人的评论仍是普通文本块
+const dress = useDressStore();
+const {bubbleItem} = storeToRefs(dress);
+const bubbleStyleFor = (item: any): Record<string, string> => {
+  const b = bubbleItem.value;
+  if (!b || b.id === 'bubble-none' || !isMyComment(item)) return {};
+  return {background: `linear-gradient(135deg, ${b.color} 0%, ${b.color2 || b.color} 100%)`};
+};
 
 const {listAlbumComment, queryAlbumComment, addAlbumComment} = useAlbumStore();
 const albumId = route.query.albumId as string;
@@ -603,6 +618,25 @@ onMounted(async () => {
     font-size: 0.74rem;
     line-height: 1.62;
     word-break: break-word;
+
+    /* 自己发言套了装扮气泡：文字要翻白，气泡才有对比度 */
+    &.is-bubble {
+      display: inline-block;
+      max-width: 92%;
+      margin-top: 0.45rem;
+      padding: 0.42rem 0.6rem;
+      border-radius: 0.62rem 0.62rem 0.62rem 0.12rem;
+      color: #fff;
+      box-shadow: 0 0.08rem 0.22rem rgba(31, 35, 41, 0.12);
+
+      :deep(.van-text-ellipsis) {
+        color: #fff;
+      }
+
+      :deep(.van-text-ellipsis__action) {
+        color: rgba(255, 255, 255, 0.86);
+      }
+    }
   }
 
   &__actions {

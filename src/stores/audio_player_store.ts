@@ -69,12 +69,16 @@ const resolvePlayableSrc = async (
 ): Promise<string> => {
   let playSrc = "";
   let hlsSrc = "";
-  try {
-    const {data} = await useQueryMediaById(creatorMemberId, mediaId);
-    playSrc = normalizeMediaSrc(data?.playUrl || "");
-    hlsSrc = normalizeMediaSrc(data?.fullHlsUrl || "");
-  } catch {
-    // 详情接口失败时继续尝试专辑列表
+  // 作者ID缺失（收听历史/外链常见）时不要拿空值去打详情接口：后端要求 creatorMemberId，
+  // 直接走下面的专辑列表兜底，按 mediaId 匹配到同一条作品
+  if (creatorMemberId) {
+    try {
+      const {data} = await useQueryMediaById(creatorMemberId, mediaId);
+      playSrc = normalizeMediaSrc(data?.playUrl || "");
+      hlsSrc = normalizeMediaSrc(data?.fullHlsUrl || "");
+    } catch {
+      // 详情接口失败时继续尝试专辑列表
+    }
   }
   if (!playSrc && albumId) {
     try {

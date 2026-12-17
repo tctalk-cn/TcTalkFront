@@ -299,7 +299,7 @@ onMounted(fetchSubscriptions)
     padding-bottom: 1.5rem;
     background: var(--body-bg, #f5f5f5);
     /* 顶部一层暖色渐隐背景，让会员卡浮在品牌色上，和「我的」页顶部呼应 */
-    background-image: linear-gradient(180deg, rgba($brand-400, 0.16) 0%, rgba($brand-400, 0) 40%);
+    background-image: linear-gradient(180deg, rgba(var(--dress-brand-400-rgb, 255, 122, 69), 0.16) 0%, rgba(var(--dress-brand-400-rgb, 255, 122, 69), 0) 40%);
     background-repeat: no-repeat;
 }
 
@@ -676,7 +676,7 @@ onMounted(fetchSubscriptions)
         width: 2rem;
         height: 2rem;
         border-radius: 0.65rem;
-        background: linear-gradient(135deg, rgba($brand-400, 0.16), rgba($brand-500, 0.1));
+        background: linear-gradient(135deg, rgba(var(--dress-brand-400-rgb, 255, 122, 69), 0.16), rgba(var(--dress-brand-500-rgb, 238, 91, 63), 0.1));
         color: $brand-500;
     }
 
@@ -720,6 +720,6 @@ onMounted(fetchSubscriptions)
 }
 
 :global(#root-body.dark) .benefit-item__icon {
-    background: rgba($brand-500, 0.14);
+    background: rgba(var(--dress-brand-500-rgb, 238, 91, 63), 0.14);
 }
 </style>

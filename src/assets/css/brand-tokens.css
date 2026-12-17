@@ -1,38 +1,42 @@
 /* ===================================================================
  * 全站品牌变量（普通 CSS，必须在 vant 官方样式之后引入才能生效）
- * 主色：珊瑚橙红 #ee5b3f；深色 #d9432c；浅色 #ff7a45
+ * 主色：默认珊瑚橙红 #ee5b3f；深色 #d9432c；浅色 #ff7a45
  * 目的：vant 组件默认主色是蓝色，这里一次性改到品牌色，
  *      避免按钮、开关、勾选、Tabs、进度条等地随机冒出蓝色。
+ *
+ * 主题装扮：下面所有主色都指向 --dress-* 变量，
+ * 由「个性装扮 - 主题皮肤」（stores/dress_store.ts）在 :root 上写入。
+ * 没有装扮时 var() 的第二个参数就是原来的品牌橙，视觉零变化。
  * =================================================================== */
 :root,
 html:root {
   /* 主色 */
-  --van-primary-color: #ee5b3f;
-  --van-button-primary-background: #ee5b3f;
-  --van-button-primary-border-color: #ee5b3f;
-  --van-button-primary-background--active: #d9432c;
-  --van-button-primary-border-color--active: #d9432c;
-  --van-link-color: #ee5b3f;
-  --van-tabs-bottom-bar-color: #ee5b3f;
-  --van-tab-active-text-color: #ee5b3f;
-  --van-tabbar-item-active-color: #ee5b3f;
-  --van-checkbox-checked-icon-color: #ee5b3f;
-  --van-radio-checked-icon-color: #ee5b3f;
-  --van-switch-on-background: #ee5b3f;
-  --van-slider-active-background: #ee5b3f;
-  --van-progress-color: #ee5b3f;
-  --van-loading-spinner-color: #ee5b3f;
-  --van-tag-primary-color: #ee5b3f;
-  --van-badge-background: #ee5b3f;
-  --van-dropdown-menu-title-active-text-color: #ee5b3f;
+  --van-primary-color: var(--dress-brand-500, #ee5b3f);
+  --van-button-primary-background: var(--dress-brand-500, #ee5b3f);
+  --van-button-primary-border-color: var(--dress-brand-500, #ee5b3f);
+  --van-button-primary-background--active: var(--dress-brand-600, #d9432c);
+  --van-button-primary-border-color--active: var(--dress-brand-600, #d9432c);
+  --van-link-color: var(--dress-brand-500, #ee5b3f);
+  --van-tabs-bottom-bar-color: var(--dress-brand-500, #ee5b3f);
+  --van-tab-active-text-color: var(--dress-brand-500, #ee5b3f);
+  --van-tabbar-item-active-color: var(--dress-brand-500, #ee5b3f);
+  --van-checkbox-checked-icon-color: var(--dress-brand-500, #ee5b3f);
+  --van-radio-checked-icon-color: var(--dress-brand-500, #ee5b3f);
+  --van-switch-on-background: var(--dress-brand-500, #ee5b3f);
+  --van-slider-active-background: var(--dress-brand-500, #ee5b3f);
+  --van-progress-color: var(--dress-brand-500, #ee5b3f);
+  --van-loading-spinner-color: var(--dress-brand-500, #ee5b3f);
+  --van-tag-primary-color: var(--dress-brand-500, #ee5b3f);
+  --van-badge-background: var(--dress-brand-500, #ee5b3f);
+  --van-dropdown-menu-title-active-text-color: var(--dress-brand-500, #ee5b3f);
   --van-pagination-desc-color: #4e5461;
 
-  /* 功能色（只在这些语义里出现） */
+  /* 功能色（只在这些语义里出现），不随装扮变化 */
   --van-danger-color: #f04438;
   --van-warning-color: #f79009;
   --van-success-color: #12b76a;
 
-  /* 中性文字 */
+  /* 中性文字，不随装扮变化 */
   --van-text-color: #1f2329;
   --van-text-color-2: #7b828e;
   --van-nav-bar-icon-color: #1f2329;

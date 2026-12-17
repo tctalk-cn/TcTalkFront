@@ -16,9 +16,19 @@
       <!-- 用户信息 -->
       <section class="profile-number">
         <router-link :to="memberInfo?.id?'/member/info':'/login'" class="profile-link">
-          <img :src="avatarSrc" class="privateImage" alt="用户头像" @error="onAvatarError"/>
+          <!-- 头像框来自「个性装扮」，未装扮时只是一个普通头像 -->
+          <span class="avatar-dress" :class="{'has-frame': hasFrame}" :style="frameStyle">
+            <img :src="avatarSrc" class="privateImage" alt="用户头像" @error="onAvatarError"/>
+            <em v-if="hasFrame" class="avatar-dress__badge">{{ frameItem?.emoji }}</em>
+          </span>
           <div class="user-info">
-            <p>{{ memberInfo?.username }}</p>
+            <p>
+              {{ memberInfo?.username }}
+              <!-- 专属铭牌，装扮后跟在昵称后面 -->
+              <span v-if="hasBadge" class="name-badge" :style="badgeStyle">
+                {{ badgeItem?.emoji }} {{ badgeItem?.name }}
+              </span>
+            </p>
             <p>
               <span class="user-icon">
                 <IconPark :icon="Phone" theme="filled" class="mr-2" :size="12"/>
@@ -98,10 +108,27 @@ import VipStatusCard from "@/views/member/components/VipStatusCard.vue";
 import defaultAvatarUrl from "@/assets/images/avatar_default.png";
 import {useUnreadCount} from "@/api/member/member_message_api.ts";
 import {useTeamInvitePendingCount} from "@/api/creation/creator_team_api.ts";
+import {useDressStore} from "@/stores/dress_store.ts";
 
 const {getMemberStatistics} = useProfileStore();
 const {memberInfo, memberStatisticsInfo} = storeToRefs(useProfileStore());
 const profileTitle = ref('我的');
+
+// 个性装扮：头像框 / 铭牌在这里真正落到"我的"页面，而不是只在装扮页预览
+const dress = useDressStore();
+const {frameItem, badgeItem} = storeToRefs(dress);
+const hasFrame = computed(() => !!frameItem.value && frameItem.value.id !== 'frame-none');
+const frameStyle = computed(() => {
+  const f = frameItem.value;
+  if (!hasFrame.value || !f) return {};
+  return {background: `linear-gradient(135deg, ${f.color} 0%, ${f.color2 || f.color} 100%)`};
+});
+const hasBadge = computed(() => !!badgeItem.value && badgeItem.value.id !== 'badge-none');
+const badgeStyle = computed(() => {
+  const b = badgeItem.value;
+  if (!hasBadge.value || !b) return {};
+  return {background: `linear-gradient(135deg, ${b.color} 0%, ${b.color2 || b.color} 100%)`};
+});
 
 // 消息中心未读数（红点角标）
 const unreadCount = ref(0);
@@ -517,5 +544,44 @@ onMounted(async () => {
       }
     }
   }
+}
+
+/* ---------- 个性装扮：头像框 / 铭牌 ----------
+   这两个规则写在顶层，避免被 .user-info p 的字号、颜色继承链覆盖。 */
+.avatar-dress {
+  position: relative;
+  display: inline-block;
+  flex: 0 0 auto;
+  padding: 0.06rem;
+  border-radius: 50%;
+
+  &.has-frame {
+    padding: 0.1rem;
+    box-shadow: 0 0.1rem 0.28rem rgba(0, 0, 0, 0.18);
+  }
+
+  &__badge {
+    position: absolute;
+    right: -0.12rem;
+    bottom: -0.12rem;
+    font-size: 0.72rem;
+    font-style: normal;
+    line-height: 1;
+    filter: drop-shadow(0 0.04rem 0.1rem rgba(0, 0, 0, 0.25));
+  }
+}
+
+.name-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.08rem;
+  margin-left: 0.25rem;
+  padding: 0.02rem 0.28rem;
+  border-radius: 0.3rem;
+  color: #fff !important;
+  font-size: 0.5rem;
+  font-weight: 600;
+  vertical-align: middle;
+  text-shadow: 0 0.02rem 0.06rem rgba(0, 0, 0, 0.18);
 }
 </style>

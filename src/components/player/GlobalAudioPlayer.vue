@@ -67,6 +67,7 @@ import Hls from "hls.js";
 import {useAudioPlayerStore, type AudioTrack} from "@/stores/audio_player_store.ts";
 import {NativeAudio, isNativeShell} from "@/plugins/native_audio";
 import {normalizeMediaSrc} from "@/utils/media_url.ts";
+import {useRemoveWatchLaterAfterFinished} from "@/api/member/watch_later_api.ts";
 
 const player = useAudioPlayerStore();
 const audioRef = ref<HTMLAudioElement | null>(null);
@@ -291,6 +292,8 @@ const bindNative = async () => {
     // 播放到结尾：切下一集
     if (!s.playing && s.durationMs > 0 && s.positionMs >= s.durationMs - 500) {
       void player.reportBehavior('MEMBER_PLAY_COMPLETE_EVENT');
+      // 原生壳里进度由 ExoPlayer 回传，同样在听完时清掉稍后再看
+      void useRemoveWatchLaterAfterFinished(player.track?.mediaId);
       player.next();
     }
   });
@@ -421,6 +424,8 @@ const onTimeUpdate = () => {
 };
 const onEnded = () => {
   void player.reportBehavior('MEMBER_PLAY_COMPLETE_EVENT');
+  // 听完了就移出「稍后再看」：先按当前曲目清理，再切下一集，避免 next() 改掉 track
+  void useRemoveWatchLaterAfterFinished(player.track?.mediaId);
   player.next();
 };
 const reportSkip = () => {

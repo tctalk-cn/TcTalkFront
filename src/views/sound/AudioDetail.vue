@@ -438,6 +438,7 @@ import {useVideoStore} from '@/stores/video_store.ts'
 import {useAlbumStore} from '@/stores/album_store.ts'
 import {useNumberFormat} from '@/utils/number.ts'
 import {formatDate} from '@/utils/date.ts'
+import {openCashier, watchPaymentReturn} from '@/utils/pay.ts'
 import {useQueryAlbum} from '@/api/creation/album_api.ts'
 import AlbumPaywallSheet from '@/components/paywall/AlbumPaywallSheet.vue'
 import type {AlbumPlayAuth} from '@/models/charge.ts'
@@ -1317,7 +1318,17 @@ const sendTip = async () => {
       showToast(`打赏 ${tipAmount.value} 元成功，感谢你的支持`)
     } else if (pay?.payUrl) {
       closeToast()
-      showToast('支付页面已打开，完成支付后回来即可')
+      // 这里必须真的打开收银台：以前只弹一句「支付页面已打开」，用户根本没法付款
+      if (!openCashier(pay.payUrl)) {
+        showToast('支付页面未能打开，请检查浏览器拦截设置')
+        return
+      }
+      showToast('支付页面已打开，支付完成后回到本页即可')
+      // 回到本页补查支付结果，避免用户付完回来页面还停在打赏弹层
+      watchPaymentReturn(String(pay.paymentRecordId || ''), () => {
+        showTip.value = false
+        showToast(`打赏 ${tipAmount.value} 元成功，感谢你的支持`)
+      })
     } else {
       closeToast()
       showToast('未获取到支付信息，请稍后重试')
