@@ -577,6 +577,13 @@ const router = createRouter({
                         component: () => import("@/views/member/MemberCard.vue"),
                         meta: {showTabBar: false, title: '名片'},
                     },
+                    // 我的银行卡：收银台选"银行卡"前需要先绑卡，未绑卡时由收银台带 returnUrl 跳到这里
+                    {
+                        path: '/member/bankCards',
+                        name: 'memberBankCards',
+                        component: () => import("@/views/member/BankCards.vue"),
+                        meta: {showTabBar: false, title: '我的银行卡'},
+                    },
                     // 消息中心（站内信）
                     {
                         path: '/messageCenter',

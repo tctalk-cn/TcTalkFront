@@ -68,31 +68,55 @@
         <div class="msg-team__item" @click="goMessageCenter">
           <span class="msg-team__icon"><van-icon name="bell"/></span>
           <span class="msg-team__label">我的消息</span>
-          <van-badge v-if="unreadCount > 0" :content="unreadCount" class="msg-team__badge"/>
+          <span v-if="unreadCount > 0" class="msg-team__count">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
           <van-icon name="arrow" class="msg-team__arrow"/>
         </div>
         <div class="msg-team__item" @click="goTeamInvitations">
           <span class="msg-team__icon"><van-icon name="friends-o"/></span>
           <span class="msg-team__label">团队邀请</span>
-          <van-badge v-if="teamInviteCount > 0" :content="teamInviteCount" class="msg-team__badge"/>
+          <span v-if="teamInviteCount > 0" class="msg-team__count">{{ teamInviteCount > 99 ? '99+' : teamInviteCount }}</span>
           <van-icon name="arrow" class="msg-team__arrow"/>
         </div>
       </section>
 
-      <!-- 常用服务 -->
-      <ServiceSection title="常用服务" :items="navItems" :length="navItems.length"
+      <!-- 常用服务：主页放 3 行 12 个较常用入口，剩下 8 个低频入口收进「全部服务」弹层 -->
+      <ServiceSection title="常用服务" :items="navItems" :length="4" tint="#ee5b3f"
                       @item-click="handleRecentlyUseClick"/>
 
       <!-- 创作中心 -->
-      <ServiceSection title="创作中心" :items="createItems" :length="createItems.length"
+      <ServiceSection title="创作中心" :items="createItems" :length="4" tint="#ff5f9e"
                       @item-click="handleCreativeClick"/>
 
-      <!-- 推荐服务 -->
-      <ServiceSection title="推荐服务" :items="recommendServiceItems" :length="4"
+      <!-- 我的服务：「全部服务」入口挂在最后一行标题右侧，位置离视线落点最近 -->
+      <ServiceSection title="我的服务" :items="assetItems" :length="4" tint="#4b8dff"
+                      more="全部服务" @more="allServiceOpen = true"
                       @item-click="handleCreativeClick"/>
       <!-- 订单、积分商城、会员卡、服务中心、下载APP -->
       <ActionList :actions="actionList"/>
     </section>
+
+    <!--
+      全部服务弹层：放「内容与娱乐 / 创作与社区」8 个低频入口。
+      主页留 3 行常用项、低频项折进这里，兼顾「不用滑太多」和「入口好找」。
+    -->
+    <van-popup
+        v-model:show="allServiceOpen"
+        position="bottom"
+        round
+        :style="{ height: '46%' }"
+        class="all-service"
+    >
+      <div class="all-service__head">
+        <span class="all-service__title">全部服务</span>
+        <van-icon name="cross" class="all-service__close" @click="allServiceOpen = false"/>
+      </div>
+      <div class="all-service__body">
+        <ServiceSection title="内容与娱乐" :items="contentItems" :length="4" tint="#ee5b3f"
+                        @item-click="goFromAllService"/>
+        <ServiceSection title="创作与社区" :items="communityItems" :length="4" tint="#ff5f9e"
+                        @item-click="goFromAllService"/>
+      </div>
+    </van-popup>
     <router-view v-slot="{ Component }">
       <component :is="Component"/>
     </router-view>
@@ -104,7 +128,7 @@ import {computed, markRaw, onMounted, ref} from "vue";
 import {useProfileStore} from "@/stores/member_store.ts";
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {storeToRefs} from "pinia";
-import {Application, Balance, DownloadFour, Order, Phone, Right, SixPoints, Vip} from "@icon-park/vue-next";
+import {Application, Balance, DownloadFour, Like, Order, Phone, Right, SixPoints, Vip} from "@icon-park/vue-next";
 import IconPark from "@/components/common/IconPark.vue";
 import {useRouter} from "vue-router";
 import {showToast} from "vant";
@@ -235,11 +259,6 @@ const navItems = ref([
     text: "我的收藏",
     to: "/favorites",
   },
-  {
-    icon: "good-job-o",
-    text: "我的投票",
-    to: "/member/myVotes",
-  },
 ]);
 
 const createItems = ref([
@@ -269,19 +288,13 @@ const createItems = ref([
   },
 ]);
 
-const recommendServiceItems = ref([
-  {
-    icon: "user-circle-o",
-    text: "我的课程",
-    to: "/member/myCourses",
-    badge: ""
-  },
-  {
-    icon: "orders-o",
-    text: "个性装扮",
-    to: "/dress",
-    badge: ""
-  },
+/**
+ * 图标全部换成语义对得上的 Vant 图标：
+ * 原来「我要直播」用 new-arrival-o（新品）、「游戏中心」用 cash-back-record-o（返现）、
+ * 「个性装扮」用 orders-o（订单）、漫画和能力加油站还用同一个 hot-sale-o，
+ * 用户扫一眼根本猜不到是什么功能。
+ */
+const assetItems = ref([
   {
     icon: "balance-o",
     text: "我的钱包",
@@ -289,15 +302,30 @@ const recommendServiceItems = ref([
     badge: ""
   },
   {
-    icon: "cash-back-record-o",
-    text: "游戏中心",
-    to: "/game/center",
+    icon: "play-circle-o",
+    text: "我的课程",
+    to: "/member/myCourses",
     badge: ""
   },
   {
-    icon: "shop-collect-o",
-    text: "会员购中心",
-    to: "/msite",
+    icon: "brush-o",
+    text: "个性装扮",
+    to: "/dress",
+    badge: ""
+  },
+  {
+    icon: "chart-trending-o",
+    text: "我的投票",
+    to: "/member/myVotes",
+    badge: ""
+  },
+]);
+
+const contentItems = ref([
+  {
+    icon: "description",
+    text: "漫画",
+    to: "/comic",
     badge: ""
   },
   {
@@ -307,37 +335,40 @@ const recommendServiceItems = ref([
     badge: ""
   },
   {
-    icon: "new-arrival-o",
+    icon: "shop-collect-o",
+    text: "会员购中心",
+    to: "/msite",
+    badge: ""
+  },
+  {
+    icon: "aim",
+    text: "游戏中心",
+    to: "/game/center",
+    badge: ""
+  },
+]);
+
+const communityItems = ref([
+  {
+    icon: "video-o",
     text: "我要直播",
     to: "/home/live?publish=1",
     badge: ""
   },
   {
-    icon: "hot-sale-o",
-    text: "漫画",
-    to: "/comic",
-    badge: ""
-  },
-  {
-    icon: "hot-o",
+    icon: "fire-o",
     text: "必火推广",
     to: "/promotion",
     badge: ""
   },
   {
-    icon: "comment-o",
+    icon: "chat-o",
     text: "社区中心",
     to: "/community",
     badge: ""
   },
   {
-    icon: "like-o",
-    text: "同辰公益",
-    to: "/charity",
-    badge: ""
-  },
-  {
-    icon: "hot-sale-o",
+    icon: "upgrade",
     text: "能力加油站",
     to: "/capability",
     badge: ""
@@ -345,22 +376,28 @@ const recommendServiceItems = ref([
 ]);
 // 下面是"我的订单"、"积分商城"、"会员卡"等列表
 // 余额/积分已收进「我的钱包」聚合页，这里不再重复放两个资产入口
+// 「同辰公益」放在这里而不是九宫格：它是低频入口，放网格里会把最后一行撑成孤零零一个
 const actionList = ref([
   {to: '/orderCenter/orders', icon: markRaw(Order), text: '我的订单', isLink: true, isSvg: true},
   {to: '/shop', icon: markRaw(SixPoints), text: '积分商城', isLink: true, isSvg: true},
   {to: '/benefit', icon: markRaw(Balance), text: '我的权益', isLink: true, isSvg: true},
   {to: '/vipcard', icon: markRaw(Vip), text: '会员卡', isLink: true, isSvg: true},
+  {to: '/charity', icon: markRaw(Like), text: '同辰公益', isLink: true, isSvg: true},
   {to: '/service', icon: markRaw(Application), text: '服务中心', isLink: true, isSvg: true},
   {to: '/download', icon: markRaw(DownloadFour), text: '下载同辰APP', isLink: true, isSvg: true},
 ]);
 
 
 const router = useRouter();
-const handleRecommendServiceClick = (to) => {
-  router.push({path: to});
-}
 const handleCreativeClick = (to) => {
   // 支持带 query 的路径（如「我要直播」/home/live?publish=1）
+  router.push(to);
+}
+
+// 全部服务弹层：点击某一项后先收起弹层再跳，否则返回时弹层还盖在页面上
+const allServiceOpen = ref(false);
+const goFromAllService = (to) => {
+  allServiceOpen.value = false;
   router.push(to);
 }
 
@@ -384,21 +421,36 @@ onMounted(async () => {
   vertical-align: middle;
 }
 
+/* 铃铛角标：vant 默认 translate(50%,-50%) 会顶出顶栏上边（实测 y=-2px 被裁掉一半），
+   这里收进圆钮内部右上角，并缩小字号，避免 5 个图标挤在一起时更显臃肿 */
+.action-badge :deep(.van-badge) {
+  top: 0.04rem;
+  right: 0.04rem;
+  transform: none;
+  min-width: 0.75rem;
+  height: 0.75rem;
+  padding: 0 0.12rem;
+  border: none;
+  font-size: 0.5rem;
+  line-height: 1;
+}
+
 .msg-team {
   display: flex;
-  gap: 0.3rem;
-  margin: 0.3rem 0.35rem 0;
+  gap: 0.24rem;
+  margin: 0.2rem 0.35rem 0;
   background: $surface;
-  border-radius: 0.6rem;
-  box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
+  border-radius: 0.55rem;
+  border: 1px solid #f0f1f3;
+  box-shadow: 0 1px 2px rgba(20, 40, 70, 0.03);
   overflow: hidden;
 
   &__item {
     flex: 1;
     display: flex;
     align-items: center;
-    gap: 0.24rem;
-    padding: 0.5rem 0.5rem;
+    gap: 0.2rem;
+    padding: 0.42rem 0.45rem;
     position: relative;
 
     &:active {
@@ -428,6 +480,26 @@ onMounted(async () => {
     margin-left: auto;
   }
 
+  /* 未读数用自绘胶囊：vant 的 van-badge 空壳默认带 translate(50%,-50%)，
+     放在 flex 行里会和右侧箭头错位（实测红点上浮 8px、骑在行边线上），只能自己画 */
+  &__count {
+    margin-left: auto;
+    margin-right: 0.12rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0.95rem;
+    height: 0.95rem;
+    padding: 0 0.16rem;
+    border-radius: 0.5rem;
+    background: $brand-600;
+    color: #fff;
+    font-size: 0.56rem;
+    font-weight: 600;
+    line-height: 1;
+    flex: none;
+  }
+
   &__arrow {
     color: #c8c9cc;
     font-size: 0.7rem;
@@ -435,10 +507,41 @@ onMounted(async () => {
   }
 }
 
+.all-service {
+  background: #f7f8f9;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    padding: 0.6rem 0.6rem 0.1rem;
+  }
+
+  &__title {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: $ink-900;
+  }
+
+  &__close {
+    margin-left: auto;
+    color: $ink-400;
+    font-size: 0.78rem;
+  }
+
+  &__body {
+    height: calc(100% - 1.4rem);
+    overflow-y: auto;
+    padding-bottom: 0.8rem;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
 .profile-page {
   width: 100%;
   overflow-x: hidden; /* 隐藏水平滚动条 */
-  background: $page-bg;
+  /* 纯灰底配橙色头部显得断层，改成「橙头下方暖白 → 中性灰」的浅渐变过渡，
+     视觉上有个承接，比整屏死灰色耐看 */
+  background: linear-gradient(180deg, #fdf2ec 0%, #f6f7f8 22%, #f5f6f8 100%);
   min-height: 100vh;
   padding-bottom: 0.6rem;
 

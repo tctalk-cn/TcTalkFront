@@ -35,7 +35,7 @@
               </div>
               <div class="info">
                 日期：{{ formatDateTime(item.createTime, "yyyy-MM-dd HH:mm") }}
-                &nbsp;&nbsp;IP属地：{{ item.location }}
+                &nbsp;&nbsp;<IpLocationLabel :location="item.location"/>
               </div>
               <div class="content">
                 <van-text-ellipsis :content="item.content" expand-text="展开" collapse-text="收起" rows="3"/>
@@ -89,6 +89,7 @@ import {useRoute, useRouter} from "vue-router";
 import CommentStatisticCard from "@/components/common/CommentStatisticCard.vue";
 import {AlbumComment} from "@/models/album_comment.ts";
 import {storeToRefs} from "pinia";
+import IpLocationLabel from "@/components/common/IpLocationLabel.vue";
 
 const route = useRoute();
 const router = useRouter();

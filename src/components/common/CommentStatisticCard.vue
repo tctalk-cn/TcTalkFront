@@ -20,7 +20,9 @@
 
     <!-- 自己的专辑只读：不展示推荐入口，避免作者自己给自己刷推荐率 -->
     <template v-if="!readonly">
-      <div class="stat-tip">你愿意向其他听友推荐此专辑吗？</div>
+      <div class="stat-tip">
+        {{ recommendedType ? `你已评价为「${typeLabel(recommendedType)}」，可随时修改` : '你愿意向其他听友推荐此专辑吗？' }}
+      </div>
 
       <div class="stat-actions">
         <button v-for="item in options"
@@ -82,6 +84,13 @@ const options = [
 const handleFeedback = (type: number) => {
   emits("feedback-handler", type);
 };
+
+/**
+ * 推荐态度ID → 文案。
+ * 已评价时提示里要带上"你上次选的是哪一个"，否则用户看不出再次点击是覆盖旧评价，
+ * 会误以为自己的推荐被记了两次。
+ */
+const typeLabel = (type: number) => options.find((item) => item.type === type)?.label || '';
 </script>
 
 <style lang="scss" scoped>

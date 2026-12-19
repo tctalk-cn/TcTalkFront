@@ -42,17 +42,19 @@ const handleClick = (action: ActionItem) => {
 
 <style lang="scss" scoped>
 .action-list {
-  margin: 0.3rem 0.35rem 0;
+  margin: 0.12rem 0.35rem 0;
   background: $surface;
-  border-radius: 0.6rem;
-  box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
+  border-radius: 0.5rem;
+  /* 和 ServiceSection 统一：细描边 + 极轻投影 */
+  border: 1px solid #f0f1f3;
+  box-shadow: 0 1px 2px rgba(20, 40, 70, 0.03);
   overflow: hidden;
 }
 
 .action-item {
   display: flex;
   align-items: center;
-  padding: 0.6rem 0.6rem;
+  padding: 0.4rem 0.5rem;
   border-bottom: 1px solid $line;
 
   &:active {
@@ -71,7 +73,7 @@ const handleClick = (action: ActionItem) => {
 
 .action-text {
   flex: 1;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   color: $ink-800;
 }
 

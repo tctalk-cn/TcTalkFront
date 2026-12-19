@@ -27,6 +27,18 @@
       </div>
     </section>
 
+    <!-- 打赏 / 未成年人消费申诉：打赏默认不可退，入口只放在服务中心，不在订单列表做主按钮 -->
+    <section class="service-appeal" @click="showRewardAppeal = true">
+      <span class="service-appeal__icon">
+        <van-icon name="shield-o" size="18"/>
+      </span>
+      <div class="service-appeal__main">
+        <p class="service-appeal__title">打赏 / 未成年人消费申诉</p>
+        <p class="service-appeal__desc">打赏默认不支持退款，未成年人误消费等特殊情形可提交举证申诉</p>
+      </div>
+      <van-icon name="arrow" class="service-appeal__arrow"/>
+    </section>
+
     <!-- 常见问题 -->
     <section ref="faqRef" class="service-faq">
       <div class="service-faq__header">
@@ -99,6 +111,9 @@
 
     <!-- 在线客服：服务中心进线不带商品/订单上下文，由 AI 先应答，需要时转人工 -->
     <CustomerChatPopup v-model:show="showChat" entry-source="service_center"/>
+
+    <!-- 打赏申诉：先选一笔打赏订单，再进举证表单 -->
+    <RewardAppealSheet v-model:show="showRewardAppeal"/>
   </div>
 </template>
 
@@ -107,6 +122,7 @@ import {computed, reactive, ref} from 'vue'
 import {Collapse as VanCollapse, CollapseItem as VanCollapseItem, showToast} from 'vant'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import CustomerChatPopup from '@/views/order/components/CustomerChatPopup.vue'
+import RewardAppealSheet from '@/views/order/components/RewardAppealSheet.vue'
 import {SERVICE_CONTACT, SERVICE_FAQ, SERVICE_FAQ_CATEGORIES} from '@/constants/service_center.ts'
 
 type EntryAction = 'chat' | 'feedback' | 'hotline' | 'account' | 'vip' | 'pay' | 'creation' | 'faq'
@@ -118,6 +134,8 @@ const faqRef = ref<HTMLElement | null>(null)
 const showFeedback = ref(false)
 // 在线客服对话（服务中心入口，无订单上下文）
 const showChat = ref(false)
+// 打赏申诉弹层
+const showRewardAppeal = ref(false)
 
 const feedback = reactive({content: '', contact: ''})
 
@@ -273,8 +291,63 @@ const onSubmitFeedback = () => {
     }
 }
 
-.service-faq {
+// 打赏申诉卡片：与快捷入口同宽，但排版更"条目化"，暗示这是一个需要提交材料的流程
+.service-appeal {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
     margin: 0.5rem 0.6rem 0;
+    padding: 0.65rem 0.7rem;
+    border: 1px solid #f0f1f3;
+    border-radius: 0.8rem;
+    background: var(--module-bg, #fff);
+
+    &:active {
+        opacity: 0.85;
+    }
+
+    &__icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        width: 1.9rem;
+        height: 1.9rem;
+        border-radius: 50%;
+        background: rgba(238, 91, 63, 0.09);
+        color: #ee5b3f;
+    }
+
+    &__main {
+        flex: 1;
+        min-width: 0;
+    }
+
+    &__title {
+        margin: 0;
+        color: var(--text, #333);
+        font-size: 0.72rem;
+        font-weight: 600;
+    }
+
+    &__desc {
+        margin: 0.15rem 0 0;
+        color: var(--text-secondary, #999);
+        font-size: 0.58rem;
+        line-height: 1.4;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &__arrow {
+        flex: none;
+        color: #c8c9cc;
+        font-size: 0.7rem;
+    }
+}
+
+.service-faq {    margin: 0.5rem 0.6rem 0;
     padding: 0.5rem 0.6rem 0.4rem;
     border-radius: 0.8rem;
     background: var(--module-bg, #fff);

@@ -145,6 +145,7 @@ import {OrderDTO} from "@/models/order.ts";
 import {showConfirmDialog, showToast} from "vant";
 import OrderItem from "@/views/order/components/OrderItem.vue";
 import RefundApplyPopup from "@/views/order/components/RefundApplyPopup.vue";
+import {markAppealed} from "@/utils/reward_appeal.ts";
 
 const router = useRouter();
 const {loadOrders, applyRefund, closeOrderBy, loadOrderStatusSummary} = useOrderStore();
@@ -432,6 +433,10 @@ const handleRefundSubmit = async (payload: {
     }
     // 打赏申诉只是提交材料，审核结论以售后详情为准，文案不能承诺"等待商家处理"
     showToast(isReward ? "申诉已提交，平台将在 1-3 个工作日内审核" : "退款申请已提交，等待商家处理");
+    // 打赏申诉：记一笔，单笔不允许重复申诉，同时占用月度额度（规则见 utils/reward_appeal.ts）
+    if (isReward) {
+      markAppealed(refundOrder.value.orderNo);
+    }
     const target = orderList.value.find(item => item.id === refundOrder.value?.id);
     if (target) {
       target.refundStatus = res.data?.refundStatus ?? 1;

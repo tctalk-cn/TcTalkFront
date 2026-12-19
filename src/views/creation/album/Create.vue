@@ -44,13 +44,12 @@
         <van-icon name="arrow" class="form-row__arrow"/>
       </header>
 
-      <router-link
-          :to='{path: "/creative/albumCreate/albumSetAttributes",query:{channelId:draftAlbumInfo.channelId}}'
-          class="form-block">
+      <!-- 未选分类时进标签页是空列表，先拦住并提示，别让用户对着空白页点 -->
+      <div class="form-block" @click="goTagEditor">
         <header class="form-row">
           <span class="form-row__label">标签</span>
           <span class="form-row__value ellipsis placeholder">
-            {{ attrWithVals && attrWithVals.length ? '' : '选择标签，让作品更易被找到' }}
+            {{ attrWithVals && attrWithVals.length ? '' : (draftAlbumInfo.channelId ? '选择标签，让作品更易被找到' : '请先选择上方分类') }}
           </span>
           <van-icon name="arrow" class="form-row__arrow"/>
         </header>
@@ -59,17 +58,35 @@
             {{ attrWithVal.attributeValueName }}
           </span>
         </div>
-      </router-link>
+      </div>
 
       <header class="form-row">
         <span class="form-row__label">专辑卖点</span>
+        <span class="form-row__value ellipsis placeholder">用于列表/推荐位的一句话亮点</span>
+      </header>
+      <!-- 卖点改成块状输入：原来挤在 label 右侧一行的输入框只有几个字宽，长句子根本写不下 -->
+      <div class="sell-point">
         <van-field
             v-model="draftAlbumInfo.sellPoint"
-            placeholder="作品有卖点才有吸引力"
-            clearable
-            class="form-row__input"
+            class="sell-point__field"
+            type="textarea"
+            rows="2"
+            autosize
+            maxlength="60"
+            placeholder="例如：10 分钟讲透一个真实案件，睡前就能听完"
         />
-      </header>
+        <div class="sell-point__foot">
+          <div class="sell-point__suggests">
+            <span
+                v-for="item in sellPointSuggestions"
+                :key="item"
+                class="sell-point__chip"
+                @click="fillSellPoint(item)"
+            >{{ item }}</span>
+          </div>
+          <span class="sell-point__count">{{ (draftAlbumInfo.sellPoint || '').length }}/60</span>
+        </div>
+      </div>
     </section>
 
     <!--简介-->
@@ -178,14 +195,19 @@
     </section>
 
     <!--版权承诺-->
-    <section class="album-create__card album-create__promise">
+    <section class="album-create__card album-create__promise" :class="{ 'is-error': promiseError && !draftAlbumInfo.intellectualPromise }">
       <van-checkbox v-model="draftAlbumInfo.intellectualPromise"
                     shape="square"
                     @change="onChange"
                     icon-size="0.65rem"
                     class="album_copyright">
-        我承诺不侵犯任何第三方的知识产权。我已阅读并同意《知识产权承诺》
+        我承诺不侵犯任何第三方的知识产权，已阅读并同意
       </van-checkbox>
+      <!-- 承诺要点必须可查：只写“已同意”却不给原文，创作者没处核对，出纠纷也没依据 -->
+      <p class="promise-link" @click.stop="showPromise = true">
+        《知识产权承诺》<van-icon name="arrow"/>
+      </p>
+      <p class="promise-required" v-if="promiseError && !draftAlbumInfo.intellectualPromise">请勾选后才能创建专辑</p>
     </section>
 
     <section class="album-create__confirm">
@@ -464,6 +486,24 @@
           @confirm="onUpdateDurationTypeConfirm"
           @cancel="showUpdateDurationPicker = false"
       />
+    </van-popup>
+    <!--知识产权承诺全文-->
+    <van-popup v-model:show="showPromise" position="bottom" round class="promise-popup"
+               :style="{height: '78%'}">
+      <div class="popup-header">
+        <span>知识产权承诺</span>
+        <van-icon name="cross" class="popup-header__close" @click="showPromise = false"/>
+      </div>
+      <div class="promise-body">
+        <p class="promise-body__lead">发布作品前请逐条确认，勾选即表示你认可并接受以下约定：</p>
+        <div class="promise-body__item" v-for="(clause, index) in promiseClauses" :key="index">
+          <h4>{{ clause.title }}</h4>
+          <p>{{ clause.content }}</p>
+        </div>
+      </div>
+      <div class="popup-footer">
+        <van-button type="primary" round block @click="agreePromise">我已阅读并同意</van-button>
+      </div>
     </van-popup>
   </div>
 </template>
@@ -996,6 +1036,22 @@ const finishedChannel = () => {
   draftAlbumInfo.value.channelName = selectedChannelName.value;
   showCategoryDialog.value = false;
 }
+
+/**
+ * 进入标签编辑页：标签/属性候选完全依赖频道，未选分类进去只会看到空白，
+ * 而且 router-link 会先把路由跳过去，用户只能自己退回来
+ */
+const goTagEditor = () => {
+  if (!draftAlbumInfo.value.channelId) {
+    showToast("请先选择专辑分类");
+    showCategoryDialog.value = true;
+    return;
+  }
+  router.push({
+    path: "/creative/albumCreate/albumSetAttributes",
+    query: {channelId: draftAlbumInfo.value.channelId},
+  });
+};
 const formattedDescription = computed(() => {
   if (draftAlbumInfo.value.description == "") {
     descriptionHtml.value = "编辑30字以上有机会获得新品流量扶持哦";
@@ -1004,9 +1060,54 @@ const formattedDescription = computed(() => {
   descriptionHtml.value = descriptionVal.replace(/\n/g, '<br>');
   return descriptionHtml.value;
 });
+// ---------------- 专辑卖点 ----------------
+/**
+ * 卖点快捷短语：多数创作者卡在「不知道写什么」，
+ * 给几条结构化句式（时长/题材/适合场景）比空白输入框更容易落笔
+ */
+const sellPointSuggestions = [
+  '10 分钟讲透一个真实案件',
+  '适合通勤和睡前收听',
+  '独家改编，全网首发',
+];
+const fillSellPoint = (text: string) => {
+  // 已有内容时直接覆盖：卖点是一句话，追加会变成两句话拼接的怪句子
+  draftAlbumInfo.value.sellPoint = text;
+};
+
+// ---------------- 知识产权承诺 ----------------
+const showPromise = ref(false);
+const promiseError = ref(false);
+const promiseClauses = [
+  {
+    title: '一、原创与授权保证',
+    content: '上传的音频、文稿、封面、配乐等全部内容，均为本人原创或已取得权利人合法授权（含改编、汇编、表演、录音录像等权利），授权范围覆盖平台及用户在平台内的收听、缓存与分享。',
+  },
+  {
+    title: '二、不侵犯第三方权益',
+    content: '内容不侵犯他人的著作权、商标权、肖像权、名誉权、隐私权等合法权益；不含未获授权的影视剪辑、他人付费课程转录，以及未经许可的声音克隆、AI 换声等高风险素材。',
+  },
+  {
+    title: '三、配合提供证明材料',
+    content: '平台核查时可要求提供授权书、素材来源、创作过程等证明，本人应在收到通知后 3 个工作日内配合提供；逾期未提供，平台可暂停该专辑的推荐与结算。',
+  },
+  {
+    title: '四、侵权处理与责任承担',
+    content: '权利人投诉并经初步核实的，平台可先行下架、冻结相关收益；经确认侵权的，本人承担全部赔偿责任、维权合理支出及平台因此遭受的损失，已结算收益平台有权依法追回。',
+  },
+  {
+    title: '五、承诺持续有效',
+    content: '本承诺在专辑删除、账号注销或合作终止后仍然有效，不因作品下架而免除已发生侵权行为的责任。',
+  },
+];
+const agreePromise = () => {
+  draftAlbumInfo.value.intellectualPromise = true;
+  promiseError.value = false;
+  showPromise.value = false;
+};
+
 // 创建album原数据
-const albumCreate = new AlbumCreator();
-// 封面地址兜底：后端若返回相对路径，按接口 baseURL 补成绝对地址，避免 <img> 请求到本地 dev server 而 404
+const albumCreate = new AlbumCreator();// 封面地址兜底：后端若返回相对路径，按接口 baseURL 补成绝对地址，避免 <img> 请求到本地 dev server 而 404
 const absoluteCoverUrl = (url: string) => {
   if (!url) return url;
   if (/^(https?:)?\/\//i.test(url) || /^(data|blob):/i.test(url)) return url;
@@ -1073,6 +1174,13 @@ const onUpdateDurationTypeConfirm = ({selectedValues}) => {
 }
 // 创建专辑
 const create = async () => {
+  // 知识产权承诺是硬门槛：创建与编辑保存都必须先勾选，否则内容合规无从追溯
+  if (!draftAlbumInfo.value.intellectualPromise) {
+    promiseError.value = true;
+    showToast("请先阅读并勾选《知识产权承诺》");
+    document.querySelector(".album-create__promise")?.scrollIntoView({behavior: "smooth", block: "center"});
+    return;
+  }
   if (isPaid.value && (!draftAlbumInfo.value.price || Number(draftAlbumInfo.value.price) <= 0)) {
     showToast("请填写大于 0 的专辑价格");
     return;
@@ -1155,12 +1263,23 @@ const create = async () => {
       attributeValues: attrWithVals.value,
       creatorTeamMemberIds: draft.creatorTeamMemberIds,
     } as Album;
-    await updateAlbum(updatePayload);
+    try {
+      await updateAlbum(updatePayload);
+    } catch (e: any) {
+      // 服务端还有一层合规/资格校验（如承诺未勾选、收费资格失效），把原话透给用户
+      showToast(e?.message || "保存失败，请稍后重试");
+      return;
+    }
     showToast("保存成功");
     await router.push({name: Pages.myAlbum, replace: true});
     return;
   }
-  await createAlbum(albumCreate);
+  try {
+    await createAlbum(albumCreate);
+  } catch (e: any) {
+    showToast(e?.message || "创建失败，请稍后重试");
+    return;
+  }
   await router.push({name: Pages.creativeCenter, replace: true});
 }
 
@@ -1287,6 +1406,9 @@ onMounted(async () => {
 
 const onChange = (val: boolean) => {
   albumCreate.intellectualPromise = val;
+  if (val) {
+    promiseError.value = false;
+  }
 }
 </script>
 
@@ -1334,6 +1456,101 @@ const onChange = (val: boolean) => {
 
   &__promise {
     padding: 0.65rem 0.9rem;
+
+    // 未勾选就点「创建」时，整张承诺卡描边提醒，避免用户不知道该改哪里
+    &.is-error {
+      border: 1px solid rgba(238, 91, 63, 0.45);
+      background-color: #fff7f5;
+    }
+  }
+
+  .sell-point {
+    padding: 0 0 0.7rem;
+
+    &__field {
+      padding: 0.5rem 0.6rem;
+      border-radius: $border-radius;
+      background-color: var(--ac-inset-bg);
+      border: 1px solid transparent;
+      transition: border-color $transition-time-fast;
+
+      &:focus-within {
+        border-color: rgba(238, 91, 63, 0.35);
+        background-color: #fff;
+      }
+
+      :deep(.van-field__control) {
+        font-size: $font-size-sm;
+        line-height: 1.55;
+        color: var(--ac-text);
+      }
+
+      :deep(.van-field__control::placeholder) {
+        font-size: $font-size-xs;
+        color: var(--ac-text-placeholder);
+      }
+    }
+
+    &__foot {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-top: 0.4rem;
+    }
+
+    &__suggests {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem;
+      flex: 1;
+      min-width: 0;
+    }
+
+    &__chip {
+      padding: 0.16rem 0.5rem;
+      border-radius: 999px;
+      border: 1px dashed rgba(20, 32, 56, 0.14);
+      font-size: 0.6rem;
+      line-height: 1.5;
+      color: #6d7684;
+      background-color: #fafbfd;
+
+      &:active {
+        color: var(--ac-primary);
+        border-color: rgba(238, 91, 63, 0.45);
+      }
+    }
+
+    &__count {
+      flex: none;
+      padding-top: 0.16rem;
+      font-size: 0.6rem;
+      color: var(--ac-text-placeholder);
+    }
+  }
+
+  .promise-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1rem;
+    margin: 0.35rem 0 0 1.15rem;
+    font-size: $font-size-xs;
+    color: var(--ac-primary);
+
+    .van-icon {
+      font-size: 0.6rem;
+    }
+
+    &:active {
+      opacity: 0.7;
+    }
+  }
+
+  .promise-required {
+    margin: 0.3rem 0 0 1.15rem;
+    font-size: 0.6rem;
+    color: var(--ac-primary);
   }
 
   .card-head {
@@ -2000,8 +2217,60 @@ const onChange = (val: boolean) => {
   color: #6d7684;
 }
 
-/* 创作团队：卡片内 chips */
-.team-chips {
+/* 知识产权承诺弹层 */
+.promise-popup {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0 0.9rem calc(0.9rem + env(safe-area-inset-bottom));
+  background: #fff;
+
+  .popup-header {
+    flex: none;
+  }
+
+  :deep(.van-button--primary) {
+    background-color: #ee5b3f;
+    border-color: #ee5b3f;
+  }
+}
+
+.promise-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.2rem 0 0.6rem;
+
+  &__lead {
+    margin: 0 0 0.7rem;
+    font-size: 0.72rem;
+    line-height: 1.6;
+    color: #8b93a1;
+  }
+
+  &__item {
+    padding: 0.65rem 0.75rem;
+    margin-bottom: 0.5rem;
+    border-radius: 0.65rem;
+    background: #f7f9fc;
+
+    h4 {
+      margin: 0 0 0.3rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #25272c;
+    }
+
+    p {
+      margin: 0;
+      font-size: 0.72rem;
+      line-height: 1.7;
+      color: #5b6b83;
+    }
+  }
+}
+
+/* 创作团队：卡片内 chips */.team-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;

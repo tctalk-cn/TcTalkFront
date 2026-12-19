@@ -73,6 +73,7 @@
             :product-img-url="productImgUrl"
             :order-status="orderStatus"
             :refund-status="refundStatus"
+            :refund-status-text="refundStatusText"
             :pay-amount="payAmount"
             @navigate="handleVisibleChange(false)"
         />
@@ -163,6 +164,15 @@
                 :content="message.content"
                 :ext-json="message.extJson"
             />
+            <!-- 图片消息：用户上传的订单截图/实物照片由客服回传，点击可看大图 -->
+            <van-image
+                v-else-if="message.msgType === 'IMAGE'"
+                :src="absoluteUrl(message.content)"
+                class="image-bubble image-bubble--agent"
+                radius="12"
+                fit="cover"
+                @click="previewImage(message.content)"
+            />
             <div v-else class="bubble bubble--agent" :class="{ 'bubble--streaming': message.streaming }" v-html="renderMessage(message)"></div>
           </div>
 
@@ -182,6 +192,19 @@
                 :pay-amount="payAmount"
                 @navigate="handleVisibleChange(false)"
             />
+            <!-- 我发的图片：举证照片先本地预览，失败时角标提示可重发 -->
+            <div
+                v-else-if="message.msgType === 'IMAGE'"
+                class="image-bubble image-bubble--member"
+                :class="{ 'image-bubble--failed': message.failed }"
+            >
+              <van-image
+                  :src="absoluteUrl(message.content)"
+                  radius="12"
+                  fit="cover"
+                  @click="previewImage(message.content)"
+              />
+            </div>
             <div v-else class="bubble bubble--member" :class="{ 'bubble--failed': message.failed }" v-html="renderMessage(message)"></div>
             <div class="message-meta">
               <span v-if="message.sending" class="sending">发送中</span>
@@ -220,6 +243,12 @@
             >{{ emoji }}</span>
           </div>
           <div class="chat-footer__row">
+            <!-- 图片举证入口：虚拟商品/打赏纠纷往往需要订单截图或实物照片，纯文字说不清 -->
+            <van-icon
+                name="photograph"
+                class="image-toggle"
+                @click="openImagePicker"
+            />
             <van-field
                 ref="inputRef"
                 v-model="draft"
@@ -251,16 +280,43 @@
               发送
             </van-button>
           </div>
+          <!-- 相册 / 拍照两个入口分开发起：accept 相同，靠 capture 唤起系统相机 -->
+          <input
+              ref="albumInputRef"
+              type="file"
+              accept="image/*"
+              class="hidden-file-input"
+              @change="onImagePicked"
+          />
+          <input
+              ref="cameraInputRef"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              class="hidden-file-input"
+              @change="onImagePicked"
+          />
         </template>
       </div>
     </div>
+
+    <!-- 图片来源选择（相册 / 拍照） -->
+    <van-action-sheet
+        v-model:show="imageSheetVisible"
+        :actions="imageActions"
+        cancel-text="取消"
+        close-on-click-action
+        teleport="body"
+        @select="onSelectImageSource"
+    />
   </van-popup>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import { showToast } from 'vant'
+import { closeToast, showImagePreview, showLoadingToast, showToast } from 'vant'
 import { useProfileStore } from '@/stores/member_store.ts'
+import { useUploadChatImage } from '@/api/member/member_api.ts'
 import {
   useCloseCustomerSession,
   useEnterCustomerSession,
@@ -282,6 +338,8 @@ const props = defineProps<{
   productImgUrl?: string
   orderStatus?: number | string
   refundStatus?: number | string
+  /** 售后状态精确文案（如「售后审核中」），优先于三档退款状态展示 */
+  refundStatusText?: string
   payAmount?: string
   /** 进线来源：order_detail 订单 / album_detail 专辑详情 / album_play 专辑播放页 */
   entrySource?: string
@@ -309,6 +367,23 @@ const emojiVisible = ref(false)
 /** 是否跟随到底部：用户上滑查看历史时暂停自动滚动 */
 const followBottom = ref(true)
 const showJumpBottom = ref(false)
+
+/** 图片来源选择弹层 */
+const imageSheetVisible = ref(false)
+const albumInputRef = ref<HTMLInputElement | null>(null)
+const cameraInputRef = ref<HTMLInputElement | null>(null)
+/** 上传中：避免连点重复上传、重复发图 */
+const imageUploading = ref(false)
+
+/** 图片体积上限（与后端 /member/uploadImage 的 5MB 校验对齐） */
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024
+/** 压缩后的长边像素：手机原图 4000px 上传又慢又占存储，1600 足够客服看清订单号 */
+const IMAGE_MAX_EDGE = 1600
+
+const imageActions = [
+  { name: '拍照', key: 'camera' },
+  { name: '从相册选择', key: 'album' },
+]
 
 /** 距底部小于该值视为“在底部”，避免像素级抖动导致判断失效 */
 const BOTTOM_THRESHOLD = 80
@@ -830,6 +905,17 @@ async function sendMessage() {
   if (!content || sending.value) {
     return
   }
+  draft.value = ''
+  emojiVisible.value = false
+  lastCursor = -1
+  await dispatchMessage(content, 'TEXT')
+}
+
+/**
+ * 统一发送出口：文本与图片共用本地占位 → WS 首发 → HTTP 降级 → 失败标红的链路。
+ * 图片与文本只在 content 语义上不同，分两套实现容易出现「文本能重发、图片不能」这类不一致。
+ */
+async function dispatchMessage(content: string, msgType: 'TEXT' | 'IMAGE') {
   if (!session.value || sessionClosed.value) {
     showToast('会话已结束，请重新发起')
     return
@@ -841,21 +927,18 @@ async function sendMessage() {
     clientMsgId,
     senderType: 'MEMBER',
     senderName: session.value.memberNickname || '',
-    msgType: 'TEXT',
+    msgType,
     content,
     readStatus: 0,
     sending: true,
   }
   messages.value.push(localMessage)
-  draft.value = ''
-  emojiVisible.value = false
-  lastCursor = -1
   notifyNewContent(true)
   // 人工排队中发言后没有任何人回复，兜底给一句通用说明与常见问题
   scheduleFallback()
 
   if (wsClient?.isReady()) {
-    wsClient.sendChat(content, clientMsgId)
+    wsClient.sendChat(content, clientMsgId, msgType)
     // 兜底：5 秒未收到回执则标记失败
     window.setTimeout(() => {
       const current = messages.value.find((item) => item.clientMsgId === clientMsgId)
@@ -873,7 +956,7 @@ async function sendMessage() {
     const res = await useSendCustomerMessage({
       sessionId: String(session.value.id),
       content,
-      msgType: 'TEXT',
+      msgType,
       clientMsgId,
     })
     if (String(res?.code) === '200' && res.data) {
@@ -887,10 +970,134 @@ async function sendMessage() {
       current.sending = false
       current.failed = true
     }
-    showToast('消息发送失败，请重试')
+    showToast(msgType === 'IMAGE' ? '图片发送失败，长按可重发' : '消息发送失败，请重试')
   } finally {
     sending.value = false
   }
+}
+
+function openImagePicker() {
+  if (sessionClosed.value) {
+    showToast('会话已结束，请重新发起')
+    return
+  }
+  if (imageUploading.value) {
+    showToast('图片正在上传，请稍候')
+    return
+  }
+  imageSheetVisible.value = true
+}
+
+function onSelectImageSource(action: any) {
+  imageSheetVisible.value = false
+  // 拍照走 capture 的 input（移动端直接唤起相机），相册走普通 input
+  const input = action?.key === 'camera' ? cameraInputRef.value : albumInputRef.value
+  input?.click()
+}
+
+async function onImagePicked(event: Event) {
+  const input = event.target as HTMLInputElement | null
+  const file = input?.files?.[0]
+  // 先清空 value：同一张图连拍两次（或不改文件重选）不会再触发 change
+  if (input) {
+    input.value = ''
+  }
+  if (!file) {
+    return
+  }
+  if (!file.type.startsWith('image/')) {
+    showToast('只能发送图片')
+    return
+  }
+  if (file.size > MAX_IMAGE_SIZE * 4) {
+    showToast('图片过大，请换一张（压缩后需小于 5MB）')
+    return
+  }
+  imageUploading.value = true
+  showLoadingToast({message: '图片上传中…', forbidClick: true, duration: 0})
+  try {
+    const blob = await compressImage(file)
+    if (blob.size > MAX_IMAGE_SIZE) {
+      throw new Error('图片压缩后仍超过 5MB，请换一张')
+    }
+    const formData = new FormData()
+    formData.append('file', new File([blob], imageFileName(blob, file), {type: blob.type || 'image/jpeg'}))
+    const res: any = await useUploadChatImage(formData)
+    const url = typeof res?.data === 'string' ? res.data : ''
+    if (String(res?.code) !== '200' || !url) {
+      throw new Error(res?.message || '图片上传失败')
+    }
+    closeToast()
+    await dispatchMessage(url, 'IMAGE')
+  } catch (e: any) {
+    closeToast()
+    showToast(e?.message || '图片上传失败，请重试')
+  } finally {
+    imageUploading.value = false
+  }
+}
+
+function imageFileName(blob: Blob, origin: File) {
+  const ext = blob.type === 'image/png' ? 'png' : 'jpg'
+  // 用时间戳命名，避免不同会员同秒上传同名文件互相覆盖（MinIO 同 object 会被覆盖）
+  return `chat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`
+}
+
+/**
+ * 上传前压缩：长边压到 1600px、JPEG 0.85。
+ * GIF 跳过（canvas 会丢帧），其余按需缩放，小于 1MB 且无需缩放时直接原图上传。
+ */
+async function compressImage(file: File): Promise<Blob> {
+  if (file.type === 'image/gif') {
+    return file
+  }
+  try {
+    const image = await loadImage(file)
+    const longEdge = Math.max(image.width, image.height)
+    const scale = Math.min(1, IMAGE_MAX_EDGE / longEdge)
+    if (scale >= 1 && file.size <= 1024 * 1024) {
+      return file
+    }
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(image.width * scale))
+    canvas.height = Math.max(1, Math.round(image.height * scale))
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      return file
+    }
+    // 白底：透明 PNG 转 JPEG 会变黑，先铺白再画
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
+    return blob && blob.size < file.size ? blob : file
+  } catch (e) {
+    console.warn('图片压缩失败，改用原图上传', e)
+    return file
+  }
+}
+
+function loadImage(file: File): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const image = new Image()
+    image.onload = () => {
+      URL.revokeObjectURL(url)
+      resolve(image)
+    }
+    image.onerror = (e) => {
+      URL.revokeObjectURL(url)
+      reject(e)
+    }
+    image.src = url
+  })
+}
+
+function previewImage(url?: string) {
+  if (!url) {
+    return
+  }
+  showImagePreview({ images: [absoluteUrl(url) || url], closeable: true })
 }
 
 async function resend(message: CsMessage) {
@@ -900,6 +1107,11 @@ async function resend(message: CsMessage) {
   const index = messages.value.findIndex((item) => item.clientMsgId === message.clientMsgId)
   if (index > -1) {
     messages.value.splice(index, 1)
+  }
+  // 图片消息 content 就是原图 URL，直接重发即可；文本仍回填输入框让用户可改
+  if (message.msgType === 'IMAGE') {
+    await dispatchMessage(message.content, 'IMAGE')
+    return
   }
   draft.value = message.content
   await sendMessage()
@@ -1562,6 +1774,28 @@ function generateClientMsgId() {
         color: #d9432c;
       }
 
+      /* 图片消息：限宽不限高，fit=cover 下用固定宽高比避免加载中塌陷 */
+      .image-bubble {
+        max-width: 62%;
+        border-radius: 12px;
+        overflow: hidden;
+        background: #fff;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        cursor: zoom-in;
+
+        :deep(.van-image),
+        :deep(.van-image__img) {
+          display: block;
+          width: 132px;
+          height: 132px;
+        }
+
+        &--failed {
+          outline: 1px solid #ee5b3f;
+          outline-offset: 1px;
+        }
+      }
+
       .message-meta {
         display: flex;
         align-items: flex-end;
@@ -1632,6 +1866,22 @@ function generateClientMsgId() {
       display: flex;
       align-items: flex-end;
       gap: 8px;
+    }
+
+    .image-toggle {
+      flex: 0 0 auto;
+      font-size: 24px;
+      color: #969799;
+      padding-bottom: 8px;
+      cursor: pointer;
+
+      &:active {
+        color: #d9432c;
+      }
+    }
+
+    .hidden-file-input {
+      display: none;
     }
 
     .emoji-toggle {

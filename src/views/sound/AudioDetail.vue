@@ -203,6 +203,21 @@
         </div>
       </section>
 
+      <!-- ②.5 打赏记录：打赏完要能看见自己那一笔，作者也能看到谁支持了自己 -->
+      <section v-if="rewardRecords.length" class="card">
+        <div class="card__head">
+          <h2>打赏记录</h2>
+          <span class="card__sub">共 {{ rewardTotalCount }} 笔 · ¥{{ rewardTotalAmount }}</span>
+        </div>
+        <ul class="reward-list">
+          <li v-for="(item, idx) in rewardRecords" :key="`${item.memberId}-${idx}`" class="reward-row">
+            <span class="reward-row__name">{{ item.nickname || '匿名听友' }}</span>
+            <span class="reward-row__amt">¥{{ item.amount }}</span>
+            <span class="reward-row__time">{{ item.createTime }}</span>
+          </li>
+        </ul>
+      </section>
+
       <!-- ③ 主播的好伙伴：横向排列 -->
       <section v-if="partners.length" class="card">
         <div class="card__head">
@@ -475,7 +490,7 @@ import {useLearnStore} from '@/stores/learn_store.ts'
 import {useAudioPlayerStore} from '@/stores/audio_player_store.ts'
 import {usePayStore} from '@/stores/pay_store.ts'
 import {useSubmitVote, useVoteStat, type MediaVoteStat, type VoteOptionStat} from '@/api/creation/vote_api.ts'
-import {useCreateRewardOrder} from '@/api/order/reward_api.ts'
+import {useCreateRewardOrder, useRewardRecords, type RewardRecord} from '@/api/order/reward_api.ts'
 import {useAddWatchLater, useRemoveWatchLater, useWatchLaterCheck, watchLaterConsumedIds} from '@/api/member/watch_later_api.ts'
 import {useProfileStore} from '@/stores/member_store.ts'
 
@@ -672,6 +687,37 @@ const tipping = ref(false)
 const showVote = ref(false)
 const showTip = ref(false)
 const showComment = ref(false)
+
+// 打赏记录：只展示已支付成功的流水，打赏成功后立即刷新（用户要能马上看到自己那一笔）
+const rewardRecords = ref<RewardRecord[]>([])
+const rewardTotalCount = ref(0)
+const rewardTotalAmount = ref<string | number>(0)
+
+/**
+ * 拉取本声音（无 mediaId 时按专辑）的打赏记录。
+ *
+ * 失败只静默隐藏该卡片：详情页主体（播放/作者/评论）不该因为榜单接口挂了而受影响。
+ */
+const loadRewardRecords = async () => {
+  if (!albumId.value && !mediaId.value) {
+    return
+  }
+  try {
+    const res = await useRewardRecords({
+      albumId: albumId.value || undefined,
+      mediaId: mediaId.value || undefined,
+      limit: 20,
+    })
+    if (String(res?.code) !== '200' || !res?.data) {
+      return
+    }
+    rewardRecords.value = Array.isArray(res.data.records) ? res.data.records : []
+    rewardTotalCount.value = Number(res.data.totalCount || rewardRecords.value.length)
+    rewardTotalAmount.value = res.data.totalAmount ?? 0
+  } catch (e) {
+    // 静默失败，不影响详情页
+  }
+}
 
 // 边听边记：打开弹层时把当前播放位置一起带进笔记
 const noteComposerVisible = ref(false)
@@ -1377,6 +1423,8 @@ const sendTip = async () => {
       closeToast()
       showTip.value = false
       showToast(`打赏 ${tipAmount.value} 元成功，感谢你的支持`)
+      // 打赏记录要立刻出现自己那一笔，等用户下次进页面才发现等于没有反馈
+      loadRewardRecords()
     } else if (pay?.payUrl) {
       closeToast()
       // 这里必须真的打开收银台：以前只弹一句「支付页面已打开」，用户根本没法付款
@@ -1389,6 +1437,8 @@ const sendTip = async () => {
       watchPaymentReturn(String(pay.paymentRecordId || ''), () => {
         showTip.value = false
         showToast(`打赏 ${tipAmount.value} 元成功，感谢你的支持`)
+        // 从收银台回来后才算真的付成功，这里补刷一次榜单
+        loadRewardRecords()
       })
     } else {
       closeToast()
@@ -1520,12 +1570,14 @@ onMounted(async () => {
   resumeLearnPosition()
   // 投票票数以服务端为准：进页面先拉一次，弹层里再刷新
   loadVoteStat()
+  loadRewardRecords()
 })
 
 // 切换集数：重新拉数据，并保持播放状态
 watch(() => route.query.mediaId, async (newId, oldId) => {
   if (!newId || newId === oldId) return
   loadVoteStat()
+  loadRewardRecords()
   const shouldPlay = player.playing || autoPlayNext.value
   await loadDetail()
   // 播放器已经在这一集（自动连播切过来的）就不要重复 playTrack，否则会被当成"再点一次"而暂停
@@ -2492,6 +2544,47 @@ onBeforeUnmount(() => {
     flex: none;
     font-size: 0.64rem;
     color: #93989f;
+  }
+}
+
+/* 打赏记录：昵称左、金额中、时间右，长昵称省略不换行 */
+.reward-list {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+}
+
+.reward-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  font-size: 0.62rem;
+  border-top: 1px solid #f2f3f5;
+
+  &:first-child {
+    border-top: 0;
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 0;
+    color: #1f2329;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__amt {
+    flex: none;
+    color: #ee5b3f;
+    font-weight: 600;
+  }
+
+  &__time {
+    flex: none;
+    color: #a6adbb;
+    font-size: 0.55rem;
   }
 }
 

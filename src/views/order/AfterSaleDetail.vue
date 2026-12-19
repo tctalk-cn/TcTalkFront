@@ -165,6 +165,7 @@ import CustomerServiceEntry from "@/views/order/components/CustomerServiceEntry.
 import CustomerChatPopup from "@/views/order/components/CustomerChatPopup.vue";
 
 import {useOrderStore} from "@/stores/order_store";
+import {useFindLatestAfterSale} from "@/api/order/refund_api";
 import {RefundRecordDTO} from "@/models/refund.ts";
 import defaultCover from "@/assets/images/vip.png";
 
@@ -177,6 +178,11 @@ const orderNo = ref<string>((route.query.orderNo as string) || '');
 const orderStatus = ref<string>((route.query.orderStatus as string) || '');
 
 const record = ref<RefundRecordDTO | null>(null);
+/**
+ * 售后工单（打赏申诉等审核类工单在审核通过前没有退款记录，
+ * 只看 record 会一直显示「未申请退款」，这里单独兜一层）
+ */
+const afterSale = ref<any>(null);
 const loaded = ref(false);
 const customerServiceVisible = ref(false);
 
@@ -216,8 +222,28 @@ const STATUS_ICON: Record<number, string> = {
   3: '⚠️',
 };
 
-const statusText = computed(() => STATUS_TEXT[refundStatus.value] || '售后处理中');
-const statusDesc = computed(() => STATUS_DESC[refundStatus.value] || '');
+const statusText = computed(() => {
+  if (!record.value && afterSale.value) {
+    const map: Record<number, string> = {
+      0: '售后审核中',
+      1: '审核通过，待退款',
+      2: '审核未通过',
+      3: '退款处理中',
+      4: '退款成功',
+      5: '退款失败',
+      6: '售后已关闭',
+    }
+    return map[afterSale.value.status] || '售后处理中'
+  }
+  return STATUS_TEXT[refundStatus.value] || '售后处理中'
+})
+const statusDesc = computed(() => {
+  if (!record.value && afterSale.value) {
+    if (afterSale.value.status === 0) return '已提交申诉，等待平台人工审核，审核通过后才发起退款'
+    return afterSale.value.statusDesc || ''
+  }
+  return STATUS_DESC[refundStatus.value] || ''
+})
 const statusIcon = computed(() => STATUS_ICON[refundStatus.value] || '📄');
 const statusTone = computed(() => {
   if (refundStatus.value === 2) return 'success';
@@ -234,20 +260,20 @@ const formatTime = (value?: string) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
-const refundAmount = computed(() => record.value?.refundAmount || '0.00');
-const refundNo = computed(() => record.value?.refundNo || '-');
-const refundReason = computed(() => record.value?.refundReason || '-');
-const reasonCodeText = computed(() => record.value?.refundReasonCodeText || '');
-const auditRemark = computed(() => record.value?.auditRemark || '');
+const refundAmount = computed(() => record.value?.refundAmount || afterSale.value?.applyAmount || '0.00');
+const refundNo = computed(() => record.value?.refundNo || afterSale.value?.afterSaleNo || '-');
+const refundReason = computed(() => record.value?.refundReason || afterSale.value?.reason || '-');
+const reasonCodeText = computed(() => record.value?.refundReasonCodeText || afterSale.value?.reasonCodeText || '');
+const auditRemark = computed(() => record.value?.auditRemark || afterSale.value?.auditRemark || '');
 /** 售后轨迹：后端返回时间正序，直接渲染 */
-const auditLogs = computed(() => record.value?.auditLogs || []);
+const auditLogs = computed(() => record.value?.auditLogs || afterSale.value?.auditLogs || []);
 /** 举证材料地址列表 */
 const evidenceList = computed(() => {
-  const raw = record.value?.evidenceUrls || '';
+  const raw = record.value?.evidenceUrls || afterSale.value?.evidenceUrls || '';
   return raw.split(',').map((item) => item.trim()).filter((item) => item.length > 0);
 });
 const refundChannelDesc = computed(() => record.value?.refundChannelDesc || '原路退回');
-const applyTimeText = computed(() => formatTime(record.value?.applyTime) || '-');
+const applyTimeText = computed(() => formatTime(record.value?.applyTime) || formatTime(afterSale.value?.createTime) || '-');
 const finishTimeText = computed(() => formatTime(record.value?.finishTime));
 const originalTradeNo = computed(() => record.value?.originalTradeNo || '');
 
@@ -306,7 +332,18 @@ const loadAfterSaleDetail = async () => {
       loaded.value = true;
       return;
     }
-    record.value = res.data || null;
+    record.value = res.data || null
+    // 没有退款记录时补查售后工单：打赏申诉在审核通过前只有工单、没有退款单
+    if (!record.value) {
+      try {
+        const sr = await useFindLatestAfterSale(orderNo.value)
+        if (sr?.code === '200' && sr.data) {
+          afterSale.value = sr.data
+        }
+      } catch (e) {
+        // 工单查询失败按无记录处理，不阻断页面
+      }
+    };
   } catch (e: any) {
     const status = e?.response?.status ?? e?.status;
     if (status === 401) {

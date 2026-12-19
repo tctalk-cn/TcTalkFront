@@ -60,13 +60,21 @@ export const useVideoStore = defineStore(
             },
             // 添加视频作品；返回创作中心作品ID，稿件发布时用它绑定同一条稿件
             async videoCreator(videoDataCreator: VideoDataCreator) {
-                const {data} = await useVideoCreator(videoDataCreator);
-                return data;
+                const res = await useVideoCreator(videoDataCreator);
+                // 发布前内容机审不通过时后端返回 code!=200 且 message 是具体原因，
+                // 这里必须抛出去，否则会被上层当成"创建失败，请重试"，用户看不出改哪里
+                if (Number((res as any)?.code) !== 200) {
+                    throw new Error((res as any)?.message || "作品创建失败，请重试");
+                }
+                return (res as any).data;
             },
             // 重新编辑发布：按作品ID更新原作品，不新建数据
             async updateCreationMedia(videoDataCreator: VideoDataCreator & { id: number | string }) {
-                const {data} = await useUpdateCreationMedia(videoDataCreator);
-                return data;
+                const res = await useUpdateCreationMedia(videoDataCreator);
+                if (Number((res as any)?.code) !== 200) {
+                    throw new Error((res as any)?.message || "发布失败，请重试");
+                }
+                return (res as any).data;
             },
             // 获取作品明细：优先创作中心，稿件管理（会员稿件表）的数据兜底
             async queryMediaById(memberId: string, mediaId: string) {

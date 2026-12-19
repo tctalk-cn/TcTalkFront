@@ -61,6 +61,18 @@ export async function useUploadAvatar(formData: FormData) {
     }>("/member_api/member/uploadAvatar", formData);
 }
 
+/**
+ * 上传会话图片（客服聊天举证、申诉截图等），返回可公网访问的 URL。
+ * 与 useUploadAvatar 的区别：只上传文件，不会把会员头像改掉。
+ */
+export async function useUploadChatImage(formData: FormData) {
+    return await http.upload<{
+        code: string,
+        message: string,
+        data: string,
+    }>("/member_api/member/uploadImage", formData);
+}
+
 export async function useResetUsername(newUsername: string) {
     return await http.post<{
         code: string,

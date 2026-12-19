@@ -85,6 +85,8 @@ const props = withDefaults(defineProps<{
   productImgUrl?: string
   orderStatus?: number | string
   refundStatus?: number | string
+  /** 退款/售后状态的精确文案（如「售后审核中」），传了就不再按三档状态翻译 */
+  refundStatusText?: string
   payAmount?: string
   /** 紧凑模式：用于聊天窗顶部订单上下文 */
   compact?: boolean
@@ -97,6 +99,7 @@ const props = withDefaults(defineProps<{
   productName: '',
   productImgUrl: '',
   payAmount: '',
+  refundStatusText: '',
   compact: false,
 })
 
@@ -158,11 +161,20 @@ const card = computed<CsOrderCardExt>(() => {
 })
 
 const statusText = computed(() => {
-  const refundStatus = card.value.refundStatus
-  if (refundStatus !== undefined && REFUND_STATUS_MAP[refundStatus]) {
-    return REFUND_STATUS_MAP[refundStatus]
-  }
   const orderStatus = card.value.orderStatus
+  const refundStatus = card.value.refundStatus
+  // 审核中等无法用三档退款状态表达的，用后端/上游给的原样文案
+  if (props.refundStatusText) {
+    return props.refundStatusText
+  }
+  // 防御：只有订单确实「已退款」(7) 时，才允许按已退款渲染。
+  // 上游曾把支付状态 2（=已支付）当退款状态传下来，导致已支付订单显示「已退款」。
+  const refundUsable = refundStatus !== undefined
+      && REFUND_STATUS_MAP[refundStatus] !== undefined
+      && !(refundStatus === 2 && orderStatus !== undefined && orderStatus !== 7)
+  if (refundUsable) {
+    return REFUND_STATUS_MAP[refundStatus as number]
+  }
   if (orderStatus !== undefined) {
     return ORDER_STATUS_MAP[orderStatus] || ''
   }

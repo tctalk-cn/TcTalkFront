@@ -99,7 +99,8 @@
             </button>
           </div>
           <div class="media-container__content">
-            <RouterView/>
+            <!-- 子路由组件也把 albumId 存成常量，换专辑时必须整体重建，否则 Tab 内容仍是上一张专辑 -->
+            <RouterView :key="albumId"/>
           </div>
         </div>
       </div>
@@ -182,8 +183,12 @@ const anchors = [
 ];
 const height = ref(anchors[4]);
 const creatorMember = ref({} as UmsMember)
-const albumId = route.query.albumId as string;
-const albumCreatorMemberId = route.query.albumCreatorMemberId as string;
+/**
+ * 专辑参数必须跟着路由 query 走：从「找相似」点进另一张专辑时，父路由组件会被 Vue Router 复用，
+ * onMounted 不会重跑；若把 albumId 存成常量，URL 变了页面却仍停留在原专辑。
+ */
+const albumId = computed(() => String(route.query.albumId ?? ''));
+const albumCreatorMemberId = computed(() => String(route.query.albumCreatorMemberId ?? ''));
 const shareOptions = [
   [
     {name: '微信', icon: 'wechat'},
@@ -254,8 +259,8 @@ const onTabClick = (tab) => {
     name: tab.name,
     query:
         {
-          albumId: albumId,
-          albumCreatorMemberId: albumCreatorMemberId,
+          albumId: albumId.value,
+          albumCreatorMemberId: albumCreatorMemberId.value,
         },
   }).catch(() => {
     // 路由未注册时不要让 tab 停在空白页
@@ -264,6 +269,30 @@ const onTabClick = (tab) => {
   });
 }
 const latestListenHistory = ref<MemberListenHistory>(null);
+/** 加载令牌：连续切换专辑时，旧请求的后续状态不得覆盖新专辑 */
+let loadToken = 0;
+
+/**
+ * 按当前 query 重新拉取整套专辑数据。
+ * 从「找相似」点进另一张专辑时父组件被复用、onMounted 不再执行，只能靠这里主动重跑。
+ */
+const loadAlbumDetail = async () => {
+  const token = ++loadToken;
+  const currentAlbumId = albumId.value;
+  const currentCreatorId = albumCreatorMemberId.value;
+  if (!currentAlbumId) return;
+  await queryAlbum(currentCreatorId, currentAlbumId);
+  // queryAlbum 直接写 store，若期间又切了专辑，这里之后的本地状态一律不落
+  if (token !== loadToken) return;
+  isSubscribed.value = await isSubscribedByMember(currentCreatorId, currentAlbumId);
+  creatorMember.value = await queryMemberById(albumInfo.value.creatorMemberId);
+  latestListenHistory.value = await lastListenHistory(currentAlbumId);
+  // 作者身份依赖专辑详情，放在 queryAlbum 之后再判断关注态
+  await loadAuthorFollowState();
+  // 作者身份确定后才能判断要不要拉完结审核态（决定「申请完结」入口是否出现）
+  await loadFinishAudit();
+};
+
 // 初始化加载
 onMounted(async () => {
   window.addEventListener('resize', updateAnchors);
@@ -271,14 +300,13 @@ onMounted(async () => {
   if (route.meta.menu) {
     currentActivity.value = route.meta.menu as string;
   }
-  await queryAlbum(albumCreatorMemberId, albumId);
-  isSubscribed.value = await isSubscribedByMember(albumCreatorMemberId, albumId);
-  creatorMember.value = await queryMemberById(albumInfo.value.creatorMemberId);
-  latestListenHistory.value = await lastListenHistory(albumId);
-  // 作者身份依赖专辑详情，放在 queryAlbum 之后再判断关注态
-  await loadAuthorFollowState();
-  // 作者身份确定后才能判断要不要拉完结审核态（决定「申请完结」入口是否出现）
-  await loadFinishAudit();
+  await loadAlbumDetail();
+});
+
+/** URL 上的专辑变了就重新加载，让「找相似」点进去真正进入对应专辑 */
+watch([albumId, albumCreatorMemberId], (next, prev) => {
+  if (next[0] === prev[0] && next[1] === prev[1]) return;
+  loadAlbumDetail();
 });
 
 onUnmounted(() => {
@@ -297,7 +325,7 @@ const updateAnchors = () => {
 const onAlbumShareSelect = (option) => {
   switch (option.event) {
     case 'applyCompleted':
-      applyCompleted(albumId).then((res) => {
+      applyCompleted(albumId.value).then((res) => {
         showAlbumShare.value = false;
         showToast('申请已提交');
       });
@@ -326,7 +354,7 @@ const loadFinishAudit = async () => {
     return;
   }
   try {
-    const res = await useAlbumFinishStatus(albumId);
+    const res = await useAlbumFinishStatus(albumId.value);
     finishAudit.value = res.data ?? null;
   } catch (e) {
     finishAudit.value = null;
@@ -408,7 +436,7 @@ const moreActions = computed(() => {
 
 const buildAlbumLink = () => {
   const {origin, pathname} = window.location;
-  return `${origin}${pathname}#/album/albumDetail/albumShowList?albumId=${albumId}&albumCreatorMemberId=${albumCreatorMemberId}`;
+  return `${origin}${pathname}#/album/albumDetail/albumShowList?albumId=${albumId.value}&albumCreatorMemberId=${albumCreatorMemberId.value}`;
 };
 
 const copyAlbumLink = async () => {
@@ -482,7 +510,7 @@ const onMoreAction = async (key: string) => {
         return;
       }
       try {
-        const ok = await applyCompleted(albumId);
+        const ok = await applyCompleted(albumId.value);
         // 后端对已完结专辑是幂等返回 true，不会重复落台账；本地把审核态同步成「待审核」，
         // 这样作者关掉弹层后「申请完结」入口立即消失，不用等刷新
         finishAudit.value = {auditStatus: 0};

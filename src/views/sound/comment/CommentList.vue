@@ -20,7 +20,7 @@
             </div>
             <div class="info">
               日期：{{ formatDateTime(item.createTime, "yyyy-MM-dd HH:mm") }}
-              &nbsp;&nbsp;IP属地：{{ item.location }}
+              &nbsp;&nbsp;<IpLocationLabel :location="item.location"/>
             </div>
             <div class="content" v-if="item.content">
               <van-text-ellipsis :content="item.content" expand-text="展开" collapse-text="收起" rows="3"/>
@@ -135,8 +135,12 @@ import {formatDateTime} from "@/utils/date_utils.ts";
 import {MediaReplayCreator} from "@/models/media_replay.ts";
 import nofaceImage from "@/assets/images/noface.gif";
 import CommentComposer from "@/views/sound/comment/CommentComposer.vue";
+import IpLocationLabel from "@/components/common/IpLocationLabel.vue";
+import {useCommentLocationStore} from "@/stores/comment_location_store.ts";
 
 const {listComment, addReplay} = useVideoStore();
+/** 属地展示偏好：列表渲染和发布回复共用同一个，保证「看到什么」和「发出去什么」一致 */
+const commentLocation = useCommentLocationStore();
 const props = defineProps<{
   mediaId: string,
   mediaCreatorMemberId: string,
@@ -195,7 +199,8 @@ const publishReplay = async () => {
   addReplay({
         mediaId: props.mediaId,
         creatorMemberId: props.mediaCreatorMemberId,
-        location: '匿名',
+        // 属地跟随用户的展示偏好：隐藏模式下不暴露位置，交给后端兜底
+        location: commentLocation.publishLocation,
         commentId: replayToComment.value,
         replayContent: replayMsg.value,
       } as MediaReplayCreator

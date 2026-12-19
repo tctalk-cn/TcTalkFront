@@ -117,9 +117,9 @@ const open = async (m: MemberMessage) => {
   } catch (e) {
     // 忽略
   }
-  // 消息中心只是中转页：用 replace 打开详情，回退栈里就只剩「我的 → 详情」，
-  // 读完消息返回时直接落在 /member，而不是又被塞回消息列表
-  router.replace({path: '/messageDetail', query: {id: String(m.id)}});
+  // 进详情用 push：列表页留在回退栈里，看完消息才能返回消息中心（之前用 replace 把列表页顶掉了，
+  // 详情页的「返回」只能落到更早的「我的」，用户会觉得退错了层级）
+  router.push({path: '/messageDetail', query: {id: String(m.id)}});
 };
 
 const readAll = async () => {

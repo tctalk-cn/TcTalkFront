@@ -503,8 +503,8 @@
             <van-icon name="arrow" class="qu-card__arrow"/>
           </div>
         </div>
-        <div v-if="!albums.length && albumsLoaded" class="qu-empty">
-          <span>你还没有创建专辑，先创建一个吧</span>
+        <div v-if="!selectableAlbums.length && albumsLoaded" class="qu-empty">
+          <span>没有可发布新作品的专辑（已完结的专辑不能再更新），先创建一个</span>
           <van-button size="small" type="primary" round @click="goCreateAlbum">创建专辑</van-button>
         </div>
       </section>
@@ -560,7 +560,7 @@
             block
             :loading="submitting || uploading"
             :disabled="submitting || uploading || !playUrl"
-            :loading-text="submitting ? '发布中…' : '上传中…'"
+            :loading-text="submitting ? '正在提交并检测…' : '上传中…'"
             native-type="submit"
         >
           {{ isAudio ? '发布音频' : '发布视频' }}
@@ -636,11 +636,11 @@
           <van-icon name="cross" @click="showAlbumPicker = false"/>
         </div>
         <div class="qu-picker__body">
-          <van-empty v-if="!albums.length" description="还没有专辑">
+          <van-empty v-if="!selectableAlbums.length" description="没有可发布的专辑（已完结的不能更新）">
             <van-button size="small" type="primary" round @click="goCreateAlbum">去创建专辑</van-button>
           </van-empty>
           <div
-              v-for="album in albums"
+              v-for="album in selectableAlbums"
               :key="album.id"
               class="qu-picker__item"
               :class="{active: selectedAlbum?.id === album.id}"
@@ -1756,6 +1756,9 @@ const autoPickCover = async () => {
   }
 };
 
+/** 可选专辑：已完结（含申请完结待审核）的专辑不能再收新节目，直接不给选，避免选完发布才失败 */
+const selectableAlbums = computed(() => albums.value.filter((album) => !album.finished));
+
 const loadAlbums = async () => {
   try {
     // beginAlbumId 传空串后端会返回 400，从 0 开始分页
@@ -1779,22 +1782,36 @@ const initDefaultAlbum = async () => {
     serverLast = null;
   }
   lastSelectedAlbumId.value = String(serverLast?.id || localLast || "");
-  const target = albums.value.find((a) => String(a.id) === queryAlbumId)
-      || albums.value.find((a) => String(a.id) === lastSelectedAlbumId.value)
-      || albums.value.find((a) => String(a.id) === localLast)
-      || albums.value[0];
+  // 只在"还能接收新作品"的专辑里挑默认值：上次选的/带过来的专辑很可能已经完结
+  const target = selectableAlbums.value.find((a) => String(a.id) === queryAlbumId)
+      || selectableAlbums.value.find((a) => String(a.id) === lastSelectedAlbumId.value)
+      || selectableAlbums.value.find((a) => String(a.id) === localLast)
+      || selectableAlbums.value[0];
   selectedAlbum.value = target ?? null;
+  // 从专辑页带着一个已完结的专辑进来，要明确说清楚为什么没选上，否则用户会以为系统没记住
+  if (!target && queryAlbumId) {
+    const finishedAlbum = albums.value.find((a) => String(a.id) === queryAlbumId && a.finished);
+    if (finishedAlbum) {
+      showToast(`《${finishedAlbum.name}》已完结，不能再上传新作品`);
+    }
+  }
 };
 
 const openAlbumPicker = () => {
-  if (!albums.value.length) {
-    showToast("还没有专辑，请先创建专辑");
+  if (!selectableAlbums.value.length) {
+    showToast(albums.value.length ? "你的专辑都已完结，请先新建专辑" : "还没有专辑，请先创建专辑");
     return;
   }
   showAlbumPicker.value = true;
 };
 
 const selectAlbum = (album: Album) => {
+  // 兜底：完结专辑即使在别处被塞进选项也不能选
+  if (album.finished) {
+    showToast(`《${album.name}》已完结，不能再上传新作品`);
+    showAlbumPicker.value = false;
+    return;
+  }
   selectedAlbum.value = album;
   showAlbumPicker.value = false;
 };
@@ -1836,6 +1853,13 @@ const onSubmit = async () => {
     openAlbumPicker();
     return;
   }
+  // 已完结专辑不再接收新作品：即使前面某条路径漏了过滤，也不能让请求打到后端才报错
+  if (selectedAlbum.value.finished) {
+    showToast(`《${selectedAlbum.value.name}》已完结，不能再上传新作品`);
+    selectedAlbum.value = null;
+    openAlbumPicker();
+    return;
+  }
   if (!title.value.trim()) {
     showToast("请先填写标题");
     return;
@@ -1863,7 +1887,9 @@ const onSubmit = async () => {
     // 统一走共用三态发布：建/复用草稿 → 创建或更新作品 → 回写已发布
     await publishWithManuscript(mediaPayload);
     localStorage.setItem(LAST_ALBUM_KEY, String(album.id));
-    showToast(isAudio.value ? "音频已发布" : "视频已发布");
+    // 文字/封面在发布接口里同步审过就立即可见；视频画面、音频字幕走后台异步审核，
+    // 所以这里提示"已发布"是准确的，但要提醒作者内容还在复核中
+    showToast(isAudio.value ? "音频已发布，音频内容审核中" : "视频已发布，视频画面审核中");
     // 发布完回稿件页：三态都在同一处管理，submitting 保持 true 直到跳转完成
     await router.replace({name: "manuscripts"});
   } catch (e: any) {

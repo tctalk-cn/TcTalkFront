@@ -21,8 +21,9 @@
     <div class="order-body">
       <div v-for="item in order.items" :key="item.skuId" class="sku-item">
         <div class="sku-cover">
-          <!-- 明细图空串的历史订单回落到主单图，避免整列表都是同一张默认图 -->
-          <img :src="item?.skuImgUrl || order.orderImgUrl || defaultCover" alt=""/>
+          <!-- 明细图空串的历史订单回落到主单图；打赏单没有商品图，用"赏"字块代替 VIP 皇冠图 -->
+          <img v-if="coverSrc(item)" :src="coverSrc(item)" alt=""/>
+          <span v-else class="sku-cover__reward">赏</span>
         </div>
         <div class="sku-info">
           <div class="sku-name">{{ item.skuName }}</div>
@@ -34,7 +35,7 @@
               ¥{{ money(item.price) }}
               <em v-if="Number(item.originalPrice) > Number(item.price)" class="sku-origin">¥{{ money(item.originalPrice) }}</em>
             </span>
-            <span class="sku-quantity">x{{ item.quantity }}</span>
+            <span v-if="!isRewardOrder" class="sku-quantity">x{{ item.quantity }}</span>
           </div>
         </div>
       </div>
@@ -65,7 +66,7 @@
     <!-- 金额汇总 -->
     <div class="amount-box">
       <div class="amount-detail">
-        <span>共 {{ totalQuantity }} 件</span>
+        <span v-if="!isRewardOrder">共 {{ totalQuantity }} 件</span>
         <span>商品总额 ¥{{ money(order.amountTotal) }}</span>
         <span v-if="Number(discountTotal) > 0" class="discount">优惠 -¥{{ money(discountTotal) }}</span>
       </div>
@@ -120,7 +121,7 @@
             round
             class="refund-btn"
             @click="$emit('refund', order)"
-        >{{ isRewardOrder ? '退款申诉' : '申请退款' }}
+        >申请退款
         </van-button>
         <van-button
             v-if="showAfterSaleBtn"
@@ -147,6 +148,18 @@
             @click="$emit('comment', order)"
         >{{ order.commentStatus === 0 ? '立即评价' : '追加评价' }}
         </van-button>
+      </div>
+
+      <!--
+        打赏订单：不放"退款申诉"按钮，只保留一行弱化的文字入口。
+        打赏是已完成的赠予消费，按钮越显眼、冲动申诉越多，入口放在操作区下方的小字里，
+        并受 24h 冷静期 + 单笔一次 + 月度上限约束（规则见 utils/reward_appeal.ts）
+      -->
+      <div v-if="showRewardAppealEntry" class="appeal-entry">
+        <span class="appeal-entry__link" @click="$emit('refund', order)">
+          <van-icon name="question-o"/>对这笔打赏有异议？提交申诉
+        </span>
+        <span class="appeal-entry__note">打赏默认不支持退款，仅特殊情形受理</span>
       </div>
     </div>
 
@@ -191,6 +204,7 @@ import defaultCover from "@/assets/images/vip.png";
 import type {OrderDTO, OrderItemDTO} from "@/models/order.ts";
 import {computed, ref, watch} from "vue";
 import {useOrderCountdown} from "@/views/order/components/useOrderCountdown.ts";
+import {checkRewardAppeal} from "@/utils/reward_appeal.ts";
 
 const props = defineProps<{
   order: OrderDTO;
@@ -245,6 +259,8 @@ const PaymentStatusMap: Record<number, string> = {
 const PaymentMethodMap: Record<string, string> = {
   WECHAT: "微信支付",
   ALIPAY: "支付宝",
+  // 银行卡是收银台的可选项之一，之前没登记会直接把 "BANK" 原文吐给用户
+  BANK: "银行卡",
   BALANCE: "余额支付",
   APPLE: "Apple 支付",
   MOCK: "模拟支付",
@@ -312,8 +328,26 @@ const createTimeText = computed(() => {
 const paymentMethodText = computed(() => {
   const method = props.order.paymentMethod;
   if (!method) return "";
-  return PaymentMethodMap[method.toUpperCase()] || method;
+  const code = method.toUpperCase();
+  if (PaymentMethodMap[code]) return PaymentMethodMap[code];
+  // 联合支付：后端把"余额 + 渠道"写成 BALANCE_WECHAT，拆开拼成人话
+  if (code.startsWith("BALANCE_")) {
+    const channel = code.slice("BALANCE_".length);
+    return `余额 + ${PaymentMethodMap[channel] || channel}`;
+  }
+  return method;
 });
+
+/**
+ * 列表封面：明细图 → 主单图 → 默认图。
+ * 打赏单两者都是空，historically 回落到 vip.png 的皇冠图，看起来像"买了会员"，
+ * 所以打赏单返回空串，由模板渲染"赏"字块。
+ */
+const coverSrc = (item: OrderItemDTO) => {
+  const url = item?.skuImgUrl || props.order.orderImgUrl;
+  if (url) return url;
+  return isRewardOrder.value ? "" : defaultCover;
+};
 
 const totalQuantity = computed(() => {
   return (props.order.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
@@ -343,10 +377,22 @@ interface DiscountRow {
   amount: string;
 }
 
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+/**
+ * 本单真实优惠 = 商品总额 - 应付金额（后端 discounts 有明细时以明细合计为准）。
+ *
+ * 不能用 promotionAmount 兜底：这个字段在后端是"促销价快照"（buildOmsOrder 里直接写成应付金额），
+ * 打赏单里它等于 5.00，被当成优惠展示后就会出现"已优惠 ¥5.00、实付 ¥5.00"的自相矛盾。
+ */
 const discountTotal = computed(() => {
-  const total = Number(props.order.amountDiscount || 0);
-  if (total > 0) return total;
-  return Number(props.order.couponAmount || 0) + Number(props.order.promotionAmount || 0);
+  const detailSum = (props.order.discounts || [])
+      .reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+  if (detailSum > 0) return round2(detailSum);
+  const diff = Number(props.order.amountTotal || 0) - Number(props.order.amountPayable || 0);
+  if (diff > 0) return round2(diff);
+  // 兜底：历史订单可能只写了 amountDiscount（总额已是折后价，差额算不出来）
+  return round2(Number(props.order.amountDiscount || 0));
 });
 
 const discountRows = computed<DiscountRow[]>(() => {
@@ -361,12 +407,10 @@ const discountRows = computed<DiscountRow[]>(() => {
   });
   if (rows.length) return rows;
 
-  // 后端没有明细时，用订单汇总字段兜底，避免「有优惠但不展示」
-  if (Number(props.order.promotionAmount || 0) > 0) {
-    rows.push({typeName: "促销活动", description: "活动立减", amount: props.order.promotionAmount});
-  }
-  if (Number(props.order.couponAmount || 0) > 0) {
-    rows.push({typeName: "优惠券", description: "优惠券抵扣", amount: props.order.couponAmount});
+  // 没有明细时只出一行"优惠合计"，金额取真实差额，
+  // 不再按 promotionAmount/couponAmount 拼明细——那些字段口径不统一，拼出来会和实付打架
+  if (discountTotal.value > 0) {
+    rows.push({typeName: "订单优惠", description: "优惠合计", amount: String(discountTotal.value)});
   }
   return rows;
 });
@@ -439,9 +483,18 @@ const showCommentBtn = computed(() => {
 
 const showDetailBtn = computed(() => true);
 
+/**
+ * 打赏订单：入口是"退款申诉"而不是自助退款。
+ * 打赏款默认不支持退款，只有未成年人误消费、诱导欺诈等例外情形才能申诉，
+ * 按钮文案和后续弹层要与这个口径一致，避免让用户以为自己能一键退。
+ */
+const isRewardOrder = computed(() => props.order.orderType === 'CONTENT_REWARD');
+
 // 申请退款：已支付成功、且没有进行中/已完成的退款
 const showRefundBtn = computed(() => {
   const {orderStatus, paymentStatus} = props.order;
+  // 打赏订单不提供自助退款按钮：入口下沉到下方弱化的"申诉"，避免打赏完顺手点退款
+  if (isRewardOrder.value) return false;
   const isPaidOrder = [3, 8].includes(orderStatus) && paymentStatus === 2;
   const refundable = refundStatus.value !== REFUND_STATUS_REFUNDING
       && refundStatus.value !== REFUND_STATUS_REFUNDED;
@@ -449,11 +502,19 @@ const showRefundBtn = computed(() => {
 });
 
 /**
- * 打赏订单：入口是"退款申诉"而不是自助退款。
- * 打赏款默认不支持退款，只有未成年人误消费、诱导欺诈等例外情形才能申诉，
- * 按钮文案和后续弹层要与这个口径一致，避免让用户以为自己能一键退。
+ * 打赏申诉入口是否展示：已支付、没有退款记录，且过了冷静期/没超频次。
+ * 用 checkRewardAppeal 统一口径（服务中心入口复用同一套规则），
+ * 不满足时入口直接不渲染，而不是让用户点进去才被拒。
  */
-const isRewardOrder = computed(() => props.order.orderType === 'CONTENT_REWARD');
+const showRewardAppealEntry = computed(() => {
+  if (!isRewardOrder.value || props.showRefund === false) return false;
+  const {orderStatus, paymentStatus} = props.order;
+  if (!([3, 8].includes(orderStatus) && paymentStatus === 2)) return false;
+  if ([REFUND_STATUS_REFUNDING, REFUND_STATUS_REFUNDED, REFUND_STATUS_FAILED].includes(refundStatus.value)) {
+    return false;
+  }
+  return checkRewardAppeal(props.order).allowed;
+});
 
 // 售后详情：存在退款记录（退款中/已退款/退款失败）
 const showAfterSaleBtn = computed(() => {
@@ -606,6 +667,19 @@ const showCommentStar = computed(() => {
           width: 100%;
           height: 100%;
           object-fit: cover;
+        }
+
+        /* 打赏单没有商品图，用品牌色"赏"字块占位，比 VIP 皇冠图更贴近订单性质 */
+        .sku-cover__reward {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 100%;
+          height: 100%;
+          font-size: 22px;
+          font-weight: 600;
+          color: #fff;
+          background: linear-gradient(135deg, #ff7a59 0%, #ee5b3f 100%);
         }
       }
 
@@ -853,6 +927,8 @@ const showCommentStar = computed(() => {
 
   .order-footer {
     display: flex;
+    /* 允许"打赏申诉"小字换到操作按钮下一行，而不是被挤在同一行里 */
+    flex-wrap: wrap;
     justify-content: flex-end;
     align-items: center;
     margin-top: 10px;
@@ -880,6 +956,36 @@ const showCommentStar = computed(() => {
       .after-sale-btn {
         border-color: rgba(255, 68, 68, 0.35);
         color: #ee5b3f;
+      }
+    }
+
+    /* 打赏申诉：刻意做成"小字+"而不是按钮，弱化到需要主动找，但不至于找不到 */
+    .appeal-entry {
+      flex: 0 0 100%;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 2px;
+      margin-top: 2px;
+
+      &__link {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-size: 11px;
+        color: #8a8f99;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+
+        &:active {
+          color: #ee5b3f;
+        }
+      }
+
+      &__note {
+        font-size: 10px;
+        color: #c2c6cc;
       }
     }
   }

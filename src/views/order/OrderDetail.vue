@@ -8,6 +8,7 @@
       <OrderStatusHero
           :order-status="vipOrder.orderStatus"
           :payment-status="vipOrder.paymentStatus"
+          :order-type="vipOrder.orderType"
           :countdown-text="displayStatus === 'WAIT_PAY' ? countdownText : ''"
       />
 
@@ -51,6 +52,24 @@
 
       <!-- 联系客服 -->
       <CustomerServiceEntry @click="openCustomerService"/>
+
+      <!--
+        打赏申诉：刻意不放到操作按钮区，只在详情页底部给一行小字。
+        打赏默认不支持退款，入口做得越顺手申诉越多，这里是"能找到但需要主动看"的位置，
+        与订单列表里那条弱化入口、服务中心的申诉表单共用同一套冷静期/频次规则。
+      -->
+      <div v-if="showRewardAppeal" class="reward-appeal">
+        <div class="reward-appeal__row">
+          <span class="reward-appeal__title">
+            <van-icon name="question-o"/>对这笔打赏有异议？
+          </span>
+          <span class="reward-appeal__link" @click="rewardAppealVisible = true">提交申诉</span>
+        </div>
+        <p class="reward-appeal__note">
+          打赏为已完成的消费，默认不支持退款。如遇未成年人误消费、诱导欺诈、误操作或违规内容，
+          可提交举证材料，平台将在 1-3 个工作日内审核。
+        </p>
+      </div>
     </div>
 
     <!-- 底部操作 -->
@@ -69,9 +88,18 @@
         order-type="vip"
         :order-status="vipOrder.orderStatus"
         :refund-status="chatRefundStatus"
+        :refund-status-text="chatRefundStatusText"
         :pay-amount="vipOrder.amountPayable"
         :product-name="vipOrder.productName"
         :product-img-url="productImgUrl"
+    />
+
+    <!-- 打赏申诉（详情页入口，与列表/服务中心同一套表单） -->
+    <RefundApplyPopup
+        v-model:show="rewardAppealVisible"
+        :order="rewardAppealOrder"
+        :submit-loading="rewardAppealLoading"
+        @submit="handleRewardAppealSubmit"
     />
   </div>
 </template>
@@ -93,10 +121,13 @@ import OrderDeliveryCard from '@/views/order/components/OrderDeliveryCard.vue'
 import OrderDetailActionBar from '@/views/order/components/OrderDetailActionBar.vue'
 import CustomerServiceEntry from '@/views/order/components/CustomerServiceEntry.vue'
 import CustomerChatPopup from '@/views/order/components/CustomerChatPopup.vue'
+import RefundApplyPopup from '@/views/order/components/RefundApplyPopup.vue'
 
 import { useOrderStore } from '@/stores/order_store'
+import { useFindLatestAfterSale } from '@/api/order/refund_api'
 import { VipOrderDTO } from '@/models/order'
 import { isOk } from '@/utils/result'
+import { checkRewardAppeal, markAppealed } from '@/utils/reward_appeal'
 
 // ================== 页面状态 ===================
 type DisplayStatus =
@@ -108,19 +139,114 @@ type DisplayStatus =
 
 const route = useRoute()
 const router = useRouter()
-const { findVipOrderDetail, closeOrderBy } = useOrderStore()
-
+const { findVipOrderDetail, closeOrderBy, applyRefund } = useOrderStore()
 const vipOrder: Ref<VipOrderDTO | null> = ref(null)
 
 // ================== 客服会话 ===================
 const customerServiceVisible = ref(false)
 
-// 客服卡片上的退款状态：支付状态 2 表示已退款
-const chatRefundStatus = computed(() => (vipOrder.value?.paymentStatus === 2 ? 2 : undefined))
+// 客服卡片上的退款状态：只认真实售后单
+// 历史 bug：这里曾写成「paymentStatus === 2 表示已退款」，但 payment_status=2 实际是「已支付」
+// （PaymentStatusEnums.PAID），结果已支付的订单在客服卡片上被显示成「已退款」。
+const latestAfterSale = ref<any>(null)
+
+/** 售后单状态 → 客服卡片的三档退款状态（1 退款中 / 2 已退款 / 3 退款失败） */
+function mapAfterSaleStatus(status?: number): number | undefined {
+  switch (status) {
+    case 0: // 待审核：还没退款，对会员呈现为「退款中（审核中）」，不能显示已退款
+    case 1: // 审核通过：等待发起渠道退款
+    case 3: // 退款中
+      return 1
+    case 4: // 退款成功
+      return 2
+    case 5: // 退款失败
+      return 3
+    default: // 驳回(2)/关闭(6)：没有退款，回到订单状态口径
+      return undefined
+  }
+}
+
+const chatRefundStatus = computed(() => {
+  const mapped = mapAfterSaleStatus(latestAfterSale.value?.status)
+  if (mapped !== undefined) return mapped
+  // 订单本身确实是「已退款」才兜底成已退款
+  return vipOrder.value?.orderStatus === 7 ? 2 : undefined
+})
+
+/** 客服卡片上更精确的售后文案：审核中/待退款这类状态三档表达不了 */
+const chatRefundStatusText = computed(() => {
+  switch (latestAfterSale.value?.status) {
+    case 0:
+      return '售后审核中'
+    case 1:
+      return '待退款'
+    case 4:
+      return '已退款'
+    case 5:
+      return '退款失败'
+    default:
+      return ''
+  }
+})
 
 const openCustomerService = () => {
   if (!vipOrder.value) return
   customerServiceVisible.value = true
+}
+
+// ================== 打赏申诉 ===================
+const rewardAppealVisible = ref(false)
+const rewardAppealLoading = ref(false)
+
+/**
+ * 只有打赏订单、已支付成功、且通过冷静期/频次校验时才展示申诉入口。
+ * VipOrderDTO 没有 refundStatus 字段（仅列表接口下发），所以这里用支付状态与订单状态判断，
+ * 已发起过申诉的订单由 checkRewardAppeal 里的本机记录挡住。
+ */
+const showRewardAppeal = computed(() => {
+  const order = vipOrder.value
+  if (!order || order.orderType !== 'CONTENT_REWARD') return false
+  if (!([3, 8].includes(order.orderStatus) && order.paymentStatus === 2)) return false
+  return checkRewardAppeal({ createTime: order.createTime, orderNo: order.orderNo }).allowed
+})
+
+/** 弹层复用的是订单列表那套 RefundApplyPopup，字段按它的入参形态兜一层 */
+const rewardAppealOrder = computed(() => {
+  const order = vipOrder.value
+  if (!order) return null
+  return {
+    ...order,
+    amountPaid: order.amountPaid || order.amountPayable || order.amountTotal,
+    items: order.orderItemDTO ? [order.orderItemDTO] : [],
+  } as any
+})
+
+const handleRewardAppealSubmit = async (payload: {
+  refundReason: string
+  refundRemark?: string
+  reasonCode?: string
+  minorFlag?: number
+  guardianName?: string
+  guardianRelation?: string
+  guardianContact?: string
+  evidenceUrls?: string
+}) => {
+  if (!vipOrder.value) return
+  rewardAppealLoading.value = true
+  try {
+    const res = await applyRefund(vipOrder.value.id, vipOrder.value.orderNo, payload)
+    if (!isOk(res)) {
+      showToast(res?.message || '申诉提交失败')
+      return
+    }
+    markAppealed(vipOrder.value.orderNo)
+    showToast('申诉已提交，平台将在 1-3 个工作日内审核')
+    rewardAppealVisible.value = false
+  } catch (e: any) {
+    showToast(e?.message || '提交失败，请稍后重试')
+  } finally {
+    rewardAppealLoading.value = false
+  }
 }
 
 // ================== 前端展示态 ===================
@@ -239,6 +365,24 @@ const loadOrder = async () => {
 
   vipOrder.value = res.data
   initCountdown()
+  loadLatestAfterSale(orderNo)
+}
+
+/**
+ * 拉取订单最新售后单，供客服卡片与申诉入口判断真实退款状态。
+ * 打赏申诉只生成待审核工单、不会立刻产生退款记录，所以必须查售后单而不是退款记录。
+ */
+const loadLatestAfterSale = async (orderNo: string) => {
+  latestAfterSale.value = null
+  try {
+    const res = await useFindLatestAfterSale(orderNo)
+    if (isOk(res)) {
+      latestAfterSale.value = res.data || null
+    }
+  } catch (e) {
+    // 查询失败不影响主流程，卡片退回订单状态口径
+    latestAfterSale.value = null
+  }
 }
 
 onMounted(() => {
@@ -313,6 +457,45 @@ const handleCancel = async (order: VipOrderDTO) => {
     flex: 1;
     overflow-y: auto;
     padding: 12px 14px calc(88px + env(safe-area-inset-bottom));
+  }
+
+  /* 打赏申诉：无边框、小字，弱化但不隐藏 */
+  .reward-appeal {
+    margin: -4px 2px 8px;
+    padding: 0 2px;
+
+    &__row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    &__title {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      color: $ink-500;
+    }
+
+    &__link {
+      font-size: 12px;
+      color: $ink-500;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+
+      &:active {
+        color: $brand-600;
+      }
+    }
+
+    &__note {
+      margin: 6px 0 0;
+      font-size: 11px;
+      line-height: 1.6;
+      color: $ink-300;
+    }
   }
 }
 </style>

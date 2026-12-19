@@ -84,16 +84,26 @@
               v-for="option in channelOptions"
               :key="option.value"
               type="button"
-              :class="{active: form.channel === option.value}"
+              :class="{active: form.channel === option.value, 'is-locked': ocrLoading}"
+              :disabled="ocrLoading"
               @click="onChannelChange(option.value)"
           >
             {{ option.label }}
           </button>
         </div>
 
+        <!-- 识别期间锁定录入：识别结果会整体回填，此刻手改的内容会被覆盖，也会造成渠道与账号错配 -->
+        <p v-if="ocrLoading" class="payout-form__locked">正在识别图片，录入暂不可编辑…</p>
+
         <label class="payout-form__field">
           <span>收款人姓名</span>
-          <input v-model.trim="form.accountName" type="text" maxlength="32" placeholder="需与实名认证姓名一致"/>
+          <input
+              v-model.trim="form.accountName"
+              type="text"
+              maxlength="32"
+              placeholder="需与实名认证姓名一致"
+              :disabled="ocrLoading"
+          />
         </label>
 
         <label class="payout-form__field">
@@ -103,12 +113,19 @@
               :type="form.channel === 'BANK' ? 'tel' : 'text'"
               :maxlength="form.channel === 'BANK' ? 24 : 64"
               :placeholder="accountNoPlaceholder"
+              :disabled="ocrLoading"
           />
         </label>
 
         <label v-if="form.channel === 'BANK'" class="payout-form__field">
           <span>开户行</span>
-          <input v-model.trim="form.bankName" type="text" maxlength="64" placeholder="如：招商银行深圳分行"/>
+          <input
+              v-model.trim="form.bankName"
+              type="text"
+              maxlength="64"
+              placeholder="如：招商银行深圳分行"
+              :disabled="ocrLoading"
+          />
         </label>
 
         <div class="payout-form__switch">
@@ -116,14 +133,14 @@
             <p>设为默认收款账户</p>
             <span>申请提现时默认打到这里</span>
           </div>
-          <van-switch v-model="form.asDefault" size="20"/>
+          <van-switch v-model="form.asDefault" size="20" :disabled="ocrLoading"/>
         </div>
 
         <p v-if="form.id" class="payout-form__hint">
           账户信息如需修改，请重新输入完整账号（页面不回显完整卡号，避免信息泄露）
         </p>
 
-        <van-button type="primary" block round :loading="saving" @click="onSave">
+        <van-button type="primary" block round :loading="saving" :disabled="ocrLoading" @click="onSave">
           {{ form.id ? '保存修改' : '确认添加' }}
         </van-button>
       </div>
@@ -625,6 +642,13 @@ onMounted(fetchAccounts)
     display: none;
   }
 
+  // 识别期间锁定录入的提示条
+  &__locked {
+    margin: 0 0 0.24rem;
+    font-size: 0.48rem;
+    color: $brand-600;
+  }
+
   // 收款方式三选一：胶囊按钮，选中的用品牌色实底
   &__channels {
     display: flex;
@@ -644,6 +668,11 @@ onMounted(fetchAccounts)
         border-color: transparent;
         background: $brand-500;
         color: #fff;
+      }
+
+      // 识别中：渠道按钮不可点，压暗表示锁住
+      &.is-locked {
+        opacity: 0.5;
       }
     }
   }
@@ -677,6 +706,12 @@ onMounted(fetchAccounts)
 
       &::placeholder {
         color: #b6bcc8;
+      }
+
+      // 识别中：原生 disabled 会变灰，这里保持正文字号只压暗，避免看起来像"字段被清空"
+      &:disabled {
+        -webkit-text-fill-color: var(--text, #222);
+        opacity: 0.55;
       }
     }
   }

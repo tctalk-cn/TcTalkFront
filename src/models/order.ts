@@ -135,7 +135,9 @@ export class OrderDTO {
     updateTime: string;
 
     /**
-     * 支付状态：0未支付，1已支付，2已退款
+     * 支付状态，对齐后端 PaymentStatusEnums：
+     * 0 未支付 / 1 支付中 / 2 已支付 / 3 支付失败 / 4 已关闭
+     * （是否有退款看 orderStatus=7 或售后单，不能拿本字段当退款状态）
      */
     paymentStatus: number;
 
@@ -443,7 +445,9 @@ export class VipOrderDTO {
     expireSeconds: number;
 
     /**
-     * 支付状态：0未支付，1已支付，2已退款
+     * 支付状态，对齐后端 PaymentStatusEnums：
+     * 0 未支付 / 1 支付中 / 2 已支付 / 3 支付失败 / 4 已关闭
+     * （是否有退款看 orderStatus=7 或售后单，不能拿本字段当退款状态）
      */
     paymentStatus: number;
 
@@ -456,6 +460,36 @@ export class VipOrderDTO {
      * 支付时间
      */
     paymentTime: string;
+
+    /**
+     * 支付单号（oms_payment_record.trade_no），客服查账/对账凭据
+     */
+    paymentTradeNo?: string;
+
+    /**
+     * 支付渠道编码：WECHAT / ALIPAY / BANK / BALANCE / BALANCE_WECHAT
+     */
+    paymentChannel?: string;
+
+    /**
+     * 支付渠道中文名（微信支付/支付宝/银行卡/余额支付），由后端下发，前端不再自己维护映射
+     */
+    paymentChannelName?: string;
+
+    /**
+     * 银行卡支付时的具体银行名（如"招商银行"）
+     */
+    paymentBankName?: string;
+
+    /**
+     * 付款卡号尾号脱敏（如"****8866"）
+     */
+    paymentAccountMask?: string;
+
+    /**
+     * 渠道交易号/回执号（渠道账单里能对到同一笔）
+     */
+    paymentChannelNo?: string;
 
     /**
      * 币种类型

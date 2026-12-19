@@ -146,7 +146,7 @@ defineExpose({headerHeight});
 <style lang="scss" scoped>
 #head_top {
   /* 高度与前景色都走变量：页面里的吸顶栏直接 top: var(--header-h) 即可对齐 */
-  --hd-h: 1.95rem;
+  --hd-h: 2.1rem;
   --hd-fg: #fff;
   --hd-icon-bg: rgba(255, 255, 255, 0.15);
   --hd-icon-active: rgba(255, 255, 255, 0.28);
@@ -235,15 +235,15 @@ defineExpose({headerHeight});
   .head-right {
     flex: 0 0 auto;
     justify-content: flex-end;
-    gap: 0.3rem;
+    gap: 0.36rem;
 
     .header-search-wrapper {
       display: flex;
       align-items: center;
       justify-content: center;
       flex: none;
-      width: 1.2rem;
-      height: 1.2rem;
+      width: 1.5rem;
+      height: 1.5rem;
       border-radius: 50%;
       background: var(--hd-icon-bg);
       backdrop-filter: blur(2px);
@@ -261,7 +261,8 @@ defineExpose({headerHeight});
     .actions-wrapper {
       display: flex;
       align-items: center;
-      gap: 0.2rem;
+      /* 多图标页面（如「我的」5 个入口）原来 0.2rem 间距挤成一排，放大到 0.3rem 留出呼吸空间 */
+      gap: 0.3rem;
       flex: none;
 
       :deep(.van-icon) {
@@ -269,12 +270,13 @@ defineExpose({headerHeight});
         align-items: center;
         justify-content: center;
         flex: none;
-        width: 1.2rem;
-        height: 1.2rem;
+        width: 1.5rem;
+        height: 1.5rem;
         border-radius: 50%;
         background: var(--hd-icon-bg);
         backdrop-filter: blur(2px);
-        font-size: 16px;
+        /* 字号跟随圆钮走 rem，原来写死 16px 会把 19px 的圆塞满，看起来贴着边 */
+        font-size: 0.82rem;
         color: var(--hd-fg);
         cursor: pointer;
 

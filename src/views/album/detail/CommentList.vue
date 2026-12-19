@@ -29,7 +29,7 @@
                 </div>
                 <div class="comment-card__time">
                   {{ formatDateTime(item.createTime, "yyyy-MM-dd HH:mm") }}
-                  <span v-if="item.location">· IP属地 {{ item.location }}</span>
+                  <IpLocationLabel :location="item.location" prefix="· IP属地 "/>
                 </div>
               </div>
               <span v-if="item.recommendType" class="comment-card__rating" :class="'is-' + item.recommendType">
@@ -105,7 +105,9 @@
     <!-- 发表评价 -->
     <van-popup v-model:show="feedbackVisible" teleport="body" position="bottom" round overlay-class="feedback-overlay" :style="{maxHeight:'70%', transform:'none'}">
       <div class="feedback-popup">
-        <div class="feedback-popup__title">评价《{{ albumInfo.name }}》</div>
+        <div class="feedback-popup__title">
+          {{ recommendedType ? `修改对《${albumInfo.name}》的评价` : `评价《${albumInfo.name}》` }}
+        </div>
         <div class="feedback-popup__types">
           <button v-for="item in feedbackOptions"
                   :key="item.type"
@@ -127,8 +129,20 @@
             placeholder="说说你的理由，帮助更多听友（选填）"
             class="feedback-popup__input"
         />
+        <!-- 定位开关：发评价时默认带上当前城市，点一下变成不显示位置 -->
+        <div class="feedback-popup__location">
+          <button
+              type="button"
+              class="feedback-location"
+              :class="{'is-off': !commentLocation.attachLocation}"
+              @click="toggleComposerLocation"
+          >
+            <van-icon :name="commentLocation.attachLocation ? 'location-o' : 'location'" size="0.66rem"/>
+            <span class="feedback-location__text">{{ composerLocationLabel }}</span>
+          </button>
+        </div>
         <button class="feedback-submit" :disabled="submitting" @click="submitFeedback">
-          {{ submitting ? '发布中...' : '发布评价' }}
+          {{ submitting ? '提交中...' : (recommendedType ? '修改评价' : '发布评价') }}
         </button>
       </div>
     </van-popup>
@@ -147,9 +161,27 @@ import {showToast} from "vant";
 import {usePraiseAlbumComment, useAddAlbumCommentReplay} from "@/api/creation/album_comment_api.ts";
 import {useProfileStore} from "@/stores/member_store.js";
 import {useDressStore} from "@/stores/dress_store.ts";
+import IpLocationLabel from "@/components/common/IpLocationLabel.vue";
+import {useCommentLocationStore} from "@/stores/comment_location_store.ts";
+import {useLocationStore} from "@/stores/location_store.ts";
 
 const route = useRoute();
 const router = useRouter();
+/** 属地展示偏好：评论与回复发布时都按用户选的口径上送 */
+const commentLocation = useCommentLocationStore();
+const userLocation = useLocationStore();
+/** 定位按钮文案：关掉时明确写「不显示位置」，开着但没解析出来给占位，避免空白 */
+const composerLocationLabel = computed(() => {
+  if (!commentLocation.attachLocation) return '不显示位置';
+  return commentLocation.attachLabel || '定位中…';
+});
+const toggleComposerLocation = () => {
+  commentLocation.toggleAttach();
+  if (commentLocation.attachLocation && !commentLocation.attachLabel) {
+    void userLocation.resolve();
+  }
+  showToast(commentLocation.attachLocation ? '发布后会显示所在城市' : '已关闭定位，发布不带地区');
+};
 
 const ratingText = (type: number) => ({1: '推荐', 2: '一般', 3: '不行'}[type] || '');
 
@@ -221,14 +253,23 @@ const replayClick = (commentId: string, relayToMemberId: string, relayToNickname
 }
 
 // 点赞
+/**
+ * 评论点赞：一人一条只能赞一次。
+ * 是否已赞由服务端（item.praised）决定，不再只靠本地变量 __liked——
+ * 本地变量刷新页面就丢，用户会以为还能再赞一次，实际上后端也应该拒掉重复点赞。
+ */
 const likeComment = async (item: any) => {
-  if (item.__liked) {
+  if (item.praised || item.__liked) {
     showToast('已经赞过了');
     return;
   }
   try {
     const res = await usePraiseAlbumComment(String(item.id));
-    item.praisedCount = res?.data ?? (item.praisedCount || 0) + 1;
+    const count = res?.data;
+    if (typeof count === 'number') {
+      item.praisedCount = count;
+    }
+    item.praised = true;
     item.__liked = true;
   } catch (e) {
     console.error('点赞失败:', e);
@@ -266,7 +307,7 @@ const submitReply = async () => {
       creatorMemberId: albumCreatorMemberId,
       commentId: String(replayToComment.value),
       replayContent: replayMsg.value.trim(),
-      location: '匿名',
+      location: commentLocation.publishLocation,
       parentReplayId: 0,
     });
     showToast('回复成功');
@@ -289,7 +330,10 @@ const loadCommentData = async (type = 'refresh') => {
   }
   try {
     // 数据加载
-    const commentList = await listAlbumComment(albumCreatorMemberId, albumId, searchParam.toCommentId, searchParam.pageSize);
+    const rawList = await listAlbumComment(albumCreatorMemberId, albumId, searchParam.toCommentId, searchParam.pageSize);
+    // praised 是服务端下发的"我是否赞过"，映射到 __liked 统一给模板用；
+    // 没有它就只能靠本地状态，刷新后点赞态丢失，用户能重复点赞
+    const commentList = (rawList || []).map((item: any) => ({...item, __liked: !!item.praised}));
     if (type === 'refresh') {
       albumComments.value = commentList;
       // 在数据加载完成后再更新 refreshing 状态
@@ -353,18 +397,21 @@ const submitFeedback = async () => {
     return;
   }
   submitting.value = true;
+  // 进提交前先记下"之前是否已评价"，成功后据此决定提示是"发布"还是"更新"
+  const hadRecommendation = !!recommendedType.value;
   try {
     await addAlbumComment({
       albumId: albumId,
       creatorMemberId: albumCreatorMemberId,
-      location: '匿名',
+      location: commentLocation.publishLocation,
       content: feedbackText.value.trim() || ({1: '推荐', 2: '一般', 3: '不行'}[feedbackType.value] || ''),
       recommendType: feedbackType.value,
     } as AlbumCommentCreator);
     recommendedType.value = feedbackType.value;
     feedbackVisible.value = false;
     feedbackText.value = '';
-    showToast('评价已发布');
+    // 同一会员对同一专辑只有一条评价（后端 upsert），第二次起是改评价，提示要跟着改口径
+    showToast(hadRecommendation ? '评价已更新' : '评价已发布');
     // 统计卡与列表都刷新，保证推荐值同步
     await albumStore.queryAlbum(albumCreatorMemberId, albumId);
     await loadCommentData('refresh');
@@ -655,6 +702,45 @@ onMounted(async () => {
       line-height: 1.6;
     }
   }
+}
+
+/* 发评价弹层里的定位开关：与声音评论保持同一套观感，开关状态一眼可辨 */
+.feedback-popup__location {
+  display: flex;
+  justify-content: flex-start;
+  margin: 0.5rem 0 0.6rem;
+}
+
+.feedback-location {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.16rem;
+  height: 1.6rem;
+  max-width: 7.2rem;
+  padding: 0 0.55rem;
+  border: 1px solid #ffd4e6;
+  border-radius: 0.8rem;
+  background: #fff5fa;
+  color: #ff5f9e;
+  font-size: 0.66rem;
+  line-height: 1;
+  cursor: pointer;
+
+  &.is-off {
+    border-color: #e8eaf0;
+    background: #f6f7fa;
+    color: #9aa3b2;
+
+    .feedback-location__text {
+      text-decoration: line-through;
+    }
+  }
+}
+
+.feedback-location__text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .feedback-submit {

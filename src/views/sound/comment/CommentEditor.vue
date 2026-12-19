@@ -77,6 +77,16 @@
         <van-loading v-if="uploading" size="16"/>
         <van-icon v-else name="photo-o"/>
       </button>
+      <!-- 定位开关：默认带上当前城市，点一下变成不显示位置，发出去的评论就不再暴露地区 -->
+      <button
+          type="button"
+          class="composer__location"
+          :class="{'is-off': !attachLocation}"
+          @click="toggleLocation"
+      >
+        <van-icon :name="attachLocation ? 'location-o' : 'location'" size="0.66rem"/>
+        <span class="composer__location-text">{{ locationLabel }}</span>
+      </button>
       <button
           type="button"
           class="composer__send"
@@ -96,7 +106,7 @@
 </template>
 
 <script setup lang="ts">
-import {nextTick, ref} from "vue";
+import {computed, nextTick, onMounted, ref} from "vue";
 import {showToast} from "vant";
 import {useVideoStore} from "@/stores/video_store.ts";
 import {MediaCommentCreator} from "@/models/media_comment.ts";
@@ -104,6 +114,8 @@ import {useListMemberFollowed} from "@/api/member/member_api.ts";
 import type {MemberFollowed} from "@/models/member_followed.ts";
 import {useUploadCover} from "@/api/creation/video_api.ts";
 import nofaceImage from "@/assets/images/noface.gif";
+import {useCommentLocationStore} from "@/stores/comment_location_store.ts";
+import {useLocationStore} from "@/stores/location_store.ts";
 
 const props = defineProps<{
   mediaId: string,
@@ -117,6 +129,33 @@ const props = defineProps<{
 const emit = defineEmits<{(e: 'success'): void; (e: 'close'): void}>();
 
 const {addComment} = useVideoStore();
+/** 属地展示偏好：发布时把用户选的「当前位置 / 不显示」落到这条评论上 */
+const commentLocation = useCommentLocationStore();
+const location = useLocationStore();
+
+/** 定位开关状态直接读 store，多个输入框（评论/回复）保持一致 */
+const attachLocation = computed(() => commentLocation.attachLocation);
+/** 开关打开时显示城市；还没解析出来就给「定位中…」占位，避免空白按钮 */
+const locationLabel = computed(() => {
+  if (!attachLocation.value) return '不显示位置';
+  return commentLocation.attachLabel || '定位中…';
+});
+
+const toggleLocation = () => {
+  commentLocation.toggleAttach();
+  // 打开时要确保真的有城市可用：深链进来时首页没跑过解析，这里补一次
+  if (commentLocation.attachLocation && !commentLocation.attachLabel) {
+    void location.resolve();
+  }
+  showToast(commentLocation.attachLocation ? '发布后会显示所在城市' : '已关闭定位，发布不带地区');
+};
+
+// 从分享链接直接进详情页时首页没跑过定位解析，这里补一次，保证定位按钮上真有城市可显示
+onMounted(() => {
+  if (commentLocation.attachLocation && !commentLocation.attachLabel) {
+    void location.resolve();
+  }
+});
 
 const draftText = ref("");
 const sending = ref(false);
@@ -277,7 +316,8 @@ const sendComment = async () => {
         {
           mediaId: props.mediaId,
           creatorMemberId: props.mediaCreatorMemberId,
-          location: '匿名',
+          // 属地取用户选定的展示偏好：默认用当前定位城市，选「不显示」则上送保密交给后端兜底
+          location: commentLocation.publishLocation,
           content: content,
           imageUrls: draftImages.value.join(','),
           mediaType: props.mediaType ?? 3,
@@ -515,6 +555,39 @@ const sendComment = async () => {
       opacity: 0.45;
       cursor: not-allowed;
     }
+  }
+
+  /* 定位开关：胶囊样式，开着的时候是品牌粉，关掉变灰并加删除线，一眼能看出会不会暴露位置 */
+  &__location {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.16rem;
+    height: 1.6rem;
+    max-width: 7.2rem;
+    padding: 0 0.55rem;
+    border: 1px solid #ffd4e6;
+    border-radius: 0.8rem;
+    background: #fff5fa;
+    color: #ff5f9e;
+    font-size: 0.66rem;
+    line-height: 1;
+    cursor: pointer;
+
+    &.is-off {
+      border-color: #e8eaf0;
+      background: #f6f7fa;
+      color: #9aa3b2;
+
+      .composer__location-text {
+        text-decoration: line-through;
+      }
+    }
+  }
+
+  &__location-text {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   &__send {

@@ -13,11 +13,18 @@
             <img :src="albumInfo.coverUrl" alt="">
           </section>
           <section class="description_right">
-            <h4 class="description_title ellipsis">{{ albumInfo.name }}</h4>
-            <!-- 完结后作者最容易困惑的是"为什么发不上去新节目"，这里把状态和后果直接写在标题旁 -->
-            <van-tag v-if="albumInfo.finished" class="album-finished-tag" plain type="primary">
-              {{ finishLabel }}
-            </van-tag>
+            <!-- 标题与状态同一行：完结标签原来单独占一行、还是方形描边小标签，挤在标题下面很突兀 -->
+            <div class="description_title-row">
+              <h4 class="description_title ellipsis">{{ albumInfo.name }}</h4>
+              <!-- 完结后作者最容易困惑的是"为什么发不上去新节目"，这里把状态和后果直接写在标题旁 -->
+              <span
+                  v-if="albumInfo.finished"
+                  class="album-status-chip"
+                  :class="{'is-auditing': finishAudit?.auditStatus === 0}"
+              >
+                <i class="album-status-chip__dot"></i>{{ finishLabel }}
+              </span>
+            </div>
             <p v-if="albumInfo.finished" class="album-finished-hint">{{ finishHint }}</p>
             <!-- 被驳回要说清原因，否则作者只会一遍遍重复点"申请完结" -->
             <p v-if="finishAudit && finishAudit.auditStatus === 2 && finishAudit.rejectReason" class="album-reject-hint">
@@ -458,16 +465,56 @@ const onAlbumShareSelect = (option) => {
           min-width: 0;
           margin-left: 0.35rem;
 
+          // 标题行：标题吃掉剩余宽度，状态胶囊跟在后面不换行
+          .description_title-row {
+            display: flex;
+            align-items: center;
+            gap: 0.18rem;
+            width: 100%;
+            margin-bottom: 0.28rem;
+          }
+
           .description_title {
             @include sc(0.95rem, $ink-900);
             font-weight: 700;
-            width: 100%;
-            margin-bottom: 0.28rem;
+            flex: 1 1 auto;
+            min-width: 0;
+            margin-bottom: 0;
             line-height: 1.32;
           }
 
-          .album-finished-tag {
-            margin-bottom: 0.2rem;
+          /* 完结状态胶囊：品牌色浅底 + 圆点，比方形描边的 van-tag 更像一个状态徽标；
+             审核中用琥珀色区分，避免作者把"等审核"看成"已结案" */
+          .album-status-chip {
+            flex: 0 0 auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.12rem;
+            height: 0.86rem;
+            padding: 0 0.3rem;
+            border-radius: 999px;
+            border: 1px solid rgba(238, 91, 63, 0.22);
+            background: rgba(238, 91, 63, 0.1);
+            font-size: 0.5rem;
+            font-weight: 600;
+            line-height: 1;
+            letter-spacing: 0.02rem;
+            white-space: nowrap;
+            color: $brand-600;
+
+            &__dot {
+              width: 0.12rem;
+              height: 0.12rem;
+              border-radius: 50%;
+              background: currentColor;
+              opacity: 0.85;
+            }
+
+            &.is-auditing {
+              border-color: rgba(214, 141, 22, 0.26);
+              background: rgba(245, 166, 35, 0.14);
+              color: #b4761a;
+            }
           }
 
           .album-finished-hint {

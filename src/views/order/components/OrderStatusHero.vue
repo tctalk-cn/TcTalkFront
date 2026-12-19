@@ -21,6 +21,11 @@ import { computed } from 'vue'
 const props = defineProps<{
   orderStatus: number
   paymentStatus?: number
+  /**
+   * 订单类型：打赏单（CONTENT_REWARD）没有"会员权益"，文案要区分，
+   * 否则打赏成功后会显示"会员权益已发放，可在「我的」查看"，用户以为买了会员
+   */
+  orderType?: string
   countdownText?: string
 }>()
 
@@ -48,7 +53,11 @@ const statusText = computed(() => {
 })
 
 const subText = computed(() => {
-  if (isPaid.value) return '会员权益已发放，可在「我的」查看'
+  if (isPaid.value) {
+    // 打赏是给创作者的赠予消费，没有权益发放这一说，文案按类型分开
+    if (props.orderType === 'CONTENT_REWARD') return '打赏已到账，创作者将收到这笔支持'
+    return '会员权益已发放，可在「我的」查看'
+  }
   if (isClosed.value) return '本单已关闭，你可以重新下单'
   return ''
 })

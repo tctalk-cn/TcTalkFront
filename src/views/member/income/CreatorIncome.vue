@@ -176,7 +176,27 @@
             <div class="detail-item__main">
               <p class="detail-item__title">{{ record.albumName || '会员分成' }}</p>
               <p class="detail-item__meta">
-                {{ typeLabel(record.incomeType) }} · {{ record.createTime }}
+                {{ typeLabel(record.incomeType) }}
+                <!-- 打赏收益让作者看到「谁打赏的」；打赏总额与到手金额不同，一并展示分账口径。
+                     历史打赏单在订单域可能查不到流水，此时不展示这一段，避免出现「来自未知用户」的噪音 -->
+                <template v-if="record.incomeType === 'reward' && (record.payerNickname || record.payerMemberId)">
+                  <!-- 打赏人可点进主页（与专辑/声音里的作者名同一去向）：
+                       只有拿到 payerMemberId 才生成链接，历史流水缺 memberId 时退回纯文本，避免死链 -->
+                  <span class="detail-item__payer"> · 来自
+                    <router-link
+                      v-if="record.payerMemberId"
+                      class="detail-item__payer-link"
+                      :to="{path: '/streamer/streamerDetail', query: {memberId: record.payerMemberId}}"
+                    >
+                      {{ record.payerNickname || `会员#${record.payerMemberId}` }}
+                    </router-link>
+                    <template v-else>{{ record.payerNickname }}</template>
+                  </span>
+                  <span v-if="Number(record.payerAmount) > 0" class="detail-item__payer-amount">
+                    · 打赏 ¥{{ money(record.payerAmount) }}
+                  </span>
+                </template>
+                <span> · {{ record.createTime }}</span>
               </p>
             </div>
             <div class="detail-item__right">
@@ -1267,6 +1287,27 @@ onMounted(async () => {
     margin: 0.14rem 0 0;
     font-size: 0.5rem;
     color: var(--text-secondary, #a6adbb);
+    /* 打赏会多出「来自 xx · 打赏 ¥x」两段，允许换行避免把小屏挤爆 */
+    line-height: 1.5;
+  }
+
+  &__payer {
+    color: #6b7280;
+  }
+
+  /* 打赏人做成可点链接：下划线 + 主题色，和正文灰色说明文字区分开，避免"看不出能点" */
+  &__payer-link {
+    color: #2f6fed;
+    text-decoration: none;
+    border-bottom: 1px solid rgba(47, 111, 237, 0.35);
+
+    &:active {
+      opacity: 0.7;
+    }
+  }
+
+  &__payer-amount {
+    color: #b08968;
   }
 
   &__right {

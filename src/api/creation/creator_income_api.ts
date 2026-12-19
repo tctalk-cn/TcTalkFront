@@ -46,6 +46,14 @@ export interface CreatorIncomeRecord {
     bizNo: string;
     settleDate?: string;
     createTime: string;
+    /** 打赏收益专用：打赏人会员ID（后端回填，其它收益类型为空） */
+    payerMemberId?: string | number;
+    /** 打赏收益专用：打赏人 uid */
+    payerUid?: string;
+    /** 打赏收益专用：打赏人昵称，用于展示「谁打赏的」 */
+    payerNickname?: string;
+    /** 打赏收益专用：该笔打赏的订单总额（分账前），用于对比作者到手金额 */
+    payerAmount?: string | number;
 }
 
 export interface CreatorIncomePage {

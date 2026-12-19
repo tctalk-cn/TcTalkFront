@@ -15,6 +15,11 @@
         <van-icon :name="auditTip.tone === 'reject' ? 'warning-o' : 'clock-o'"/>
         <span>{{ auditTip.text }}</span>
       </div>
+      <div v-if="focusMissing" class="album-focus-missing">
+        <van-icon name="info-o"/>
+        <span>消息对应的专辑已不在当前列表中（可能已被删除），请确认后再处理</span>
+        <van-icon name="cross" class="album-focus-missing__close" @click="focusMissing = false"/>
+      </div>
       <van-list
           v-model:loading="loading"
           :finished="finished"
@@ -22,31 +27,36 @@
           @load="loadAlbumData('load')"
       >
         <div class="album-list">
-          <AlbumItem
+          <div
               v-for="item in albumList"
               :key="item.id"
-              :id="item.id"
-              :name="item.name"
-              :cover-url="item.coverUrl"
-              :album-creator-member-id="item.creatorMemberId"
-              :creator-nickname="item.creatorNickname"
-              :fee-type="item.feeType"
-              :audit-status="item.auditStatus"
-              :frozen-reason="item.frozenReason"
-              :show-play-count="true"
-              :play-count="item.viewsCount"
-              :show-comment-count="true"
-              :comment-count="item.commentCount"
-              :show-like-count="true"
-              :like-count="item.recommendCount"
-              :show-subscription-count="true"
-              :subscription-count="item.subscriptionCount"
-              :update-time="item.updateTime"
-              :on-view-data="() => {router.push({path:'/creative/albumStatistic',query: {albumId: item.id,albumCreatorMemberId:item.creatorMemberId}})}"
-              :on-edit="() => goEdit(item)"
-              :on-share="() => openShare(item)"
-              :on-more="() => openMore(item)"
-          />
+              class="album-list__row"
+              :class="{'is-focus': isFocusAlbum(item.id)}"
+          >
+            <AlbumItem
+                :id="item.id"
+                :name="item.name"
+                :cover-url="item.coverUrl"
+                :album-creator-member-id="item.creatorMemberId"
+                :creator-nickname="item.creatorNickname"
+                :fee-type="item.feeType"
+                :audit-status="item.auditStatus"
+                :frozen-reason="item.frozenReason"
+                :show-play-count="true"
+                :play-count="item.viewsCount"
+                :show-comment-count="true"
+                :comment-count="item.commentCount"
+                :show-like-count="true"
+                :like-count="item.recommendCount"
+                :show-subscription-count="true"
+                :subscription-count="item.subscriptionCount"
+                :update-time="item.updateTime"
+                :on-view-data="() => {router.push({path:'/creative/albumStatistic',query: {albumId: item.id,albumCreatorMemberId:item.creatorMemberId}})}"
+                :on-edit="() => goEdit(item)"
+                :on-share="() => openShare(item)"
+                :on-more="() => openMore(item)"
+            />
+          </div>
         </div>
       </van-list>
     </van-pull-refresh>
@@ -97,16 +107,17 @@
   </div>
 </template>
 <script setup lang="ts">
-import {computed, ref} from "vue";
+import {computed, nextTick, ref, watch} from "vue";
 import {showConfirmDialog, showToast} from "vant";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {Album} from "@/models/album.ts";
-import {useRouter} from "vue-router";
+import {useRoute, useRouter} from "vue-router";
 import {Pages} from "@/router/pages";
 import AlbumItem from "@/views/creation/album/components/AlbumItem.vue";
 import PublishModes, {type PublishModeKey} from "@/views/creation/components/PublishModes.vue";
 
 const router = useRouter();
+const route = useRoute();
 const {loadAlbums, deleteAlbum} = useAlbumStore();
 
 const refreshing = ref(false);
@@ -130,6 +141,48 @@ const auditTip = computed(() => {
   }
   return null;
 });
+/**
+ * 从审核消息进来时带 ?focusAlbumId=xxx：把被处理的那张专辑滚到屏幕中间并高亮，
+ * 作者点消息的诉求就是"改哪张"，不该让他自己在一堆专辑里翻。
+ */
+const focusAlbumId = computed(() => String(route.query.focusAlbumId || ""));
+const isFocusAlbum = (id: string | number) => !!focusAlbumId.value && String(id) === focusAlbumId.value;
+const focusScrolled = ref(false);
+/** 目标专辑翻到底都没找到（多半已被删除）：给一句说明，不能让用户以为点了没反应 */
+const focusMissing = ref(false);
+/** 为定位目标专辑自动往后翻页的次数上限，防止列表异常时无限请求 */
+const focusLoadPages = ref(0);
+
+const scrollToFocusAlbum = async () => {
+  if (!focusAlbumId.value || focusScrolled.value) return;
+  if (!albumList.value.some(item => String(item.id) === focusAlbumId.value)) {
+    // 列表是分页的，目标专辑可能在后面几页：自动续拉，最多 10 页
+    if (!finished.value && focusLoadPages.value < 10) {
+      focusLoadPages.value += 1;
+      loading.value = true;
+      loadAlbumData('load');
+      return;
+    }
+    focusMissing.value = true;
+    return;
+  }
+  focusMissing.value = false;
+  await nextTick();
+  const el = document.querySelector(".album-list__row.is-focus");
+  if (el && typeof (el as HTMLElement).scrollIntoView === "function") {
+    (el as HTMLElement).scrollIntoView({block: "center", behavior: "smooth"});
+    focusScrolled.value = true;
+  }
+};
+
+// 已经在页内时再点另一条审核消息，路由复用同一组件、不会重新加载，这里补一次定位
+watch(focusAlbumId, () => {
+  focusScrolled.value = false;
+  focusMissing.value = false;
+  focusLoadPages.value = 0;
+  scrollToFocusAlbum();
+});
+
 // 加载专辑数据
 const loadAlbumData = async (type = 'refresh') => {
   if (type === 'refresh') {
@@ -156,6 +209,8 @@ const loadAlbumData = async (type = 'refresh') => {
     finished.value = true;
   }
   loading.value = false;
+  // 首屏加载完再定位：此时 DOM 才渲染出目标专辑
+  scrollToFocusAlbum();
 }
 
 // 刷新
@@ -166,6 +221,7 @@ const onRefresh = () => {
   loading.value = false;
   // 刷新
   refreshing.value = true;
+  focusScrolled.value = false;
   loadAlbumData();
 }
 
@@ -398,6 +454,25 @@ const onMoreSelect = async (action: { key: string }) => {
   }
 }
 
+/* 目标专辑找不到时的说明条：语气中性，不当作错误弹窗 */
+.album-focus-missing {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.6rem;
+  border-radius: 0.6rem;
+  background: #eef4ff;
+  color: #3b6fd4;
+  font-size: 0.75rem;
+  line-height: 1.5;
+
+  &__close {
+    margin-left: auto;
+    opacity: 0.6;
+  }
+}
+
 .album-audit-tip {
   display: flex;
   align-items: center;
@@ -428,6 +503,17 @@ const onMoreSelect = async (action: { key: string }) => {
   flex-direction: column;
   gap: 0.75rem;
   padding: 0.5rem 0 1rem;
+
+  /* 消息定位到的那张专辑：淡橙描边 + 轻微底色，比纯滚动更能说明"就是这张" */
+  &__row {
+    border-radius: 0.8rem;
+    transition: box-shadow 0.25s ease;
+
+    &.is-focus {
+      box-shadow: 0 0 0 2px rgba(238, 91, 63, 0.55);
+      background: #fff7f4;
+    }
+  }
 }
 
 .publish-pop {

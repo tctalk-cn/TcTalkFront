@@ -2,6 +2,25 @@
   <div class="album-tags">
     <section v-if="!showLoading">
       <HeaderTop head-title="编辑标签" go-back='true'></HeaderTop>
+      <!--已选汇总：选中态常驻可见，点 chip 即可取消-->
+      <section class="album-tags__card album-tags__selected">
+        <div class="selected-head">
+          <span class="selected-head__title">已选 {{ selectedChips.length }} 项</span>
+          <span class="selected-head__tip">可继续细分，也可直接确认</span>
+        </div>
+        <div class="selected-list" v-if="selectedChips.length">
+          <span
+              v-for="chip in selectedChips"
+              :key="chip.key"
+              class="selected-chip"
+              :class="{'selected-chip--fixed': chip.kind === 'cat'}"
+              @click="chip.kind !== 'cat' && removeChip(chip)"
+          >
+            {{ chip.label }}<van-icon v-if="chip.kind !== 'cat'" name="cross"/>
+          </span>
+        </div>
+        <p class="selected-empty" v-else>还没选标签，先从下面的「内容分类」选起</p>
+      </section>
       <!--自定义标签-->
       <section class="album-tags__card album-tags__custom">
         <div class="custom-tag-row">
@@ -128,11 +147,11 @@
         <div class="album-attribute-title">
           <span>{{ attribute.categoryAttribute.attributeName }}</span>
           <div class="album-attribute-more">
-            <span>最多选择{{ attribute.categoryAttribute.maxSelection }}个标签</span>
+            <span>已选 {{ countSelectedByAttribute(attribute.categoryAttribute.id) }}/{{ attribute.categoryAttribute.maxSelection || '不限' }}</span>
           </div>
         </div>
         <section>
-          <van-grid :column-num="5" :border="false">
+          <van-grid :column-num="4" :border="false">
             <van-grid-item v-for="(attributeValue,index) in attribute.attributeValues" :key="index"
                            style="--van-grid-item-content-background: transparent; --van-grid-item-content-padding: 0.2rem;">
               <van-button
@@ -152,11 +171,11 @@
         <div class="album-attribute-title">
           <span>{{ attribute.categoryAttribute.attributeName }}</span>
           <div class="album-attribute-more">
-            <span>最多选择{{ attribute.categoryAttribute.maxSelection }}个标签</span>
+            <span>已选 {{ countSelectedByAttribute(attribute.categoryAttribute.id) }}/{{ attribute.categoryAttribute.maxSelection || '不限' }}</span>
           </div>
         </div>
         <section>
-          <van-grid :column-num="5" :border="false">
+          <van-grid :column-num="4" :border="false">
             <van-grid-item v-for="(attributeValue,index) in attribute.attributeValues" :key="index"
                            style="--van-grid-item-content-background: transparent; --van-grid-item-content-padding: 0.2rem;">
               <van-button
@@ -176,11 +195,11 @@
         <div class="album-attribute-title">
           <span>{{ attribute.categoryAttribute.attributeName }}</span>
           <div class="album-attribute-more">
-            <span>最多选择{{ attribute.categoryAttribute.maxSelection }}个标签</span>
+            <span>已选 {{ countSelectedByAttribute(attribute.categoryAttribute.id) }}/{{ attribute.categoryAttribute.maxSelection || '不限' }}</span>
           </div>
         </div>
         <section>
-          <van-grid :column-num="5" :border="false">
+          <van-grid :column-num="4" :border="false">
             <van-grid-item v-for="(attributeValue,index) in attribute.attributeValues" :key="index"
                            style="--van-grid-item-content-background: transparent; --van-grid-item-content-padding: 0.2rem;">
               <van-button
@@ -200,11 +219,11 @@
         <div class="album-attribute-title">
           <span>{{ attribute.categoryAttribute.attributeName }}</span>
           <div class="album-attribute-more">
-            <span>最多选择{{ attribute.categoryAttribute.maxSelection }}个标签</span>
+            <span>已选 {{ countSelectedByAttribute(attribute.categoryAttribute.id) }}/{{ attribute.categoryAttribute.maxSelection || '不限' }}</span>
           </div>
         </div>
         <section>
-          <van-grid :column-num="5" :border="false">
+          <van-grid :column-num="4" :border="false">
             <van-grid-item v-for="(attributeValue,index) in attribute.attributeValues" :key="index"
                            style="--van-grid-item-content-background: transparent; --van-grid-item-content-padding: 0.2rem;">
               <van-button
@@ -224,7 +243,7 @@
         <div class="album-tag-title">
           <span>推荐</span>
           <div class="album-tag-more">
-            <span>最多选择六个标签</span>
+            <span>已选 {{ selectedTagIds.length + customTags.length }}/6 个</span>
           </div>
         </div>
         <section>
@@ -256,7 +275,7 @@ import Loading from "@/components/common/Loading.vue";
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {useRoute, useRouter} from "vue-router";
 import {Pages} from "@/router/pages.ts";
-import {onMounted, ref} from "vue";
+import {computed, onMounted, ref} from "vue";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {storeToRefs} from "pinia";
 import AlertTip from "@/components/common/AlertTip.vue";
@@ -286,7 +305,11 @@ const {
   tagNames,
   attrWithVals
 } = storeToRefs(useAlbumStore());
-const canConfirm = ref(false);
+/**
+ * 只要选了内容分类就允许确认：
+ * 原来只有一路点到没有子分类时才置 true，用户想在一级分类就收手会以为按钮坏了
+ */
+const canConfirm = computed(() => Boolean(draftAlbumInfo.value.categoryLevel1Id));
 const customerTag = ref();
 // 自定义标签（确认时并入 tagNames）
 const customTags = ref<string[]>([]);
@@ -355,10 +378,73 @@ const selectAttributeCount = new Map();
 // 被选中的属性
 const selectAttributeIdWithNames = new Map();
 
+/** 属性值跟着分类走：分类一变，之前选的属性可能已不在候选里，必须一起清掉，否则会提交无效标签 */
+const resetAttributeSelection = () => {
+  selectedAttributeValueIds.value = [];
+  selectedAttributeValueNames.value = [];
+  selectAttributeCount.clear();
+  selectAttributeIdWithNames.clear();
+};
+
+const isSameCategory = (current: any, next: any) => String(current ?? '') === String(next ?? '');
+
 onMounted(async () => {
   showLoading.value = false;
   categoryLevel1.value = await getCategoryByChannel(route.query.channelId as string, "0");
+  await restoreSelections();
 })
+
+/**
+ * 二次进入本页时还原上次的选中态（创建页 ↔ 标签页经常来回切）。
+ * 不还原的话页面是空的，用户一按「确认」就会把已选标签和属性全清掉。
+ */
+const restoreSelections = async () => {
+  const draft = draftAlbumInfo.value;
+  if (!draft.categoryLevel1Id) {
+    return;
+  }
+  // 逐级重放，重建「二级/三级/四级候选列表 + 已选层级名称」
+  const level2Id = draft.categoryLevel2Id;
+  const level3Id = draft.categoryLevel3Id;
+  const level4Id = draft.categoryLevel4Id;
+  await selectCategoryLevel1(draft.categoryLevel1Id, draft.categoryLevel1Name);
+  if (level2Id) {
+    await selectCategoryLevel2(level2Id, draft.categoryLevel2Name);
+  }
+  if (level2Id && level3Id) {
+    await selectCategoryLevel3(level3Id, draft.categoryLevel3Name);
+  }
+  if (level3Id && level4Id) {
+    await selectCategoryLevel4(level4Id, draft.categoryLevel4Name);
+  }
+  restoreSelectedTagsAndAttrs();
+};
+
+const restoreSelectedTagsAndAttrs = () => {
+  resetAttributeSelection();
+  (attrWithVals.value || []).forEach((value: any) => {
+    if (!value?.attributeValueId) {
+      return;
+    }
+    selectedAttributeValueIds.value.push(value.attributeValueId);
+    selectedAttributeValueNames.value.push(value.attributeValueName);
+    selectAttributeIdWithNames.set(value.attributeValueId, `${value.attributeId}:${value.attributeName}`);
+    selectAttributeCount.set(value.attributeId, (selectAttributeCount.get(value.attributeId) || 0) + 1);
+  });
+  selectedTagIds.value = [];
+  selectedTagNames.value = [];
+  customTags.value = [];
+  const ids = tagIds.value || [];
+  (tagNames.value || []).forEach((name: string, index: number) => {
+    // confirm 里标签名是「推荐标签 + 自定义标签」拼接的，前 ids.length 个能对上 id，其余按自定义处理
+    if (index < ids.length && ids[index]) {
+      selectedTagIds.value.push(ids[index]);
+      selectedTagNames.value.push(name);
+    } else {
+      customTags.value.push(name);
+    }
+  });
+};
 
 /**
  * 一级分类选择
@@ -366,11 +452,11 @@ onMounted(async () => {
  * @param chooseCategoryLevel1Name 一级分类名称
  */
 const selectCategoryLevel1 = async (chooseCategoryLevel1Id: string, chooseCategoryLevel1Name: string) => {
+  const switched = !isSameCategory(selectedLevel1CategoryId.value, chooseCategoryLevel1Id);
   draftAlbumInfo.value.categoryLevel1Id = chooseCategoryLevel1Id;
   draftAlbumInfo.value.categoryLevel1Name = chooseCategoryLevel1Name;
   selectedLevel1CategoryId.value = chooseCategoryLevel1Id;
   // 切换分类时先收起下级列表并清空选中态，避免残留上一次的分类数据
-  canConfirm.value = false;
   selectedLevel2CategoryId.value = null;
   selectedLevel3CategoryId.value = null;
   selectedLevel4CategoryId.value = null;
@@ -380,21 +466,6 @@ const selectCategoryLevel1 = async (chooseCategoryLevel1Id: string, chooseCatego
   showCategoryLevel2.value = false;
   showCategoryLevel3.value = false;
   showCategoryLevel4.value = false;
-  // 查找对应的二级分类信息
-  let categoryLevel2List = await getCategoryByChannel(route.query.channelId as string, chooseCategoryLevel1Id);
-  if (categoryLevel2List.length > 0) {
-    categoryLevel2.value = categoryLevel2List;
-    showCategoryLevel2.value = true;
-  } else {
-    // 没有子分类时就可以提交确认了
-    canConfirm.value = true;
-  }
-  // 查找分类关联的属性信息
-  categoryLevel1AttributeWithValues.value = await getCategoryAttributesWithValueByCategoryId(chooseCategoryLevel1Id);
-
-  tags.value = await getTagsByCategory(chooseCategoryLevel1Id);
-  showTags.value = true;
-
   // 点击一级分类后，需要把此层级下的数据清空
   draftAlbumInfo.value.categoryLevel2Id = null;
   draftAlbumInfo.value.categoryLevel2Name = null;
@@ -402,11 +473,23 @@ const selectCategoryLevel1 = async (chooseCategoryLevel1Id: string, chooseCatego
   draftAlbumInfo.value.categoryLevel3Name = null;
   draftAlbumInfo.value.categoryLevel4Id = null;
   draftAlbumInfo.value.categoryLevel4Name = null;
-  // 把此级别下展示框隐藏
-  showCategoryLevel3.value = false;
-  showCategoryLevel4.value = false;
-  selectedTagIds.value = [];
-  selectedTagNames.value = [];
+  // 只有真的换了一级分类才清标签与属性：原来重复点同一个分类也会被清空，刚选好的标签莫名消失
+  if (switched) {
+    selectedTagIds.value = [];
+    selectedTagNames.value = [];
+    resetAttributeSelection();
+  }
+  // 查找对应的二级分类信息
+  let categoryLevel2List = await getCategoryByChannel(route.query.channelId as string, chooseCategoryLevel1Id);
+  if (categoryLevel2List.length > 0) {
+    categoryLevel2.value = categoryLevel2List;
+    showCategoryLevel2.value = true;
+  }
+  // 查找分类关联的属性信息
+  categoryLevel1AttributeWithValues.value = await getCategoryAttributesWithValueByCategoryId(chooseCategoryLevel1Id);
+
+  tags.value = await getTagsByCategory(chooseCategoryLevel1Id);
+  showTags.value = true;
 }
 
 /**
@@ -415,34 +498,32 @@ const selectCategoryLevel1 = async (chooseCategoryLevel1Id: string, chooseCatego
  * @param chooseCategoryLevel2Name 二级分类名称
  */
 const selectCategoryLevel2 = async (chooseCategoryLevel2Id: string, chooseCategoryLevel2Name: string) => {
+  const switched = !isSameCategory(selectedLevel2CategoryId.value, chooseCategoryLevel2Id);
   draftAlbumInfo.value.categoryLevel2Id = chooseCategoryLevel2Id;
   draftAlbumInfo.value.categoryLevel2Name = chooseCategoryLevel2Name;
   selectedLevel2CategoryId.value = chooseCategoryLevel2Id;
   // 切换二级分类时先收起三级、四级列表
-  canConfirm.value = false;
   selectedLevel3CategoryId.value = null;
   selectedLevel4CategoryId.value = null;
   categoryLevel3.value = [];
   categoryLevel4.value = [];
   showCategoryLevel3.value = false;
   showCategoryLevel4.value = false;
-  let categoryLevels = await getChildrenCategoryByChannel(route.query.channelId as string, chooseCategoryLevel2Id);
-  if (categoryLevels.length > 0) {
-    categoryLevel3.value = categoryLevels;
-    showCategoryLevel3.value = true;
-  } else {
-    // 没有子分类时就可以提交确认了
-    canConfirm.value = true;
-  }
-  // 查找分类管来呢的属性
-  categoryLevel2AttributeWithValues.value = await getCategoryAttributesWithValueByCategoryId(chooseCategoryLevel2Id);
   // 点击二级分类后，需要把此层级下的数据清空
   draftAlbumInfo.value.categoryLevel3Id = null;
   draftAlbumInfo.value.categoryLevel3Name = null;
   draftAlbumInfo.value.categoryLevel4Id = null;
   draftAlbumInfo.value.categoryLevel4Name = null;
-  // 把此级别下展示框隐藏
-  showCategoryLevel4.value = false;
+  if (switched) {
+    resetAttributeSelection();
+  }
+  let categoryLevels = await getChildrenCategoryByChannel(route.query.channelId as string, chooseCategoryLevel2Id);
+  if (categoryLevels.length > 0) {
+    categoryLevel3.value = categoryLevels;
+    showCategoryLevel3.value = true;
+  }
+  // 查找分类关联的属性
+  categoryLevel2AttributeWithValues.value = await getCategoryAttributesWithValueByCategoryId(chooseCategoryLevel2Id);
 }
 
 /**
@@ -451,28 +532,28 @@ const selectCategoryLevel2 = async (chooseCategoryLevel2Id: string, chooseCatego
  * @param chooseCategoryLevel3Name 三级分类名称
  */
 const selectCategoryLevel3 = async (chooseCategoryLevel3Id: string, chooseCategoryLevel3Name: string) => {
+  const switched = !isSameCategory(selectedLevel3CategoryId.value, chooseCategoryLevel3Id);
   draftAlbumInfo.value.categoryLevel3Id = chooseCategoryLevel3Id;
   draftAlbumInfo.value.categoryLevel3Name = chooseCategoryLevel3Name;
   selectedLevel3CategoryId.value = chooseCategoryLevel3Id;
   // 切换三级分类时先收起四级列表
-  canConfirm.value = false;
   selectedLevel4CategoryId.value = null;
   categoryLevel4.value = [];
   showCategoryLevel4.value = false;
+  // 点击三级分类后，需要把此层级下的数据清空
+  draftAlbumInfo.value.categoryLevel4Id = null;
+  draftAlbumInfo.value.categoryLevel4Name = null;
+  if (switched) {
+    resetAttributeSelection();
+  }
   // 查找对应的三级分类信息
   let categoryLevel4List = await getChildrenCategoryByChannel(route.query.channelId as string, chooseCategoryLevel3Id);
   if (categoryLevel4List.length > 0) {
     categoryLevel4.value = categoryLevel4List;
     showCategoryLevel4.value = true;
-  } else {
-    // 没有子分类时就可以提交确认了
-    canConfirm.value = true;
   }
   // 查找分类关联的属性信息
   categoryLevel3AttributeWithValues.value = await getCategoryAttributesWithValueByCategoryId(chooseCategoryLevel3Id);
-  // 点击三级分类后，需要把此层级下的数据清空
-  draftAlbumInfo.value.categoryLevel4Id = null;
-  draftAlbumInfo.value.categoryLevel4Name = null;
 }
 
 /**
@@ -481,14 +562,14 @@ const selectCategoryLevel3 = async (chooseCategoryLevel3Id: string, chooseCatego
  * @param chooseCategoryLevel4Name 四级分类名称
  */
 const selectCategoryLevel4 = async (chooseCategoryLevel4Id: string, chooseCategoryLevel4Name: string) => {
+  const switched = !isSameCategory(selectedLevel4CategoryId.value, chooseCategoryLevel4Id);
   draftAlbumInfo.value.categoryLevel4Id = chooseCategoryLevel4Id;
   draftAlbumInfo.value.categoryLevel4Name = chooseCategoryLevel4Name;
   selectedLevel4CategoryId.value = chooseCategoryLevel4Id;
+  if (switched) {
+    resetAttributeSelection();
+  }
   categoryLevel4AttributeWithValues.value = await getCategoryAttributesWithValueByCategoryId(chooseCategoryLevel4Id);
-  // 四级分类算作标签的一部分
-  selectAttribute(chooseCategoryLevel4Id, chooseCategoryLevel4Name, chooseCategoryLevel4Id, chooseCategoryLevel4Name, 1);
-  // 没有子分类时就可以提交确认了
-  canConfirm.value = true;
 }
 
 const isSelected = (tagId: string) => {
@@ -549,6 +630,79 @@ const selectAttribute = (attributeValueId: string, attributeValueName: string, a
     selectAttributeIdWithNames.set(attributeValueId, attributeId + ":" + attributeName);
   }
 }
+
+/**
+ * 已选汇总：把「分类层级 + 属性 + 标签」摊平成 chips。
+ * 之前选中态只体现在各个分组按钮的颜色上，页面一长就看不到自己选了什么，容易漏选或重复选。
+ */
+interface SelectedChip {
+  key: string;
+  label: string;
+  kind: 'cat' | 'attr' | 'tag' | 'custom';
+  value: string;
+  index?: number;
+}
+
+const selectedChips = computed<SelectedChip[]>(() => {
+  const chips: SelectedChip[] = [];
+  const draft = draftAlbumInfo.value;
+  const categories: Array<[string, any]> = [
+    ['categoryLevel1Name', draft.categoryLevel1Name],
+    ['categoryLevel2Name', draft.categoryLevel2Name],
+    ['categoryLevel3Name', draft.categoryLevel3Name],
+    ['categoryLevel4Name', draft.categoryLevel4Name],
+  ];
+  categories.forEach(([key, name]) => {
+    if (name) {
+      chips.push({key: `cat-${key}`, label: String(name), kind: 'cat', value: String(name)});
+    }
+  });
+  selectedAttributeValueIds.value.forEach((id: string, index: number) => {
+    chips.push({
+      key: `attr-${id}`,
+      label: selectedAttributeValueNames.value[index] || String(id),
+      kind: 'attr',
+      value: String(id),
+    });
+  });
+  selectedTagIds.value.forEach((id: string, index: number) => {
+    chips.push({
+      key: `tag-${id}`,
+      label: selectedTagNames.value[index] || String(id),
+      kind: 'tag',
+      value: String(id),
+    });
+  });
+  customTags.value.forEach((name: string, index: number) => {
+    chips.push({key: `custom-${index}-${name}`, label: name, kind: 'custom', value: name, index});
+  });
+  return chips;
+});
+
+/** 每个属性组已选多少个（用于「已选 n/max」提示）。Map 非响应式，靠已选数组触发重算 */
+const countSelectedByAttribute = (attributeId: string) => {
+  return selectedAttributeValueIds.value.filter((valueId: string) => {
+    const attrIdWithName = selectAttributeIdWithNames.get(valueId) || '';
+    return attrIdWithName.split(':')[0] === String(attributeId);
+  }).length;
+};
+
+/** 去掉一个已选 chip：分类不支持在此删除（会牵动下级候选列表），到对应分组点掉即可 */
+const removeChip = (chip: SelectedChip) => {
+  if (chip.kind === 'attr') {
+    const attrIdWithName = selectAttributeIdWithNames.get(chip.value) || '';
+    const [attributeId, attributeName] = attrIdWithName.split(':');
+    selectAttribute(chip.value, chip.label, attributeId, attributeName, 1);
+    return;
+  }
+  if (chip.kind === 'tag') {
+    selectTag(chip.value, chip.label);
+    return;
+  }
+  if (chip.kind === 'custom' && typeof chip.index === 'number') {
+    removeCustomerTag(chip.index);
+  }
+};
 
 const confirm = () => {
   // 推荐标签 + 自定义标签一起回填
@@ -620,6 +774,74 @@ const confirm = () => {
 
   &__custom {
     padding: 0.6rem 0.9rem;
+  }
+
+  // 已选汇总条：常驻在顶部，白卡 + 实心小 chip，和下方“待选”按钮的浅底胶囊形成对比
+  &__selected {
+    padding: 0.6rem 0.9rem 0.5rem;
+    // 吸顶：滚动到下半页时仍能看到自己选了什么
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background-color: #fff;
+  }
+
+  .selected-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+
+    &__title {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--ac-text);
+    }
+
+    &__tip {
+      font-size: 0.58rem;
+      color: var(--ac-text-sub);
+    }
+  }
+
+  .selected-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    padding-top: 0.45rem;
+  }
+
+  .selected-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.14rem;
+    padding: 0.16rem 0.42rem 0.16rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.6rem;
+    line-height: 1.5;
+    color: var(--ac-primary);
+    background-color: rgba(247, 91, 82, 0.09);
+    border: 1px solid rgba(247, 91, 82, 0.22);
+
+    .van-icon {
+      font-size: 0.56rem;
+      color: rgba(238, 91, 63, 0.75);
+    }
+
+    // 分类层级只展示不可点删除：删掉一级会让下级候选全部失效
+    &--fixed {
+      padding-right: 0.5rem;
+      color: #5b6472;
+      background-color: var(--ac-inset-bg);
+      border-color: #e8edf4;
+      cursor: default;
+    }
+  }
+
+  .selected-empty {
+    margin: 0.4rem 0 0;
+    font-size: 0.6rem;
+    color: var(--ac-text-placeholder);
   }
 
   // 分组标题行

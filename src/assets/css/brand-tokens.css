@@ -31,6 +31,18 @@ html:root {
   --van-dropdown-menu-title-active-text-color: var(--dress-brand-500, #ee5b3f);
   --van-pagination-desc-color: #4e5461;
 
+  /* 回到顶部按钮：vant 默认是蓝色实心圆 + bottom:40px，
+     ① 蓝色不在品牌色体系里，会在浅色卡片上突兀地"冒"出来；
+     ② bottom 40px 小于 TabBar 高度（50px + 安全区），按钮会压住 TabBar 顶边。
+     这里统一改成白底 + 品牌色箭头，并抬到 TabBar 之上。 */
+  --van-back-top-size: 36px;
+  --van-back-top-right: 14px;
+  --van-back-top-bottom: calc(50px + 14px + env(safe-area-inset-bottom, 0px));
+  --van-back-top-icon-size: 16px;
+  --van-back-top-background: rgba(255, 255, 255, 0.96);
+  --van-back-top-text-color: var(--dress-brand-500, #ee5b3f);
+  --van-back-top-z-index: 98;
+
   /* 功能色（只在这些语义里出现），不随装扮变化 */
   --van-danger-color: #f04438;
   --van-warning-color: #f79009;
@@ -41,6 +53,13 @@ html:root {
   --van-text-color-2: #7b828e;
   --van-nav-bar-icon-color: #1f2329;
   --van-nav-bar-text-color: #1f2329;
+}
+
+/* 回到顶部：白底圆钮在白色信息流上需要一圈描边 + 阴影才立得住，
+   vant 自带的 0 2px 8px rgba(0,0,0,.12) 在浅底上几乎看不见 */
+.van-back-top {
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
 }
 
 /* van-search：全局 input{width:100%} 会把输入框顶到左侧放大镜上，统一回到 flex 流 */

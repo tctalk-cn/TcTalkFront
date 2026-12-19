@@ -32,3 +32,34 @@ export async function useCreateRewardOrder(params: CreateRewardOrderParams) {
         data: OrderDTO
     }>("/oms_api/order/reward/create", params);
 }
+
+/** 一条打赏记录（只含已支付成功的流水） */
+export interface RewardRecord {
+    /** 打赏人会员ID */
+    memberId?: string | number;
+    /** 打赏人昵称 */
+    nickname?: string;
+    /** 打赏人 UID（跳转主页用） */
+    uid?: string;
+    /** 打赏金额（元） */
+    amount?: string | number;
+    /** 打赏时间，yyyy-MM-dd HH:mm */
+    createTime?: string;
+}
+
+/**
+ * 声音详情页「打赏记录」：按专辑/声音查已支付成功的打赏流水。
+ *
+ * mediaId 为空时按专辑维度汇总；两者都为空后端返回空列表（不做全站榜单）。
+ */
+export async function useRewardRecords(params: { albumId?: string | number; mediaId?: string | number; limit?: number }) {
+    const query = new URLSearchParams();
+    if (params.albumId) query.append("albumId", String(params.albumId));
+    if (params.mediaId) query.append("mediaId", String(params.mediaId));
+    query.append("limit", String(params.limit || 20));
+    return await http.get<{
+        code: string,
+        message: string,
+        data: { records: RewardRecord[]; totalCount: number; totalAmount: string | number }
+    }>(`/oms_api/oms/reward/list?${query.toString()}`);
+}
