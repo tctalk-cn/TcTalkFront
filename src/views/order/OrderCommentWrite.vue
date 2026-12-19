@@ -51,18 +51,26 @@ const submitComment = async () => {
     return;
   }
 
-  const res = await addTransactionComment({
-    orderId,
-    ownerMemberId,
-    commentContent: commentContent.value,
-    commentLocation: "深圳南山区",
-    commentCity: "深圳",
-    commentSource: "H5",
-    commentScore: rating.value,
-    deviceId:'device_123456',
-  });
+  let res: any = null;
+  try {
+    res = await addTransactionComment({
+      orderId,
+      ownerMemberId,
+      commentContent: commentContent.value,
+      commentLocation: "深圳南山区",
+      commentCity: "深圳",
+      commentSource: "H5",
+      commentScore: rating.value,
+      deviceId: 'device_123456',
+    });
+  } catch (err: any) {
+    // HTTP 非 2xx 会被 http 封装 reject，这里吞掉堆栈，只把后端文案透给用户
+    showToast({message: err?.message || '评论提交失败，请稍后重试', duration: 2000});
+    return;
+  }
 
-  if (res?.code === '200') {
+  // 后端 CommonResult.code 是数字（200），不要拿字符串比较，否则成功也会走失败分支
+  if (Number(res?.code) === 200) {
 
     // 1. 提示用户
     showToast({ message: '评论成功', duration: 1000 });

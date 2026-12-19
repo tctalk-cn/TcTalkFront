@@ -361,6 +361,12 @@ export class VipOrderDTO {
     productName: string;
 
     /**
+     * 主单商品图（oms_order.order_img_url：下单时写入的 SPU/SKU 封面快照）
+     * 历史订单明细 skuImgUrl 可能是空串，展示时用它兜底
+     */
+    orderImgUrl?: string;
+
+    /**
      * 产品描述
      */
     productDesc: string;
@@ -471,4 +477,39 @@ export class VipOrderDTO {
      * vip信息
      */
     orderVipExtDTO: OrderVipExtDTO;
+
+    /**
+     * 书籍形态：EBOOK 电子书 / PAPER 纸质书；非书籍订单为空
+     */
+    bookFormat?: string;
+
+    /**
+     * 收货人（仅纸质书）
+     */
+    receiverName?: string;
+
+    /**
+     * 收货手机号（仅纸质书）
+     */
+    receiverPhone?: string;
+
+    /**
+     * 收货地址全文（仅纸质书）
+     */
+    receiverAddress?: string;
+
+    /**
+     * 发货状态：0待发货 1已发货 2已签收
+     */
+    deliveryStatus?: number;
+
+    /**
+     * 物流公司
+     */
+    logisticsCompany?: string;
+
+    /**
+     * 运单号
+     */
+    logisticsNo?: string;
 }

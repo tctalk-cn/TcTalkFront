@@ -445,6 +445,7 @@ import {useAlbumStore} from '@/stores/album_store.ts'
 import {useNumberFormat} from '@/utils/number.ts'
 import {formatDate} from '@/utils/date.ts'
 import {openCashier, watchPaymentReturn} from '@/utils/pay.ts'
+import {cacheAudioFromUrl, hasOfflineTrack} from '@/utils/offline_cache'
 import {useQueryAlbum} from '@/api/creation/album_api.ts'
 import AlbumPaywallSheet from '@/components/paywall/AlbumPaywallSheet.vue'
 import type {AlbumPlayAuth} from '@/models/charge.ts'
@@ -1044,13 +1045,65 @@ const handleMinimize = () => {
   }
 }
 
-const handleDownload = () => {
+// 下载 = 存进浏览器 IndexedDB（我的 - 离线缓存 可查看/删除），不是简单扔个 a 标签
+const downloading = ref(false)
+
+/** Vant4 的 loading toast 实例改文案：优先用 setMessage，老版本兜底改 message */
+const updateLoadingText = (toast: any, text: string) => {
+  if (!toast) return
+  if (typeof toast.setMessage === 'function') toast.setMessage(text)
+  else toast.message = text
+}
+
+const handleDownload = async () => {
   if (isLocked.value) {
     showPaywall.value = true
     return
   }
   if (!audioSrc.value) {
     showToast('暂无可下载的音源')
+    return
+  }
+  if (downloading.value) return
+  // HLS 是分段索引（m3u8），存下来也播不了，直接说明原因比存个坏文件好
+  if (/\.m3u8(\?|$)/i.test(audioSrc.value)) {
+    showToast('该音源仅支持在线播放，暂无离线缓存版本')
+    return
+  }
+  const offlineId = String(media.value?.id || mediaId.value || '')
+  if (offlineId && await hasOfflineTrack(offlineId)) {
+    showToast('已在离线缓存中，可在「我的 - 离线缓存」查看')
+    return
+  }
+  downloading.value = true
+  const loading = showLoadingToast({message: '正在缓存 0%', forbidClick: true, duration: 0})
+  try {
+    await cacheAudioFromUrl({
+      mediaId: offlineId,
+      albumId: String(albumId.value || media.value?.albumId || ''),
+      creatorMemberId: String(creatorMemberId.value || ''),
+      title: media.value?.title || '未命名音频',
+      cover: coverUrl.value,
+      creator: media.value?.creatorNickname || '',
+      duration: (Number(media.value?.durationInMs) || 0) / 1000,
+    }, audioSrc.value, (ratio) => {
+      updateLoadingText(loading, `正在缓存 ${Math.round(ratio * 100)}%`)
+    })
+    closeToast()
+    showToast('已加入离线缓存，可在「我的 - 离线缓存」收听')
+  } catch (e: any) {
+    closeToast()
+    // 音源跨域被拒/网络异常时退回浏览器原生下载，至少让用户拿到文件
+    withFallbackDownload(e?.message)
+  } finally {
+    downloading.value = false
+  }
+}
+
+/** 兜底：浏览器原生下载（不落 IndexedDB，无法在离线缓存页管理） */
+const withFallbackDownload = (message?: string) => {
+  if (!audioSrc.value) {
+    showToast(message || '缓存失败，请稍后重试')
     return
   }
   const link = document.createElement('a')
@@ -1060,7 +1113,7 @@ const handleDownload = () => {
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
-  showToast('已开始下载，若被浏览器拦截请长按音源另存')
+  showToast('无法存入离线缓存，已转为浏览器下载')
 }
 
 const handleShare = async () => {

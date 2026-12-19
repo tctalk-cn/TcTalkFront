@@ -15,14 +15,8 @@
           <div class="content-wrapper">
             <div class="header">
               <div class="name">{{ item.commentNickname }}</div>
-              <div class="level">{{ item.commentMemberLevelName }}</div>
-              <van-tag color="#FF69B4"
-                       style="font-size: 0.6rem;
-                     display: inline-block;
-                     margin-left: 0.2rem"
-                       v-if="item.commentMemberId===mediaCreatorMemberId">
-                作者
-              </van-tag>
+              <div class="level" v-if="item.commentMemberLevelName">{{ item.commentMemberLevelName }}</div>
+              <span class="badge-author" v-if="item.commentMemberId===mediaCreatorMemberId">作者</span>
             </div>
             <div class="info">
               日期：{{ formatDateTime(item.createTime, "yyyy-MM-dd HH:mm") }}
@@ -58,22 +52,26 @@
             </div>
             <!-- 子评论列表 -->
             <div class="sub-comments" v-if="item.replies && item.replies.length > 0">
+              <div class="sub-comments__head">
+                <van-icon name="chat-o"/>
+                <span>全部回复</span>
+                <em v-if="item.commentCount">{{ item.commentCount }}</em>
+              </div>
               <div v-for="(reply, replyIndex) in item.replies" :key="replyIndex" class="sub-comment">
-                <router-link :to="reply.relayMemberId===mediaCreatorMemberId?'/creative/center':'/otherProfile'"
-                             class="sub-name">
-                  {{ reply.relayNickname }}
-                  <van-tag color="#FF69B4"
-                           style="font-size: 0.4rem;
-                                 display: inline-block;
-                                  margin-left: 0.2rem"
-                           v-if="reply.relayMemberId===mediaCreatorMemberId">作者
-                  </van-tag>
-                </router-link>
+                <div class="sub-comment__meta">
+                  <router-link :to="reply.relayMemberId===mediaCreatorMemberId?'/creative/center':'/otherProfile'"
+                               class="sub-name">
+                    {{ reply.relayNickname }}
+                  </router-link>
+                  <span class="badge-author" v-if="reply.relayMemberId===mediaCreatorMemberId">作者</span>
+                </div>
                 <div class="sub-content">
                   <van-text-ellipsis :content="reply.replayContent" expand-text="展开" collapse-text="收起" rows="3"/>
                 </div>
               </div>
-              <router-link to="/replaylist" class="sub-total" v-if="item.commentCount>3">共{{ item.commentCount }}条回复&nbsp;&gt;
+              <router-link to="/replaylist" class="sub-total" v-if="item.commentCount>3">
+                查看全部 {{ item.commentCount }} 条回复
+                <van-icon name="arrow"/>
               </router-link>
             </div>
           </div>
@@ -282,22 +280,27 @@ const previewImages = (urls: string[], index: number) => {
 
 </script>
 <style lang="scss" scoped>
+/* 本项目 1rem = 16px，统一用 px：主评论正文 14px、子回复 13px、辅助 11.5~12px */
 .comment-list-container {
   height: 100%;
-  margin-bottom: 2rem;
+  margin-bottom: 16px;
 
   .comment-msg {
     display: flex;
     flex-direction: row; // 将布局改为水平
     align-items: flex-start;
-    padding: 1rem 0.5rem;
-    border-bottom: 1px solid #ebebeb;
+    margin: 0 12px 10px;
+    padding: 14px;
+    background: #fff;
+    border: 1px solid #eceef2;
+    border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(17, 35, 60, 0.05);
 
     .avatar {
-      width: 2rem;
-      height: 2rem;
+      width: 36px;
+      height: 36px;
       border-radius: 50%;
-      background-color: #dddddd;
+      background-color: #eef1f5;
       overflow: hidden;
       flex-shrink: 0; // 保持头像大小不变
 
@@ -310,56 +313,75 @@ const previewImages = (urls: string[], index: number) => {
     }
 
     .content-wrapper {
-      margin-left: 0.8rem; // 设置右侧内容距离头像的间距
+      margin-left: 10px; // 设置右侧内容距离头像的间距
       flex: 1;
+      min-width: 0;
 
       .header {
         display: flex;
         align-items: center;
+        gap: 6px;
+        overflow: hidden;
 
         .name {
-          color: #333;
-          font-size: 0.9rem;
-          margin-right: 0.2rem;
+          color: #1f2329;
+          font-size: 14px;
+          font-weight: 600;
+          max-width: 60%;
+          overflow: hidden;
+          white-space: nowrap;
+          text-overflow: ellipsis;
         }
 
         .level {
-          color: #666;
-          font-size: 0.4rem;
-          margin-right: 0.2rem;
+          flex: none;
+          padding: 0 6px;
+          border-radius: 5px;
+          background: #f6f7f9;
+          border: 1px solid #eceef2;
+          color: #b08d57;
+          font-size: 11px;
+          line-height: 1.7;
         }
+      }
 
-        .van-tag {
-          font-size: 0.7rem;
-          margin-left: 0.2rem;
-          display: inline-block;
-        }
+      /* 作者标：主评论与子回复共用 */
+      .badge-author {
+        flex: none;
+        padding: 0 6px;
+        border-radius: 5px;
+        background: #fff1ea;
+        color: #ee5b3f;
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1.7;
       }
 
       .info {
-        color: #999;
-        font-size: 0.75rem;
-        margin-top: 0.3rem;
+        margin-top: 5px;
+        color: #9aa0a8;
+        font-size: 11.5px;
       }
 
       .content {
-        margin-top: 0.3rem;
-        color: #333;
-        line-height: 1.5;
-        font-size: 0.9rem;
+        margin-top: 8px;
+        color: #303540;
+        line-height: 1.7;
+        font-size: 14px;
+        word-break: break-word;
       }
 
       .comment-images {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.3rem;
-        margin-top: 0.4rem;
+        gap: 6px;
+        margin-top: 8px;
 
         &__item {
-          width: 4.2rem;
-          height: 4.2rem;
+          width: 78px;
+          height: 78px;
           object-fit: cover;
-          border-radius: 0.4rem;
+          border-radius: 10px;
           background: #f4f5f8;
           cursor: zoom-in;
         }
@@ -368,52 +390,112 @@ const previewImages = (urls: string[], index: number) => {
       .actions {
         display: flex;
         align-items: center;
-        margin-top: 0.5rem;
+        gap: 22px;
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid #f4f5f7;
 
         .icon {
-          margin-right: 1rem;
-          display: flex;
+          display: inline-flex;
           align-items: center;
-          color: #999;
-          font-size: 0.8rem;
+          color: #9aa0a8;
+          font-size: 14px;
+          -webkit-tap-highlight-color: transparent;
 
           span {
-            margin-left: 0.2rem;
+            margin-left: 4px;
+            font-size: 12px;
+          }
+
+          &:active {
+            color: #ee5b3f;
           }
         }
       }
 
+      /* 子回复区：浅灰卡片 + 头部计数 + 逐条虚线分隔 */
       .sub-comments {
-        background-color: #f9f9f9;
-        padding: 0.5rem;
-        border-radius: 0.2rem;
-        margin-top: 0.5rem;
+        margin-top: 12px;
+        padding: 12px;
+        background: #f7f8fa;
+        border-radius: 10px;
+
+        &__head {
+          display: flex;
+          align-items: center;
+          gap: 5px;
+          padding-bottom: 9px;
+          margin-bottom: 10px;
+          border-bottom: 1px dashed #e4e7ec;
+          color: #8b929e;
+          font-size: 11.5px;
+          font-weight: 600;
+
+          .van-icon {
+            font-size: 12px;
+          }
+
+          em {
+            font-style: normal;
+            color: #ee5b3f;
+          }
+        }
 
         .sub-comment {
-          align-items: center;
-          margin-bottom: 0.4rem;
-          font-size: 0.8rem;
+          padding-bottom: 10px;
+          margin-bottom: 10px;
+          border-bottom: 1px dashed #e9ebef;
+
+          &:last-of-type {
+            padding-bottom: 0;
+            margin-bottom: 0;
+            border-bottom: none;
+          }
+
+          &__meta {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            overflow: hidden;
+          }
 
           .sub-name {
-            color: #1e90ff;
+            color: #3b6fb6;
+            font-size: 12.5px;
+            font-weight: 600;
             text-decoration: none;
+            max-width: 70%;
+            overflow: hidden;
             white-space: nowrap;
-            margin-right: 0.2rem;
+            text-overflow: ellipsis;
           }
 
           .sub-content {
-            font-size: 0.85rem;
-            margin-top: 0.3rem;
-            color: #333;
-            line-height: 1rem;
+            margin-top: 4px;
+            color: #4e5461;
+            font-size: 13px;
+            line-height: 1.65;
+
+            :deep(.van-text-ellipsis__action) {
+              color: #ee5b3f;
+              font-size: 12.5px;
+            }
           }
         }
 
         .sub-total {
-          color: #1e90ff;
-          font-size: 0.85rem;
-          margin-top: 0.4rem;
-          display: inline-block;
+          display: inline-flex;
+          align-items: center;
+          gap: 2px;
+          margin-top: 10px;
+          color: #3b6fb6;
+          font-size: 12.5px;
+          font-weight: 600;
+          text-decoration: none;
+
+          .van-icon {
+            font-size: 11px;
+          }
         }
       }
     }
@@ -427,8 +509,8 @@ const previewImages = (urls: string[], index: number) => {
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 0 0.3rem;
+    gap: 8px;
+    padding: 8px 12px 10px;
     background-color: #fff;
     box-shadow: 0 -4px 10px rgba(23, 28, 38, 0.04);
   }
@@ -436,15 +518,15 @@ const previewImages = (urls: string[], index: number) => {
   .comment-trigger {
     flex: 1;
     min-width: 0;
-    height: 2.15rem;
+    height: 38px;
     display: flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0 0.85rem;
-    border-radius: 1.1rem;
+    gap: 6px;
+    padding: 0 14px;
+    border-radius: 19px;
     background-color: #f4f5f8;
     color: #9aa4b2;
-    font-size: 0.78rem;
+    font-size: 13px;
     cursor: text;
     transition: background-color 0.2s;
 
@@ -454,7 +536,7 @@ const previewImages = (urls: string[], index: number) => {
 
     &__icon {
       flex: none;
-      font-size: 0.9rem;
+      font-size: 14px;
       color: #b6bdc9;
     }
 
@@ -467,8 +549,8 @@ const previewImages = (urls: string[], index: number) => {
 
   .comment-trigger__send {
     flex: none;
-    width: 2.15rem;
-    height: 2.15rem;
+    width: 38px;
+    height: 38px;
     padding: 0;
     border: none;
     border-radius: 50%;
@@ -476,7 +558,7 @@ const previewImages = (urls: string[], index: number) => {
     align-items: center;
     justify-content: center;
     color: #fff;
-    font-size: 1rem;
+    font-size: 17px;
     background: linear-gradient(135deg, #ff8fc0, #ff5f9e);
     box-shadow: 0 3px 8px rgba(255, 95, 158, 0.28);
     cursor: pointer;
@@ -498,17 +580,17 @@ const previewImages = (urls: string[], index: number) => {
   .pop-replay-input-icons {
     display: flex;
     align-items: center;
-    gap: 0.85rem;
-    padding: 0 1rem;
+    gap: 14px;
+    padding: 0 16px;
     position: absolute;
     bottom: 0;
     left: 0;
     width: 100%;
     background-color: #fff;
-    margin-bottom: 0.2rem;
+    margin-bottom: 4px;
 
     .forward-to {
-      font-size: 0.85rem;
+      font-size: 13px;
       color: #333;
     }
 
@@ -517,5 +599,4 @@ const previewImages = (urls: string[], index: number) => {
     }
   }
 }
-
 </style>

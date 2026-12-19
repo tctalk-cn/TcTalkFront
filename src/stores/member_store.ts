@@ -266,8 +266,17 @@ export const useProfileStore = defineStore(
 
             // 生成二维码
             async generateQrCode() {
-                let {data} = await useGenerateQrCode();
-                this.memberInfo.qrCodeUrl = data;
+                const res: any = await useGenerateQrCode();
+                // 后端生成失败会返回 code!=200；不能把空值当成成功写进 store，
+                // 否则弹层里只有一张空图片，看起来就是“没有生成”
+                if (String(res?.code) !== '200' || !res?.data) {
+                    throw new Error(res?.message || '二维码生成失败');
+                }
+                if (!this.memberInfo) {
+                    this.memberInfo = {} as any;
+                }
+                this.memberInfo.qrCodeUrl = res.data;
+                return res.data;
             },
             // 改性别
             async resetGender(gender: number) {

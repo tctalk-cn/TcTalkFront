@@ -173,7 +173,13 @@
         placeholder="搜索或直接输入你的职业"
         @confirm="saveJob"
     />
-    <QrcodeDialog v-model:visible="showQrCode" v-model:getQrCodeUrl="getQrCodeUrl" @confirm="showQrCode = !showQrCode"/>
+    <QrcodeDialog
+        v-model:visible="showQrCode"
+        :qr-code-url="getQrCodeUrl"
+        :loading="qrLoading"
+        :failed="qrFailed"
+        @retry="fetchQrCode"
+    />
     <ExitConfirmDialog v-model:visible="showExitDialog" @confirm="outLogin"/>
     <alert-tip v-if="showAlert" @closeTip="showAlert = false" :alertText="alertText"></alert-tip>
   </div>
@@ -361,9 +367,38 @@ const triggerAvatarUpload = () => avatarInput.value?.click();
 
 // 二维码
 const showQrCode = ref(false);
-const viewQrCode = () => {
-  if (!getQrCodeUrl.value) generateQrCode();
+const qrLoading = ref(false);
+const qrFailed = ref(false);
+
+/**
+ * 拉取（或复用）二维码图片地址。
+ *
+ * 必须 await 并落到 loading/failed 两个状态上：旧写法"打开弹层 + 静默请求"，
+ * 请求慢或失败时弹层里只有一张空图片，用户看到的就是"二维码没有生成"。
+ */
+const fetchQrCode = async () => {
+  if (qrLoading.value) return;
+  qrLoading.value = true;
+  qrFailed.value = false;
+  try {
+    await generateQrCode();
+    if (!getQrCodeUrl.value) {
+      qrFailed.value = true;
+      showToast('二维码生成失败，请稍后重试');
+    }
+  } catch (e) {
+    qrFailed.value = true;
+    showToast('二维码生成失败，请稍后重试');
+  } finally {
+    qrLoading.value = false;
+  }
+};
+
+const viewQrCode = async () => {
   showQrCode.value = true;
+  // 已有地址直接展示，避免每次点开都打一次接口
+  if (getQrCodeUrl.value) return;
+  await fetchQrCode();
 };
 
 // UID 复制

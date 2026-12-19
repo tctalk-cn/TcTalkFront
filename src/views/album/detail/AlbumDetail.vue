@@ -17,6 +17,9 @@
           </section>
           <section class="description_right">
             <h4 class="description_title ellipsis">{{ albumInfo.name }}</h4>
+            <!-- 读者侧只关心“这本还能不能有更新”：审核中的完结不算数，别说成已完结 -->
+            <van-tag v-if="albumInfo.finished" class="album-finished-tag" plain type="primary">{{ finishLabel }}</van-tag>
+            <p v-if="albumInfo.finished" class="album-finished-hint">{{ finishHint }}</p>
             <p class="description_text">
               <img :src="creatorMember.avatarUrl" alt=""/>
               听友 {{ creatorMember.nickname }}({{ creatorMember.uid }})
@@ -116,13 +119,14 @@
 </template>
 <script setup lang="ts">
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
-import {onMounted, onUnmounted, ref, toRefs, watch} from "vue";
+import {onMounted, onUnmounted, ref, toRefs, watch, computed} from "vue";
 import {showToast} from "vant";
 import {UmsMember} from "@/models/member.ts";
 import {useRoute, useRouter} from "vue-router";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useProfileStore} from "@/stores/member_store.ts";
 import {MemberListenHistory} from "@/models/member_listen_history.ts";
+import {useAlbumFinishStatus} from "@/api/creation/album_api.ts";
 
 const headerTitle = ref("专辑详情");
 // 是否展示专辑的分享面板
@@ -152,7 +156,28 @@ const height = ref(anchors[4]);
 const creatorMember = ref({} as UmsMember)
 const albumId = route.query.albumId as string;
 const albumCreatorMemberId = route.query.albumCreatorMemberId as string;
-const shareOptions = [
+
+/**
+ * 完结审核态：album.finished 只说“不再更新”，
+ * 但到底是审核中还是平台已确认，只有后台台账知道，读者侧也要能区分。
+ */
+const finishAudit = ref<{ auditStatus: number; rejectReason?: string } | null>(null);
+
+const finishLabel = computed(() => (finishAudit.value?.auditStatus === 0 ? '完结审核中' : '已完结'));
+const finishHint = computed(() =>
+  finishAudit.value?.auditStatus === 0 ? '作者已申请完结，平台审核中' : '专辑已完结，暂无后续更新',
+);
+
+/** 失败静默：读者不需要因为拿不到审核态而看到报错 */
+const loadFinishStatus = async () => {
+  try {
+    const res = await useAlbumFinishStatus(albumId);
+    finishAudit.value = res.data ?? null;
+  } catch (e) {
+    finishAudit.value = null;
+  }
+};
+const shareOptionsBase = [
   [
     {name: '微信', icon: 'wechat'},
     {name: '朋友圈', icon: 'wechat-moments'},
@@ -178,6 +203,16 @@ const shareOptions = [
     {name: '加到听单', icon: 'add-o'},
   ],
 ];
+
+/**
+ * 已完结的专辑不再出现「申请完结」入口：完结不可逆，重复给入口只会让作者反复点到失败提示。
+ */
+const shareOptions = computed(() =>
+    shareOptionsBase.map((group) =>
+        group.filter((option: any) => !(albumInfo.value.finished && option.event === 'applyCompleted'))
+    )
+);
+
 const mediaMenus: MenuItem[] = [
   {
     id: 1,
@@ -240,6 +275,8 @@ onMounted(async () => {
     currentActivity.value = route.meta.menu as string;
   }
   await queryAlbum(albumCreatorMemberId, albumId);
+  // 完结审核态：失败静默，不阻塞详情展示
+  loadFinishStatus();
   isSubscribed.value = await isSubscribedByMember(albumCreatorMemberId, albumId);
   creatorMember.value = await queryMemberById(albumInfo.value.creatorMemberId);
   latestListenHistory.value = await lastListenHistory(albumId);
@@ -326,6 +363,16 @@ const onAlbumShareSelect = (option) => {
             font-weight: bold;
             width: 100%;
             margin-bottom: 0.3rem;
+          }
+
+          /* 完结标识与“是否还有更新”的说明：读者最关心的一句，别淹没在标题里 */
+          .album-finished-tag {
+            margin-bottom: 0.2rem;
+          }
+
+          .album-finished-hint {
+            @include sc(0.7rem, rgba(255, 255, 255, 0.72));
+            margin-bottom: 0.2rem;
           }
 
           .description_text {

@@ -21,12 +21,14 @@
       <div class="top-bar">
         <!-- 左侧：快捷入口面板（扫一扫 / 钱包 / 券码 / 消息 / 常用功能） -->
         <van-icon name="apps-o" @click="showQuickPanel = true" class="nav-icon"/>
-        <!-- 中间 Tabs -->
+        <!-- 中间 Tabs：Tab 数超过 5 个时改成横向滚动，否则窄屏上每个 Tab 不足 3 个字宽 -->
         <div class="center-tabs-container">
           <van-tabs v-model:active="currentKey"
                     lazy-render
+                    :scrollable="isScrollableTabs"
                     @click-tab="handleTabClick"
-                    class="center-tabs">
+                    class="center-tabs"
+                    :class="{'center-tabs--fixed': !isScrollableTabs}">
             <van-tab v-for="(item) in tabChannels"
                      :key="item.name"
                      :name="item.name"
@@ -49,47 +51,8 @@
         <RouterView/>
       </div>
     </div>
-    <!-- 频道选择框 -->
-    <section class="channel_select_info">
-      <van-popup v-model:show="showChannelSelectDialog" round position="bottom" :style="{height:'45%'}">
-        <div class="popup-header">
-          <span>全部频道</span>
-          <van-icon name="close" @click="showChannelSelectDialog = false" class="close-icon"/>
-        </div>
-        <div class="popup-content">
-          <van-grid :column-num="4" :border="false">
-            <!-- 导航频道：前端固定页面，不可取消 -->
-            <van-grid-item v-for="(nav) in NAV_CHANNELS" :key="`nav-${nav.key}`">
-              <van-button type="danger" disabled plain class="w-full" size="small">
-                {{ nav.label }}
-              </van-button>
-            </van-grid-item>
-            <!-- 真实频道：后端频道，可定制 -->
-            <van-grid-item v-for="(channel) in realChannels" :key="`real-${channel.id}`">
-              <van-button
-                  :type="isSelectedReal(channel.id) ? 'danger' : 'default'"
-                  plain
-                  class="w-full"
-                  size="small"
-                  @click="toggleRealChannel(channel)">
-                {{ channel.name }}
-              </van-button>
-            </van-grid-item>
-          </van-grid>
-        </div>
-        <div>
-          <van-button type="primary"
-                      round
-                      class="mt-2"
-                      size="small"
-                      block
-                      :loading="savingChannels"
-                      @click="finishedChannelSelect">
-            完成
-          </van-button>
-        </div>
-      </van-popup>
-    </section>
+    <!-- 频道管理面板：固定频道 / 我的频道 / 更多频道 三段式，选中顺序即 Tab 顺序 -->
+    <ChannelManagePopup v-model:show="showChannelSelectDialog"/>
 
     <!-- 左侧快捷入口面板 -->
     <QuickAccessPanel v-model:show="showQuickPanel"/>
@@ -111,19 +74,21 @@ import {computed, onMounted, ref, watch} from "vue";
 import {storeToRefs} from "pinia";
 import {useRoute, useRouter} from "vue-router";
 import {useChannelStore} from "@/stores/channel_store.ts";
-import {CustomizedMediaChannel, CustomizedMediaChannelCreator, MediaChannel} from "@/models/media_channel.ts";
+import {CustomizedMediaChannel} from "@/models/media_channel.ts";
 import {Pages} from "@/router/pages.ts";
 import QuickAccessPanel from "@/views/home/QuickAccessPanel.vue";
+import ChannelManagePopup from "@/views/home/ChannelManagePopup.vue";
 import {
   DEFAULT_NAV_KEY,
+  FIXED_TAB_LIMIT,
   NAV_CHANNELS,
   NavChannel,
   REAL_CHANNEL_PATH,
   realTabName,
 } from "@/constants/channels.ts";
 
-const {listAllChannel, listCustomizedChannels, createCustomizedChannels} = useChannelStore();
-const {realChannels, selectedRealChannels} = storeToRefs(useChannelStore());
+const {listAllChannel, listCustomizedChannels} = useChannelStore();
+const {selectedRealChannels} = storeToRefs(useChannelStore());
 
 const router = useRouter();
 const route = useRoute();
@@ -191,54 +156,12 @@ const handleTabClick = (tab: { name: string }) => {
   }
 };
 
-// ---- 频道定制弹窗：只能勾选真实频道（导航频道固定不可取消） ----
-const selectingRealChannels = ref<CustomizedMediaChannel[]>([]);
-const savingChannels = ref(false);
-const realChannelsLoaded = ref(false);
-
-const isSelectedReal = (channelId: string | number): boolean =>
-    selectingRealChannels.value.some((c) => String(c.channelId) === String(channelId));
-
-const toggleRealChannel = (channel: MediaChannel) => {
-  const index = selectingRealChannels.value.findIndex((c) => String(c.channelId) === String(channel.id));
-  if (index >= 0) {
-    selectingRealChannels.value.splice(index, 1);
-    return;
-  }
-  selectingRealChannels.value.push({
-    channelId: String(channel.id),
-    channelName: channel.name,
-    urlPath: channel.urlPath ?? '',
-    sort: 0,
-  });
-};
-
-const finishedChannelSelect = async () => {
-  // 真实频道没加载成功时不能提交，否则会把用户已保存的定制清空
-  if (!realChannelsLoaded.value) {
-    showChannelSelectDialog.value = false;
-    return;
-  }
-  savingChannels.value = true;
-  try {
-    // 后端 batchCreate 是「先清空再逐条插入」，所以空数组表示清空定制，是合法语义
-    const payload = selectingRealChannels.value
-        .map((c, index) => ({channelId: c.channelId, sort: index})) as CustomizedMediaChannelCreator[];
-    await createCustomizedChannels(payload);
-    await listCustomizedChannels();
-    selectingRealChannels.value = selectedRealChannels.value.slice();
-  } catch (e) {
-    console.error('保存定制频道失败', e);
-  } finally {
-    savingChannels.value = false;
-    showChannelSelectDialog.value = false;
-  }
-};
+// Tab 数超过阈值就横向滚动：等宽铺满在 6 个以上时每个 Tab 挤成一行竖排文字
+const isScrollableTabs = computed(() => tabChannels.value.length > FIXED_TAB_LIMIT);
 
 onMounted(async () => {
+  // tab 依赖定制频道，所以这里等两个接口都回来再同步高亮；频道管理的明细状态归 ChannelManagePopup 自己管
   await Promise.all([listAllChannel(), listCustomizedChannels()]);
-  realChannelsLoaded.value = true;
-  selectingRealChannels.value = selectedRealChannels.value.slice();
   syncCurrentKey();
 });
 </script>
@@ -357,17 +280,24 @@ onMounted(async () => {
             height: 2.2rem;
           }
 
-          :deep(.van-tabs__nav) {
-            padding: 0;
-            justify-content: center;
-          }
-
           :deep(.van-tab) {
-            flex: 1 1 0;
-            padding: 0 0.15rem;
+            padding: 0 0.45rem;
             font-size: 0.82rem;
             line-height: 2.2rem;
             white-space: nowrap;
+          }
+
+          /* 只有 Tab 数没超阈值时才等宽铺满 + 居中；滚动模式下由 Vant 按内容宽度排布 */
+          &--fixed {
+            :deep(.van-tabs__nav) {
+              padding: 0;
+              justify-content: center;
+            }
+
+            :deep(.van-tab) {
+              flex: 1 1 0;
+              padding: 0 0.15rem;
+            }
           }
 
           :deep(.van-tabs__line) {
@@ -383,32 +313,6 @@ onMounted(async () => {
 
   }
 
-  .channel_select_info {
-    .custom-popup {
-      padding: 2rem;
-    }
-
-    .popup-header {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-      font-size: 1rem;
-      font-weight: bold;
-      padding: 0.5rem 0.2rem;
-      border-bottom: 0.1rem solid #ebebeb;
-    }
-
-    .close-icon {
-      position: absolute;
-      right: 0.8rem;
-      top: 50%;
-      transform: translateY(-50%);
-    }
-
-    .popup-content {
-      //margin-top: 1rem !important;
-    }
-  }
+  /* 频道管理弹窗的样式已经全部下沉到 ChannelManagePopup.vue，这里不再保留 .channel_select_info */
 }
 </style>

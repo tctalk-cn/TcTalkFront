@@ -746,6 +746,12 @@ export class AlbumForRecallResp {
      */
     updateFrequencyType: string;
 
+    /**
+     * 专辑地区（创作者所在城市，如「杭州」）。
+     * 只有首页「同城热门」这一路召回会带值，其它召回为 undefined。
+     */
+    regionName?: string;
+
 }
 
 

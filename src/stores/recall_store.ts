@@ -39,9 +39,9 @@ export const useRecallStore = defineStore({
                 return data?.list || [];
             }, () => [] as any[]);
         },
-        async homeFeed(topK = 9) {
+        async homeFeed(topK = 9, city?: string) {
             const data = await withEmptyFallback(async () => {
-                const {data} = await useHomeFeed(topK);
+                const {data} = await useHomeFeed(topK, city);
                 return data;
             }, () => ({
                 // 失败时仍给一个 traceId，行为埋点不会因为空值断链
@@ -52,6 +52,10 @@ export const useRecallStore = defineStore({
                 guessYouLike: [] as any[],
                 explore: [] as any[],
                 mixedFeed: [] as any[],
+                // 同城召回失败时返回空，前端自然隐藏「同城热门」区块
+                local: [] as any[],
+                localSource: 'empty',
+                localCity: city || '',
             }));
             setBehaviorAttribution({
                 traceId: data.traceId || createTraceId(),

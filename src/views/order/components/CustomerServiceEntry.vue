@@ -28,24 +28,29 @@ defineEmits<{
   display: flex;
   align-items: center;
   gap: 12px;
-  background: #fff;
   margin-bottom: 12px;
-  padding: 14px 16px;
+  padding: 14px;
+  background: $surface;
+  border: 1px solid $line;
   border-radius: 16px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
   cursor: pointer;
+  transition: background-color 0.2s ease;
+
+  &:active {
+    background: $surface-sunken;
+  }
 
   .entry-icon {
     width: 36px;
     height: 36px;
     flex: 0 0 36px;
-    border-radius: 50%;
+    border-radius: 12px;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(238, 10, 36, 0.08);
-    color: #d9432c;
-    font-size: 20px;
+    background: $brand-50;
+    color: $brand-600;
+    font-size: 19px;
   }
 
   .entry-content {
@@ -54,15 +59,15 @@ defineEmits<{
 
     .entry-title {
       margin: 0;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 600;
-      color: #323233;
+      color: $ink-900;
     }
 
     .entry-desc {
-      margin: 4px 0 0;
+      margin: 3px 0 0;
       font-size: 12px;
-      color: #969799;
+      color: $ink-500;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -70,7 +75,7 @@ defineEmits<{
   }
 
   .entry-arrow {
-    color: #c8c9cc;
+    color: $ink-300;
     font-size: 14px;
   }
 }

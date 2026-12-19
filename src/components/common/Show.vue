@@ -1,8 +1,9 @@
 <template>
   <div class="show-card" :class="[`is-${layout}`, {'is-video': isVideo}]" @click="handlePlay">
-    <!-- 列表版：序号 -->
+    <!-- 列表版：序号（传了 index 就显示集数，否则显示媒介图标） -->
     <div v-if="layout === 'list'" class="show-card__index">
-      <van-icon :name="isVideo ? 'video-o' : 'music-o'"/>
+      <span v-if="index !== undefined" class="show-card__index-num">{{ index + 1 }}</span>
+      <van-icon v-else :name="isVideo ? 'video-o' : 'music-o'"/>
     </div>
 
     <!-- 封面：列表版不展示大图，卡片版封面在上 -->
@@ -155,32 +156,34 @@ const handleDelete = () => {
 </script>
 
 <style lang="scss" scoped>
+/* 说明：本项目 1rem = 16px，故统一用 px：标题 14~15px、正文 12.5~13px、角标 11px */
 .show-card {
   display: flex;
   align-items: stretch;
-  gap: 0.55rem;
-  padding: 0.55rem;
-  margin: 0 0.5rem 0.5rem;
+  gap: 12px;
+  padding: 12px;
+  margin: 0 12px 10px;
   background: #fff;
-  border-radius: 0.75rem;
-  box-shadow: 0 0.12rem 0.5rem rgba(31, 45, 61, 0.05);
+  border-radius: 14px;
+  border: 1px solid #eceef2;
+  box-shadow: 0 2px 10px rgba(17, 35, 60, 0.05);
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 
   &:active {
     transform: scale(0.995);
-    box-shadow: 0 0.05rem 0.25rem rgba(31, 45, 61, 0.05);
+    box-shadow: 0 1px 6px rgba(17, 35, 60, 0.06);
   }
 
   &__cover {
     position: relative;
     flex: none;
-    width: 3.9rem;
+    width: 96px;
     aspect-ratio: 16 / 9;
     align-self: center;
-    border-radius: 0.45rem;
+    border-radius: 10px;
     overflow: hidden;
     background: linear-gradient(135deg, #eef4fd, #e2ebfa);
-    box-shadow: 0 0.08rem 0.3rem rgba(31, 45, 61, 0.08);
+    box-shadow: 0 2px 8px rgba(31, 35, 41, 0.1);
 
     .show-card__img {
       width: 100%;
@@ -199,20 +202,20 @@ const handleDelete = () => {
 
     .van-icon {
       color: #a8c6ee;
-      font-size: 0.95rem;
+      font-size: 20px;
     }
   }
 
   &__duration {
     position: absolute;
-    right: 0.12rem;
-    bottom: 0.12rem;
-    padding: 0 0.16rem;
-    border-radius: 0.2rem;
+    right: 4px;
+    bottom: 4px;
+    padding: 0 5px;
+    border-radius: 5px;
     background: rgba(17, 24, 39, 0.66);
     color: #fff;
-    font-size: 0.5rem;
-    line-height: 1.5;
+    font-size: 10.5px;
+    line-height: 16px;
     font-variant-numeric: tabular-nums;
     backdrop-filter: blur(2px);
   }
@@ -221,9 +224,9 @@ const handleDelete = () => {
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 0.95rem;
-    height: 0.95rem;
-    margin: -0.475rem 0 0 -0.475rem;
+    width: 26px;
+    height: 26px;
+    margin: -13px 0 0 -13px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -234,8 +237,8 @@ const handleDelete = () => {
 
     .van-icon {
       color: #fff;
-      font-size: 0.5rem;
-      margin-left: 0.03rem;
+      font-size: 12px;
+      margin-left: 1px;
     }
   }
 
@@ -249,7 +252,7 @@ const handleDelete = () => {
   &__head {
     display: flex;
     align-items: flex-start;
-    gap: 0.2rem;
+    gap: 6px;
   }
 
   &__title {
@@ -257,9 +260,9 @@ const handleDelete = () => {
     min-width: 0;
     margin: 0;
     color: #1f2329;
-    font-size: 0.78rem;
+    font-size: 15px;
     font-weight: 600;
-    line-height: 1.4;
+    line-height: 1.45;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -268,13 +271,13 @@ const handleDelete = () => {
 
   &__more {
     flex: none;
-    padding: 0 0.1rem;
-    margin: -0.05rem -0.1rem 0 0;
+    padding: 0 2px;
+    margin: -2px -2px 0 0;
     color: #aab0b8;
     cursor: pointer;
 
     .van-icon {
-      font-size: 0.82rem;
+      font-size: 16px;
     }
 
     &:active {
@@ -283,9 +286,9 @@ const handleDelete = () => {
   }
 
   &__desc {
-    margin: 0.2rem 0 0;
-    color: #9aa0a8;
-    font-size: 0.6rem;
+    margin: 5px 0 0;
+    color: #8b929e;
+    font-size: 12.5px;
     line-height: 1.5;
     white-space: nowrap;
     overflow: hidden;
@@ -295,32 +298,33 @@ const handleDelete = () => {
   &__meta {
     display: flex;
     align-items: center;
-    gap: 0.32rem;
+    gap: 8px;
     margin-top: auto;
-    padding-top: 0.3rem;
+    padding-top: 8px;
     overflow: hidden;
   }
 }
 
 .chip {
   flex: none;
-  padding: 0 0.18rem;
-  border-radius: 0.18rem;
+  padding: 1px 6px;
+  border-radius: 5px;
   background: #f4f6f9;
-  color: #98a0aa;
-  font-size: 0.5rem;
+  color: #8b929e;
+  font-size: 11px;
   line-height: 1.6;
 
   &--pin {
     background: #fff1ea;
     color: #ee5b3f;
+    font-weight: 600;
   }
 
   /* 付费专享：锁标识 */
   &--pay {
     display: inline-flex;
     align-items: center;
-    gap: 0.08rem;
+    gap: 2px;
     background: #fff4e6;
     color: #d9822b;
   }
@@ -329,7 +333,7 @@ const handleDelete = () => {
   &--trial {
     display: inline-flex;
     align-items: center;
-    gap: 0.08rem;
+    gap: 2px;
     background: #eaf5ff;
     color: #2f7fd8;
   }
@@ -350,19 +354,20 @@ const handleDelete = () => {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 0.12rem;
-  color: #a7adb6;
-  font-size: 0.55rem;
+  gap: 3px;
+  color: #9aa0a8;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 
   .van-icon {
-    font-size: 0.62rem;
+    font-size: 13px;
     color: #b6bcc4;
   }
 
   &--date {
     margin-left: auto;
+    color: #b0b6be;
   }
 }
 
@@ -372,49 +377,62 @@ const handleDelete = () => {
   }
 }
 
+/* 列表版序号：有 index 时显示集数，否则显示媒介图标 */
 .show-card__index {
   flex: none;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
-  background: #fff4ef;
+  border-radius: 10px;
+  background: #fff5f1;
   color: #ee5b3f;
 
   .van-icon {
-    font-size: 0.72rem;
+    font-size: 15px;
   }
+}
+
+.show-card__index-num {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .show-card.is-card {
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 8px;
   height: 100%;
-  padding: 0.55rem 0.55rem 0.6rem;
+  padding: 10px 10px 12px;
 
   & .show-card__cover {
     width: 100%;
     align-self: stretch;
-    border-radius: 0.55rem;
+    border-radius: 10px;
   }
 
   & .show-card__title {
     flex: 1;
     min-width: 0;
     min-height: 2.8em;
-    font-size: 0.8rem;
+    font-size: 14px;
+  }
+
+  & .show-card__desc {
+    font-size: 12px;
+    margin-top: 4px;
   }
 }
 
 .show-card.is-list {
   align-items: center;
-  gap: 0.55rem;
-  padding: 0.65rem 0.65rem;
+  gap: 12px;
+  padding: 14px;
 
   & .show-card__title {
-    font-size: 0.8rem;
+    font-size: 15px;
     font-weight: 600;
     -webkit-line-clamp: 1;
   }
@@ -424,11 +442,11 @@ const handleDelete = () => {
   }
 
   & .show-card__meta {
-    padding-top: 0.18rem;
+    padding-top: 6px;
   }
 }
 
 .show-popup-content {
-  padding: 1rem 0;
+  padding: 16px 0;
 }
 </style>

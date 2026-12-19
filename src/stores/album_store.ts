@@ -203,8 +203,17 @@ export const useAlbumStore = defineStore(
                     const {data} = await useLastListenHistory(albumId);
                     return data;
                 },
+                /**
+                 * 申请专辑完结。
+                 *
+                 * 后端成功即置为完结态（不可逆、且不再接收新节目），所以本地也同步标记，
+                 * 避免作者点完还看到「申请完结 / 添加内容」入口，以为没生效。
+                 */
                 async applyCompleted(albumId: string) {
                     const {data} = await useApplyCompleted(albumId);
+                    if (data) {
+                        this.albumInfo.finished = true;
+                    }
                     return data;
                 },
                 /**

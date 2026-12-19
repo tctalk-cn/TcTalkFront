@@ -173,12 +173,21 @@ export async function useResetGender(gender: number) {
     });
 }
 
-export async function useMemberById(memberId: string) {
+/**
+ * 按会员ID查询会员信息。
+ *
+ * @param memberId 会员ID
+ * @param options.skipAuthRedirect 未登录/登录过期时不跳登录页（名片页等公开落地页用，
+ *                                 否则扫码打开会被直接甩到登录墙，名片等于不可用）
+ */
+export async function useMemberById(memberId: string, options?: {skipAuthRedirect?: boolean}) {
     return await http.get<{
         code: number,
         message: string,
         data: UmsMember,
-    }>("/member_api/member/queryMemberById", {memberId: memberId});
+    }>("/member_api/member/queryMemberById", {memberId: memberId}, {
+        skipAuthRedirect: options?.skipAuthRedirect,
+    } as any);
 }
 
 /**

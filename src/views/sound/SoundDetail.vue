@@ -1168,7 +1168,7 @@ const goStreamer = () => {
 
 /* 简介 / 评论 */
 .sound-tab-container {
-  margin-top: 0.5rem;
+  margin-top: 8px;
   background: #fff;
 
   :deep(.van-tabs__wrap) {
@@ -1176,11 +1176,13 @@ const goStreamer = () => {
   }
 
   :deep(.van-tab) {
-    font-size: 0.88rem;
+    font-size: 14px;
   }
 
   .tab-body {
-    min-height: 12rem;
+    min-height: 192px;
+    /* 评论区用白卡承载，浅灰底让卡片边界清楚 */
+    background: #f5f7fa;
   }
 }
 </style>

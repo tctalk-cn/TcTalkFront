@@ -63,8 +63,10 @@
       </div>
     </div>
 
-    <!-- 广告位：分类列表顶部横幅 -->
-    <AdSlot slot-code="category_list_banner" layout="banner"/>
+    <!-- 广告位：分类列表顶部横幅（用 strip 版式，一条固定高度，不抢首屏） -->
+    <div class="category-ad">
+      <AdSlot slot-code="category_list_banner" layout="strip"/>
+    </div>
 
     <!-- 专辑列表 -->
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
@@ -75,6 +77,13 @@
           :immediate-check="false"
           @load="load()"
       >
+        <div class="list-head">
+          <span class="list-head__title">全部专辑</span>
+          <span class="list-head__sub">
+            {{ total ? `共 ${numberFormat(total)} 张` : '持续上新中' }}
+          </span>
+        </div>
+
         <div v-if="albums.length" class="album-grid">
           <article v-for="item in albums" :key="item.id" class="album-item" @click="goDetail(item)">
             <div class="album-item__cover">
@@ -93,8 +102,17 @@
           </article>
         </div>
 
+        <!-- 首屏骨架：避免初次加载时页面一片空白 -->
+        <div v-else-if="loading" class="album-grid">
+          <article v-for="n in 6" :key="`sk-${n}`" class="album-item album-item--skeleton">
+            <div class="album-item__cover"/>
+            <span class="sk-line"/>
+            <span class="sk-line sk-line--short"/>
+          </article>
+        </div>
+
         <van-empty
-            v-else-if="!loading"
+            v-else
             :description="channelId ? '该分类下暂无内容，换个分类看看吧' : '该分类暂未开放'"
         />
       </van-list>
@@ -359,8 +377,8 @@ const goDetail = (item: AlbumItem) => {
 
 .category-hero {
   position: relative;
-  margin: 0.55rem 0.6rem 0.1rem;
-  padding: 0.85rem 0.8rem 0.7rem;
+  margin: 0.5rem 0.6rem 0;
+  padding: 0.78rem 0.72rem 0.62rem;
   border-radius: 0.9rem;
   overflow: hidden;
   background: linear-gradient(135deg, var(--accent-soft, rgba(26, 155, 245, 0.1)) 0%, var(--module-bg, #fff) 62%);
@@ -381,10 +399,10 @@ const goDetail = (item: AlbumItem) => {
   // 右侧低透明度图标做装饰，填充留白又不抢文字
   &__watermark {
     position: absolute;
-    right: 0.2rem;
-    bottom: -0.9rem;
+    right: 0.1rem;
+    bottom: -0.85rem;
     color: var(--accent, #1a9bf5);
-    opacity: 0.12;
+    opacity: 0.1;
     transform: rotate(-12deg);
     pointer-events: none;
   }
@@ -398,9 +416,9 @@ const goDetail = (item: AlbumItem) => {
 
   &__icon {
     flex: none;
-    width: 2.55rem;
-    height: 2.55rem;
-    border-radius: 0.8rem;
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 0.74rem;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -437,7 +455,7 @@ const goDetail = (item: AlbumItem) => {
     display: flex;
     flex-wrap: wrap;
     gap: 0.3rem;
-    margin-top: 0.6rem;
+    margin-top: 0.52rem;
   }
 }
 
@@ -474,9 +492,9 @@ const goDetail = (item: AlbumItem) => {
 
 .category-chips {
   display: flex;
-  gap: 0.4rem;
+  gap: 0.38rem;
   overflow-x: auto;
-  padding: 0.5rem 0.6rem 0.4rem;
+  padding: 0.48rem 0.6rem 0.32rem;
   scrollbar-width: none;
 
   &::-webkit-scrollbar {
@@ -485,21 +503,24 @@ const goDetail = (item: AlbumItem) => {
 
   &__item {
     flex: none;
-    height: 1.65rem;
-    padding: 0 0.7rem;
-    border: 1px solid transparent;
+    height: 1.56rem;
+    padding: 0 0.72rem;
+    border: 1px solid var(--line, rgba(17, 24, 39, 0.06));
     border-radius: 999px;
     background: var(--module-bg, #fff);
     color: var(--text-secondary, #555);
     font-size: 0.66rem;
     line-height: 1;
     white-space: nowrap;
+    transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 
+    // 选中态直接用分类主色实心：比淡蓝底更清楚，也跟顶部 hero 的主色呼应
     &.is-active {
-      border-color: rgba(49, 144, 232, 0.35);
-      background: rgba(49, 144, 232, 0.1);
-      color: $blue;
+      border-color: transparent;
+      background: var(--accent, #1a9bf5);
+      color: #fff;
       font-weight: 600;
+      box-shadow: 0 0.12rem 0.32rem var(--accent-line, rgba(26, 155, 245, 0.3));
     }
   }
 }
@@ -507,8 +528,8 @@ const goDetail = (item: AlbumItem) => {
 .category-sort {
   display: flex;
   align-items: center;
-  gap: 1.1rem;
-  padding: 0.5rem 0.75rem;
+  gap: 1.15rem;
+  padding: 0.34rem 0.75rem 0.46rem;
 
   &__item {
     border: none;
@@ -519,7 +540,7 @@ const goDetail = (item: AlbumItem) => {
     line-height: 1.6;
 
     &.is-active {
-      color: $blue;
+      color: var(--accent, #1a9bf5);
       font-weight: 700;
 
       &::after {
@@ -527,11 +548,50 @@ const goDetail = (item: AlbumItem) => {
         display: block;
         width: 1rem;
         height: 0.12rem;
-        margin: 0.15rem auto 0;
+        margin: 0.12rem auto 0;
         border-radius: 999px;
-        background: $blue;
+        background: var(--accent, #1a9bf5);
       }
     }
+  }
+}
+
+/* 广告位：左右各留 0.6rem，和 hero、列表对齐；上下留白避免和吸顶栏、列表黏在一起 */
+.category-ad {
+  padding: 0.3rem 0.6rem 0.15rem;
+}
+
+/* 列表标题行：给「全部专辑」一个视觉起点，不再让广告直接贴着第一行卡片 */
+.list-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0.34rem 0.75rem 0.4rem;
+
+  &__title {
+    position: relative;
+    padding-left: 0.42rem;
+    color: var(--text, #1f1f1f);
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.01rem;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 0.16rem;
+      height: 0.66rem;
+      border-radius: 999px;
+      background: var(--accent, #1a9bf5);
+    }
+  }
+
+  &__sub {
+    color: var(--text-secondary, #9aa3b0);
+    font-size: 0.58rem;
   }
 }
 
@@ -539,22 +599,29 @@ const goDetail = (item: AlbumItem) => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.6rem;
-  padding: 0.1rem 0.6rem 0.6rem;
+  padding: 0 0.6rem 0.7rem;
 }
 
+/* 卡片化：封面与文案收进同一张白卡里，列表不再是一堆浮在灰底上的图 */
 .album-item {
   min-width: 0;
+  padding: 0.28rem 0.28rem 0.44rem;
+  border-radius: 0.72rem;
+  background: var(--module-bg, #fff);
+  box-shadow: 0 0.1rem 0.34rem rgba(17, 24, 39, 0.05);
   cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
 
   &:active {
-    opacity: 0.85;
+    transform: scale(0.985);
+    box-shadow: 0 0.06rem 0.2rem rgba(17, 24, 39, 0.08);
   }
 
   &__cover {
     position: relative;
     width: 100%;
     aspect-ratio: 1 / 1;
-    border-radius: 0.6rem;
+    border-radius: 0.56rem;
     overflow: hidden;
     background: #e7e7e7 url('@/assets/images/tv.png') no-repeat center / 2.4rem;
 
@@ -588,14 +655,15 @@ const goDetail = (item: AlbumItem) => {
     gap: 0.1rem;
     padding: 0.04rem 0.28rem;
     border-radius: 0.24rem;
-    background: rgba(0, 0, 0, 0.45);
+    background: rgba(0, 0, 0, 0.42);
     color: #fff;
     font-size: 0.52rem;
     line-height: 1.6;
+    backdrop-filter: blur(0.1rem);
   }
 
   &__title {
-    margin: 0.35rem 0 0;
+    margin: 0.36rem 0.2rem 0;
     color: var(--text, #333);
     font-size: 0.72rem;
     font-weight: 600;
@@ -611,7 +679,7 @@ const goDetail = (item: AlbumItem) => {
     display: flex;
     align-items: center;
     gap: 0.15rem;
-    margin: 0.2rem 0 0;
+    margin: 0.2rem 0.2rem 0;
     color: var(--text-secondary, #999);
     font-size: 0.56rem;
 
@@ -621,6 +689,42 @@ const goDetail = (item: AlbumItem) => {
       overflow: hidden;
       text-overflow: ellipsis;
     }
+  }
+}
+
+/* 首屏骨架：尺寸与真实卡片一致，加载完成不会跳动 */
+.album-item--skeleton {
+  pointer-events: none;
+  animation: skPulse 1.2s ease-in-out infinite;
+
+  .album-item__cover {
+    border-radius: 0.56rem;
+    background: #eceff4;
+  }
+}
+
+.sk-line {
+  display: block;
+  height: 0.62rem;
+  margin: 0.44rem 0.2rem 0;
+  border-radius: 999px;
+  background: #eceff4;
+
+  &--short {
+    width: 52%;
+    height: 0.5rem;
+    margin-top: 0.3rem;
+  }
+}
+
+@keyframes skPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.55;
   }
 }
 

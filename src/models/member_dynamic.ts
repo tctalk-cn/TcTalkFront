@@ -28,4 +28,29 @@ export interface MemberDynamic {
     status: number;
     createTime: string;
     updateTime?: string;
+    /** 当前登录用户是否已点赞（后端列表 LEFT JOIN 点赞表带出） */
+    praised?: boolean;
+}
+
+/**
+ * 会员动态评论
+ */
+export interface MemberDynamicComment {
+    id: number;
+    dynamicId: number;
+    memberId: number;
+    memberNickname?: string;
+    memberAvatarUrl?: string;
+    /** 评论内容 */
+    content: string;
+    /** 父评论ID，0 表示一级评论 */
+    parentId: number;
+    /** 被回复会员ID，一级评论为空 */
+    replyMemberId?: number;
+    /** 被回复人昵称 */
+    replyNickname?: string;
+    status?: number;
+    createTime: string;
+    /** 一级评论下的回复列表 */
+    replies?: MemberDynamicComment[];
 }

@@ -27,7 +27,10 @@
         <van-tab v-for="item in POINTS_GOODS_CATEGORIES" :key="item.value" :name="item.value" :title="item.name"/>
       </van-tabs>
 
-      <div v-if="visibleGoods.length" class="goods-grid">
+      <div v-if="goodsLoading" class="goods-loading">
+        <van-loading size="18">加载商品…</van-loading>
+      </div>
+      <div v-else-if="visibleGoods.length" class="goods-grid">
         <article v-for="item in visibleGoods" :key="item.id" class="goods-card">
           <div class="goods-card__cover" :style="{background: item.cover}">
             <span class="goods-card__emoji">{{ item.emoji }}</span>
@@ -65,7 +68,7 @@
         </div>
         <div v-if="records.length" class="records-panel__list">
           <div v-for="record in records" :key="record.id" class="record-item">
-            <span class="record-item__emoji">{{ record.emoji }}</span>
+            <span class="record-item__emoji">🎁</span>
             <div class="record-item__main">
               <p class="record-item__name">{{ record.name }}</p>
               <p class="record-item__time">{{ record.createTime }}</p>
@@ -86,55 +89,82 @@
 import {computed, onMounted, ref} from 'vue'
 import {showConfirmDialog, showToast} from 'vant'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
-import {formatDate} from '@/utils/date.ts'
 import {useProfileStore} from '@/stores/member_store.ts'
-import {useConsumePoints, useMemberPointsSummary, usePointsSignIn} from '@/api/member/asset_api.ts'
+import {useMemberPointsSummary, usePointsSignIn} from '@/api/member/asset_api.ts'
 import {
-  POINTS_GOODS,
-  POINTS_GOODS_CATEGORIES,
-  type PointsExchangeRecord,
-  type PointsGoods,
-} from '@/constants/points_mall.ts'
-
-const recordsKey = 'points_mall_records'
-const signKey = 'points_mall_sign_date'
+  useExchangePointsGoods,
+  useListPointsGoods,
+  usePointsExchangeRecords,
+  type PointsGoodsItem,
+} from '@/api/member/points_goods_api.ts'
+import {POINTS_GOODS_CATEGORIES, pointsGoodsCover, type PointsGoodsCategory} from '@/constants/points_mall.ts'
 
 const profileStore = useProfileStore()
 
 /** 积分以后端 ums_member.integration 为准，进页面即拉取最新值 */
 const points = ref(Number(profileStore.memberInfo.integration) || 0)
-const activeCategory = ref<'all' | PointsGoods['category']>('all')
+const activeCategory = ref<'all' | PointsGoodsCategory>('all')
 const showRecords = ref(false)
 
-const loadRecords = (): PointsExchangeRecord[] => {
+/** 后台商品清单（ums_points_goods），进页面拉一次，兑换后重新拉以刷新库存 */
+const goods = ref<PointsGoodsItem[]>([])
+const goodsLoading = ref(false)
+
+const loadGoods = async () => {
+  goodsLoading.value = true
   try {
-    const raw = localStorage.getItem(recordsKey)
-    return raw ? JSON.parse(raw) : []
+    const res = await useListPointsGoods()
+    goods.value = Array.isArray(res.data) ? res.data : []
   } catch (e) {
-    return []
+    goods.value = []
+  } finally {
+    goodsLoading.value = false
   }
 }
 
-const records = ref<PointsExchangeRecord[]>(loadRecords())
+/** 展示用记录：后端只存流水标题「兑换「xxx」」，这里拆出商品名 */
+const records = ref<{ id: string; name: string; points: number; createTime: string }[]>([])
 
-const todayKey = formatDate(new Date(), 'yyyy-MM-dd')
-const signedToday = ref(localStorage.getItem(signKey) === todayKey)
-
-const visibleGoods = computed(() => {
-  if (activeCategory.value === 'all') {
-    return POINTS_GOODS
+const loadRecords = async () => {
+  try {
+    const res = await usePointsExchangeRecords()
+    const list = Array.isArray(res.data) ? res.data : []
+    records.value = list.map((item) => ({
+      id: String(item.id),
+      name: String(item.title || '').replace(/^兑换「|」$/g, '') || '积分兑换',
+      points: Number(item.points) || 0,
+      createTime: item.createTime || '',
+    }))
+  } catch (e) {
+    records.value = []
   }
-  return POINTS_GOODS.filter((item) => item.category === activeCategory.value)
+}
+
+// 签到状态以接口返回的 signedToday 为准，本地只做接口不可用时的兜底
+const signedToday = ref(false)
+
+/** 分类在前端过滤：分类只有 4 个且商品量小，没必要每切一次 tab 打一次接口 */
+const visibleGoods = computed(() => {
+  const list = activeCategory.value === 'all'
+      ? goods.value
+      : goods.value.filter((item) => item.category === activeCategory.value)
+  return list.map((item) => ({
+    id: String(item.id),
+    name: item.name,
+    desc: item.description || '',
+    points: Number(item.points) || 0,
+    stock: Number(item.stock) || 0,
+    cover: pointsGoodsCover(item.coverTheme),
+    emoji: item.emoji || '🎁',
+    tag: item.tag || '',
+    category: item.category,
+  }))
 })
 
-const exchangeBtnText = (item: PointsGoods) => {
+const exchangeBtnText = (item: { stock: number; points: number }) => {
   if (item.stock <= 0) return '已兑完'
   if (item.points > points.value) return '积分不足'
   return '立即兑换'
-}
-
-const persistRecords = () => {
-  localStorage.setItem(recordsKey, JSON.stringify(records.value))
 }
 
 const syncPoints = () => {
@@ -149,7 +179,6 @@ const fetchPoints = async () => {
     if (res.data) {
       points.value = Number(res.data.points) || 0
       signedToday.value = !!res.data.signedToday
-      localStorage.setItem(signKey, signedToday.value ? todayKey : '')
       syncPoints()
     }
   } catch (e) {
@@ -170,7 +199,6 @@ const onSign = async () => {
     }
     points.value = Number(res.data?.points) || points.value
     signedToday.value = true
-    localStorage.setItem(signKey, todayKey)
     syncPoints()
     showToast(`签到成功，积分 +${Number(res.data?.signReward) || 10}`)
   } catch (e) {
@@ -178,7 +206,8 @@ const onSign = async () => {
   }
 }
 
-const onExchange = async (item: PointsGoods) => {
+/** 兑换：库存与积分都在服务端校验/扣减，前端只负责确认弹窗和刷新展示 */
+const onExchange = async (item: { id: string; name: string; points: number; stock: number }) => {
   if (item.stock <= 0) {
     showToast('该商品已兑完，下次早点来')
     return
@@ -196,33 +225,29 @@ const onExchange = async (item: PointsGoods) => {
   } catch (e) {
     return
   }
-  const bizNo = `EX${item.id}-${Date.now()}`
   try {
-    const res = await useConsumePoints(item.points, `兑换「${item.name}」`, bizNo)
+    const res = await useExchangePointsGoods(item.id)
     if (String(res.code) !== '200') {
+      // 已兑完/积分不足等业务失败，后端文案比"兑换失败"更有用
       showToast(res.message || '兑换失败，请稍后重试')
+      await loadGoods()
       return
     }
-    points.value = Number(res.data?.points) || points.value - item.points
+    points.value = Number(res.data?.points) ?? points.value - item.points
     syncPoints()
+    // 库存与积分都以服务端为准，成功后重新拉一次清单和记录
+    await Promise.all([loadGoods(), loadRecords()])
+    showToast('兑换成功，可在兑换记录中查看')
   } catch (e) {
     showToast('兑换失败，请稍后重试')
-    return
   }
-  item.stock -= 1
-  records.value.unshift({
-    id: `${item.id}-${Date.now()}`,
-    goodsId: item.id,
-    name: item.name,
-    points: item.points,
-    emoji: item.emoji,
-    createTime: formatDate(new Date(), 'yyyy-MM-dd hh:mm:ss'),
-  })
-  persistRecords()
-  showToast('兑换成功，可在兑换记录中查看')
 }
 
-onMounted(fetchPoints)
+onMounted(() => {
+  fetchPoints()
+  loadGoods()
+  loadRecords()
+})
 </script>
 
 <style lang="scss" scoped>
@@ -230,6 +255,12 @@ onMounted(fetchPoints)
   min-height: 100vh;
   padding-bottom: 1.5rem;
   background: var(--body-bg, #f5f5f5);
+}
+
+.goods-loading {
+  display: flex;
+  justify-content: center;
+  padding: 1.2rem 0;
 }
 
 .points-card {

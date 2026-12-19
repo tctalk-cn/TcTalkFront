@@ -27,12 +27,17 @@
 
     <!-- 默认首页推荐 -->
     <template v-else>
+      <!-- 所在位置：静默解析会员资料/收货地址/GPS，用户可随时切换 -->
+      <LocationBar/>
       <!-- 顶部运营位 -->
       <HeroBanner/>
       <!-- 广告位：首页推荐顶部横幅 -->
       <AdSlot slot-code="home_recommend_banner" layout="banner"/>
       <!-- 快捷分类入口 -->
       <QuickEntries @select="openCategory"/>
+
+      <!-- 同城热门：按定位/会员资料/收货地址解析出的城市召回本地创作者内容 -->
+      <LocalRecommend :albums="feed?.local" :city="location.shortName" :source="feed?.localSource"/>
 
       <!-- 最近收听 / 我的订阅 -->
       <RecentlyListen/>
@@ -74,6 +79,8 @@ import {computed, onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import HeroBanner from "@/views/recommend/HeroBanner.vue";
 import QuickEntries from "@/views/recommend/QuickEntries.vue";
+import LocationBar from "@/views/recommend/LocationBar.vue";
+import LocalRecommend from "@/views/recommend/LocalRecommend.vue";
 import RecentlyListen from "@/views/recommend/RecentlyListen.vue";
 import Ranking from "@/views/recommend/Ranking.vue";
 import StreamerRecommend from "@/views/recommend/StreamerRecommend.vue";
@@ -85,6 +92,7 @@ import ExploreAlbumCard from "@/components/common/ExploreAlbumCard.vue";
 import AdSlot from "@/components/ad/AdSlot.vue";
 import {useRecallStore} from "@/stores/recall_store.ts";
 import {useChannelStore} from "@/stores/channel_store.ts";
+import {useLocationStore} from "@/stores/location_store.ts";
 import {storeToRefs} from "pinia";
 import {usePopularRecommendAlbums} from "@/api/recommend/recommend_api.ts";
 import type {HomeFeedData} from "@/api/recall/recall_for_album_api.ts";
@@ -95,6 +103,8 @@ const router = useRouter();
 const feed = ref<HomeFeedData | null>(null);
 const {homeFeed} = useRecallStore();
 const {realChannels} = storeToRefs(useChannelStore());
+// 位置由 LocationBar 解析后写入 store；首页据此带上 city 拿「同城热门」
+const location = useLocationStore();
 
 // ---- 真实频道筛选：channelId 必须是后端真实频道 id（正数）----
 // 负数/零是历史遗留的 magic id，后端不认（实测 total=0），这里一律视为无效。
@@ -160,12 +170,26 @@ onMounted(async () => {
   }
   // 频道视图不需要首页聚合流
   if (channelId.value) return;
+  await loadFeed();
+});
+
+/**
+ * 拉首页聚合流，并把当前城市透传给后端。
+ * 城市解析是异步的（可能要走 GPS），所以调用点有两个：挂载时 + cityName 变化时。
+ */
+const loadFeed = async () => {
   try {
-    feed.value = await homeFeed(9);
+    feed.value = await homeFeed(9, location.cityName || undefined);
   } catch (error) {
     // 老版本后端没有 homeFeed 时，各区块自行回退到原来的独立接口。
     console.warn('homeFeed unavailable, fallback to section endpoints', error);
   }
+};
+
+// 城市从「未解析/兜底北京」变成真实定位时，重新拉一次，让同城热门落到正确城市
+watch(() => location.cityName, (city, prev) => {
+  if (!city || city === prev || channelId.value) return;
+  loadFeed();
 });
 
 // 快捷分类入口 -> 独立分类页（路由只带英文 code）

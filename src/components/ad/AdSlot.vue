@@ -12,8 +12,37 @@
         :style="viewportStyle"
     >
       <Transition :name="transitionName">
+        <!-- 横幅条：素材铺满 + 文案压在渐变遮罩上，高度锁死一条，不占首屏 -->
         <div
-            v-if="activeAd"
+            v-if="activeAd && isStrip"
+            :key="`strip-${activeAd.id}`"
+            class="ad-strip"
+            :style="stripStyle(activeAd)"
+            @click="handleClick(activeAd)"
+        >
+          <img
+              v-if="imageOf(activeAd) && !broken[activeAd.id]"
+              class="ad-strip__img"
+              :src="imageOf(activeAd)"
+              :alt="activeAd.name"
+              @error="broken[activeAd.id] = true"
+          />
+          <span class="ad-strip__mask"/>
+          <div class="ad-strip__text">
+            <div class="ad-strip__row">
+              <span class="ad-strip__badge">{{ badgeOf(activeAd) }}</span>
+              <span class="ad-strip__title">{{ activeAd.name }}</span>
+            </div>
+            <p v-if="activeAd.contentExt" class="ad-strip__desc">{{ activeAd.contentExt }}</p>
+          </div>
+          <span class="ad-strip__cta">
+            查看
+            <van-icon name="arrow" size="9"/>
+          </span>
+        </div>
+
+        <div
+            v-else-if="activeAd"
             :key="activeAd.id"
             class="ad-card"
             :class="{
@@ -85,14 +114,16 @@ import {fetchAdsBySlot, reportAdClick, type AdItem} from "@/api/ad/ad_api.ts";
  *   <AdSlot slot-code="home_recommend_banner" layout="banner"/>
  *   <AdSlot slot-code="home_recommend_feed" layout="feed" :limit="3"/>
  *
- * layout: banner 横幅 / card 卡片 / feed 信息流 / text 文字
+ * layout: banner 横幅 / card 卡片 / feed 信息流 / text 文字 / strip 横幅条
+ *        （strip 给「原图就是 750×120 这类超宽横幅」的广告位用：素材铺满、文案压在遮罩上、
+ *         整体只有一条固定高度，避免大图卡片把首屏挤满）
  *
  * 同一个广告位挂了多条广告时会自动轮播（默认 4s 一条，hover 暂停），
  * 轮播 / 入场动效 / 主题色 / 角标样式全部读广告的 style JSON，与管理端「投放效果」一一对应。
  */
 const props = withDefaults(defineProps<{
   slotCode: string;
-  layout?: "banner" | "card" | "feed" | "text";
+  layout?: "banner" | "card" | "feed" | "text" | "strip";
   limit?: number;
   /** 关掉轮播就退回纵向平铺列表 */
   carousel?: boolean;
@@ -167,6 +198,9 @@ const slotLayout = computed(() => (ads.value.length ? elementLayout(ads.value[0]
 /** 是否处于多条轮播（需要固定高度锁死跳动） */
 const isMulti = computed(() => props.carousel && ads.value.length > 1);
 
+/** 横幅条版式：素材当背景、文案压遮罩，不参与封面/正文的卡片布局 */
+const isStrip = computed(() => props.layout === "strip");
+
 /** 轮播时给视口固定高度：不同素材/有无图片都占同一块，彻底不跳 */
 const viewportStyle = computed(() => {
   if (!isMulti.value) return {};
@@ -174,10 +208,17 @@ const viewportStyle = computed(() => {
     banner: "10.5rem",
     feed: "8.5rem",
     card: "8.5rem",
+    strip: "3.2rem",
     text: "3.4rem",
   };
   return {height: map[props.layout] || "8.5rem"};
 });
+
+/** 横幅条底图：没有素材时用广告自己的 bg 风格，避免出现空白条 */
+const stripStyle = (ad: AdItem) => {
+  const bg = styleOf(ad).bg;
+  return typeof bg === "string" && bg ? {background: bg} : {};
+};
 
 const badgeStyleOf = (ad: AdItem) => {
   const value = styleOf(ad).badgeStyle;
@@ -306,6 +347,104 @@ onBeforeUnmount(stopTimer);
   /* 无图 / 纯文字：正文占满，避免卡片塌陷变矮 */
   .ad-card--plain .ad-card__body {
     flex: 1 1 auto;
+  }
+}
+
+/* ---------- 横幅条（strip）：素材铺满 + 文案压遮罩，只有一条固定高度 ---------- */
+.ad-strip {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  height: 3.2rem;
+  border-radius: 0.62rem;
+  overflow: hidden;
+  background: linear-gradient(120deg, #0f766e, #14b8a6);
+  box-shadow: 0 0.12rem 0.4rem rgba(17, 24, 39, 0.08);
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+
+  &:active {
+    transform: scale(0.995);
+  }
+
+  &__img {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* 左侧压深、右侧透明的遮罩：白字压在图上也读得清，又不把整张素材糊住 */
+  &__mask {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgba(8, 12, 20, 0.66) 0%, rgba(8, 12, 20, 0.38) 46%, rgba(8, 12, 20, 0.04) 100%);
+  }
+
+  &__text {
+    position: relative;
+    min-width: 0;
+    padding: 0.36rem 2.9rem 0.4rem 0.62rem;
+    color: #fff;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 0.28rem;
+    min-width: 0;
+  }
+
+  &__badge {
+    flex: none;
+    padding: 0 0.26rem;
+    border-radius: 0.2rem;
+    background: rgba(255, 255, 255, 0.24);
+    font-size: 0.5rem;
+    line-height: 0.86rem;
+    letter-spacing: 0.02rem;
+  }
+
+  &__title {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 0.02rem 0.1rem rgba(0, 0, 0, 0.3);
+  }
+
+  &__desc {
+    margin: 0.1rem 0 0;
+    font-size: 0.6rem;
+    line-height: 1.3;
+    color: rgba(255, 255, 255, 0.86);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__cta {
+    position: absolute;
+    right: 0.5rem;
+    bottom: 0.46rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.04rem;
+    padding: 0 0.36rem;
+    height: 1.02rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.92);
+    color: #1f2937;
+    font-size: 0.56rem;
+    font-weight: 600;
+    box-shadow: 0 0.04rem 0.2rem rgba(0, 0, 0, 0.18);
   }
 }
 

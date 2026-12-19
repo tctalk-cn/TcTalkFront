@@ -99,7 +99,15 @@ const normalizeError = (err: any) => {
 };
 
 interface Http {
-    get<T>(url: string, params?: unknown): Promise<T>;
+    /**
+     * GET 请求
+     *
+     * @param url    接口地址
+     * @param params 查询参数
+     * @param config 额外 axios 配置（如 skipAuthRedirect：401 时不跳登录页，
+     *               供名片页这类"公开落地页"使用，避免扫码后直接被甩到登录墙）
+     */
+    get<T>(url: string, params?: unknown, config?: AxiosRequestConfig): Promise<T>;
 
     post<T>(url: string, params?: unknown, options?: AxiosRequestConfig): Promise<T>;
 
@@ -113,10 +121,10 @@ interface Http {
 }
 
 const http: Http = {
-    get(url, params) {
+    get(url, params, config) {
         return new Promise((resolve, reject) => {
             axios
-                .get(url, {params})
+                .get(url, {...(config || {}), params})
                 .then((res) => {
                     resolve(res.data);
                 })

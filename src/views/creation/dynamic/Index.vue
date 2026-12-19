@@ -23,7 +23,10 @@
         <div v-if="list.length" class="dynamic-page__list">
           <article v-for="item in list" :key="item.id" class="dynamic-card">
             <header class="dynamic-card__header">
-              <div class="dynamic-card__avatar">{{ avatarText(item.memberNickname) }}</div>
+              <div class="dynamic-card__avatar">
+                <img v-if="item.memberAvatarUrl" :src="item.memberAvatarUrl" alt=""/>
+                <span v-else>{{ avatarText(item.memberNickname) }}</span>
+              </div>
               <div class="dynamic-card__author">
                 <span class="dynamic-card__nickname">{{ item.memberNickname || '我' }}</span>
                 <span class="dynamic-card__meta">
@@ -33,7 +36,9 @@
                   <template v-if="permissionsText(item)"> · {{ permissionsText(item) }}</template>
                 </span>
               </div>
-              <button type="button" class="dynamic-card__delete" @click="onDelete(item)">删除</button>
+              <button type="button" class="dynamic-card__delete" @click="onDelete(item)">
+                <van-icon name="delete-o" size="15"/>
+              </button>
             </header>
 
             <p class="dynamic-card__content">{{ item.content }}</p>
@@ -58,18 +63,23 @@
             </div>
 
             <footer class="dynamic-card__footer">
-              <span class="dynamic-card__stat">
-                <IconPark :icon="Like" theme="filled" :size="12"/>
-                {{ useNumberFormat(item.praisedCount || 0) }}
-              </span>
-              <span class="dynamic-card__stat">
-                <IconPark :icon="Comment" theme="filled" :size="12"/>
-                {{ item.commentCount || 0 }}
-              </span>
-              <span class="dynamic-card__stat">
-                <IconPark :icon="Share" theme="filled" :size="12"/>
-                {{ item.shareCount || 0 }}
-              </span>
+              <button
+                  type="button"
+                  class="dynamic-card__stat"
+                  :class="{'is-active': item.praised}"
+                  @click="onTogglePraise(item)"
+              >
+                <IconPark :icon="Like" theme="filled" :size="14"/>
+                {{ item.praisedCount ? useNumberFormat(item.praisedCount) : '点赞' }}
+              </button>
+              <button type="button" class="dynamic-card__stat" @click="openComments(item)">
+                <IconPark :icon="Comment" theme="filled" :size="14"/>
+                {{ item.commentCount ? item.commentCount : '评论' }}
+              </button>
+              <button type="button" class="dynamic-card__stat" @click="openShare(item)">
+                <IconPark :icon="Share" theme="filled" :size="14"/>
+                {{ item.shareCount ? item.shareCount : '分享' }}
+              </button>
             </footer>
           </article>
         </div>
@@ -161,6 +171,21 @@
         />
       </div>
     </van-popup>
+    <!-- 分享面板：微信/朋友圈 走「复制链接 + 提示去粘贴」，避免假装调起第三方 SDK -->
+    <van-share-sheet
+        v-model:show="shareVisible"
+        title="分享这条动态"
+        :options="shareOptions"
+        @select="onShareSelect"
+    />
+
+    <!-- 评论弹层：一级评论 + 回复，输入框固定在底部 -->
+    <CommentSheet
+        v-model:show="commentVisible"
+        :dynamic-id="commentDynamicId"
+        :total="commentTotal"
+        @count-change="onCommentCountChange"
+    />
   </div>
 </template>
 
@@ -170,9 +195,17 @@ import {showConfirmDialog, showImagePreview, showToast} from 'vant'
 import {useRoute, useRouter} from 'vue-router'
 import {Comment, Like, Play, Share} from '@icon-park/vue-next'
 import IconPark from '@/components/common/IconPark.vue'
+import CommentSheet from './CommentSheet.vue'
 import {useNumberFormat} from '@/utils/number.ts'
 import {formatDate} from '@/utils/date.ts'
-import {useAddDynamic, useDeleteDynamic, useListDynamics, useUploadDynamicImage} from '@/api/creation/center_tabs_api.ts'
+import {
+  useAddDynamic,
+  useDeleteDynamic,
+  useListDynamics,
+  useShareDynamic,
+  useToggleDynamicPraise,
+  useUploadDynamicImage,
+} from '@/api/creation/center_tabs_api.ts'
 import type {MemberDynamic} from '@/models/member_dynamic.ts'
 
 const router = useRouter()
@@ -256,8 +289,7 @@ const formatTime = (time?: string) => {
   return formatDate(new Date(ts), 'yyyy-MM-dd')
 }
 
-const goPlay = (item: MemberDynamic) => {
-  if (!item.mediaId) return
+const goPlay = (item: MemberDynamic) => {  if (!item.mediaId) return
   // 与作品详情跳转口径一致：mediaType=0 视频走视频详情，其余（1-音频）走音频详情
   const path = Number(item.mediaType) === 0 ? '/sound/soundDetail' : '/sound/audioDetail'
   router.push({
@@ -286,6 +318,128 @@ const onDelete = async (item: MemberDynamic) => {
     list.value = list.value.filter((row) => row.id !== item.id)
   } catch (e) {
     showToast('删除失败，请稍后重试')
+  }
+}
+
+// ---------------- 点赞 / 评论 / 分享 ----------------
+
+/**
+ * 点赞切换：先本地乐观更新再请求，失败回滚。
+ * 这样点下去立刻有反馈，弱网下也不会觉得按钮没响应。
+ */
+const onTogglePraise = async (item: MemberDynamic) => {
+  const prevPraised = !!item.praised
+  const prevCount = Number(item.praisedCount || 0)
+  item.praised = !prevPraised
+  item.praisedCount = Math.max(0, prevCount + (prevPraised ? -1 : 1))
+  try {
+    const res = await useToggleDynamicPraise(item.id)
+    const data = res?.data
+    if (data) {
+      // 以服务端为准：并发点赞/取消时本地推算可能与实际不一致
+      item.praised = !!data.praised
+      item.praisedCount = Number(data.praisedCount ?? item.praisedCount)
+    }
+  } catch (e) {
+    item.praised = prevPraised
+    item.praisedCount = prevCount
+    showToast('操作失败，请稍后重试')
+  }
+}
+
+const commentVisible = ref(false)
+const commentDynamicId = ref<number | string | null>(null)
+const commentTotal = ref(0)
+/** 评论操作针对的动态，用于回填评论数 */
+let commentTarget: MemberDynamic | null = null
+
+const openComments = (item: MemberDynamic) => {
+  commentTarget = item
+  commentDynamicId.value = item.id
+  commentTotal.value = Number(item.commentCount || 0)
+  commentVisible.value = true
+}
+
+/** 评论数变化：弹层里新增/删除后同步卡片计数 */
+const onCommentCountChange = (delta: number) => {
+  if (!commentTarget) return
+  commentTarget.commentCount = Math.max(0, Number(commentTarget.commentCount || 0) + delta)
+  commentTotal.value = commentTarget.commentCount
+}
+
+const shareVisible = ref(false)
+/** 分享操作针对的动态 */
+let shareTarget: MemberDynamic | null = null
+
+const shareOptions = [
+  [
+    {name: '微信', icon: 'wechat'},
+    {name: '朋友圈', icon: 'wechat-moments'},
+  ],
+  [
+    {name: '复制链接', icon: 'link'},
+  ],
+]
+
+const openShare = (item: MemberDynamic) => {
+  shareTarget = item
+  shareVisible.value = true
+}
+
+/** 动态没有独立详情页，链接统一指向创作中心动态 Tab，带上动态ID便于后续扩展 */
+const buildShareLink = (item: MemberDynamic) => {
+  const origin = window.location.origin
+  return `${origin}/#/creative/center/myDynamic?id=${item.id}`
+}
+
+const copyText = async (text: string) => {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch (e) {
+    // 非安全上下文会抛错，回退到 textarea 方案
+  }
+  try {
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(textarea)
+    return ok
+  } catch (e) {
+    return false
+  }
+}
+
+const onShareSelect = async (option: { name: string }) => {
+  shareVisible.value = false
+  const item = shareTarget
+  if (!item) return
+  const link = buildShareLink(item)
+  const summary = item.content ? item.content.slice(0, 40) : '分享一条动态'
+  const copied = await copyText(`${summary} ${link}`)
+  if (!copied) {
+    showToast('复制失败，请手动长按复制')
+    return
+  }
+  if (option.name === '复制链接') {
+    showToast('链接已复制')
+  } else {
+    showToast(`链接已复制，去${option.name}粘贴给好友`)
+  }
+  // 真正分享出去才计数：这里以「用户选了一个渠道」为准，每次 +1
+  try {
+    const res = await useShareDynamic(item.id)
+    if (typeof res?.data === 'number') {
+      item.shareCount = res.data
+    }
+  } catch (e) {
+    // 计数失败不影响分享本身，不打断用户
   }
 }
 
@@ -400,12 +554,13 @@ watch(
 </script>
 
 <style lang="scss" scoped>
+/* 本项目 1rem = 16px，动态卡片统一用 px：正文 14px、昵称 15px、辅助 11.5~12.5px */
 .dynamic-page {
   &__bar {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    padding: 0.55rem 0.1rem 0.1rem;
+    gap: 12px;
+    padding: 6px 2px 12px;
   }
 
   &__bar-text {
@@ -413,18 +568,19 @@ watch(
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.1rem;
+    gap: 3px;
 
     b {
-      color: var(--text, #333);
-      font-size: 0.86rem;
+      color: var(--text, #1f2329);
+      font-size: 16px;
       font-weight: 700;
       line-height: 1.3;
+      letter-spacing: 0.2px;
     }
 
     span {
-      color: var(--text-secondary, #999);
-      font-size: 0.6rem;
+      color: var(--text-secondary, #8b929e);
+      font-size: 12px;
       line-height: 1.4;
     }
   }
@@ -433,36 +589,37 @@ watch(
     flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 0.2rem;
-    height: 1.6rem;
-    padding: 0 0.7rem;
+    gap: 3px;
+    height: 30px;
+    padding: 0 13px;
     border: none;
     border-radius: 999px;
-    background: linear-gradient(135deg, #ff7a45, #ee5b3f);
+    background: linear-gradient(135deg, #ff8a4c, #ee5b3f);
     color: #fff;
-    font-size: 0.66rem;
+    font-size: 13px;
     font-weight: 600;
     line-height: 1;
-    box-shadow: 0 2px 8px rgba(238, 91, 63, 0.3);
+    box-shadow: 0 4px 10px rgba(238, 91, 63, 0.28);
     cursor: pointer;
 
     .van-icon {
-      font-size: 0.72rem;
+      font-size: 13px;
     }
 
     &:active {
-      opacity: 0.85;
+      opacity: 0.86;
     }
   }
 
   &__empty-btn {
-    height: 1.8rem;
-    padding: 0 1rem;
-    border: 1px solid rgba(238, 91, 63, 0.4);
+    height: 36px;
+    padding: 0 18px;
+    border: 1px solid rgba(238, 91, 63, 0.35);
     border-radius: 999px;
     background: rgba(238, 91, 63, 0.06);
     color: #ee5b3f;
-    font-size: 0.68rem;
+    font-size: 13.5px;
+    font-weight: 600;
     line-height: 1;
 
     &:active {
@@ -473,35 +630,45 @@ watch(
   &__list {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
-    padding: 0.6rem 0 1rem;
+    gap: 12px;
+    padding: 2px 0 16px;
   }
 }
 
+/* ---------------- 动态卡片 ---------------- */
 .dynamic-card {
-  padding: 0.8rem;
+  padding: 14px;
   background: var(--module-bg, #fff);
-  border: 1px solid rgba(0, 0, 0, 0.04);
-  border-radius: 0.75rem;
-  box-shadow: 0 2px 10px rgba(17, 24, 39, 0.05);
+  border: 1px solid #eceef2;
+  border-radius: 16px;
+  box-shadow: 0 2px 10px rgba(17, 35, 60, 0.05);
 
   &__header {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
+    gap: 10px;
   }
 
   &__avatar {
     flex: none;
-    width: 2rem;
-    height: 2rem;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
-    background: linear-gradient(135deg, #ff7a45, #ee5b3f);
+    overflow: hidden;
+    background: linear-gradient(135deg, #ff9a62, #ee5b3f);
     color: #fff;
-    font-size: 0.8rem;
+    font-size: 16px;
     font-weight: 600;
-    line-height: 2rem;
+    line-height: 40px;
     text-align: center;
+    box-shadow: 0 2px 6px rgba(238, 91, 63, 0.22);
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
   }
 
   &__author {
@@ -509,11 +676,12 @@ watch(
     min-width: 0;
     display: flex;
     flex-direction: column;
+    gap: 3px;
   }
 
   &__nickname {
-    color: var(--text, #333);
-    font-size: 0.8rem;
+    color: var(--text, #1f2329);
+    font-size: 15px;
     font-weight: 600;
     line-height: 1.3;
     white-space: nowrap;
@@ -522,32 +690,39 @@ watch(
   }
 
   &__meta {
-    color: var(--text-secondary, #999);
-    font-size: 0.6rem;
+    color: var(--text-secondary, #9aa0a8);
+    font-size: 11.5px;
     line-height: 1.4;
   }
 
+  /* 删除做成淡灰图标按钮，常驻但不抢视觉；悬停/按下变橙提示危险操作 */
   &__delete {
     flex: none;
-    height: 1.5rem;
-    padding: 0 0.6rem;
-    border: 1px solid rgba(210, 57, 49, 0.35);
-    border-radius: 999px;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     background: transparent;
-    color: #ee5b3f;
-    font-size: 0.62rem;
-    line-height: 1;
+    color: #b6bcc6;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
 
     &:active {
-      opacity: 0.7;
+      background: rgba(238, 91, 63, 0.1);
+      color: #ee5b3f;
     }
   }
 
   &__content {
-    margin: 0.55rem 0 0;
-    color: var(--text, #333);
-    font-size: 0.78rem;
-    line-height: 1.6;
+    margin: 10px 0 0;
+    color: var(--text, #303540);
+    font-size: 14px;
+    line-height: 1.72;
+    letter-spacing: 0.1px;
     white-space: pre-wrap;
     word-break: break-word;
   }
@@ -555,21 +730,25 @@ watch(
   &__images {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 0.3rem;
-    margin-top: 0.55rem;
+    gap: 5px;
+    margin-top: 10px;
 
+    /* 单图不铺满，按 4:3 展示，避免一张图撑出半屏 */
     &--single {
-      grid-template-columns: 1fr;
-      max-width: 60%;
+      grid-template-columns: minmax(0, 68%);
+
+      :deep(.van-image) {
+        aspect-ratio: 4 / 3;
+      }
     }
 
     :deep(.van-image) {
       display: block;
       width: 100%;
       aspect-ratio: 1 / 1;
-      border-radius: 0.4rem;
+      border-radius: 10px;
       overflow: hidden;
-      background: var(--body-bg, #f0f0f0);
+      background: var(--body-bg, #f0f2f5);
     }
 
     :deep(img) {
@@ -582,20 +761,26 @@ watch(
   &__media {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    margin-top: 0.55rem;
-    padding: 0.45rem;
-    border-radius: 0.5rem;
-    background: rgba(0, 0, 0, 0.035);
+    gap: 10px;
+    margin-top: 10px;
+    padding: 8px;
+    border-radius: 12px;
+    background: #f7f8fa;
+    border: 1px solid #eff1f4;
     cursor: pointer;
+
+    &:active {
+      background: #f1f3f6;
+    }
   }
 
   &__media-cover {
     flex: none;
-    width: 2.4rem;
-    height: 2.4rem;
-    border-radius: 0.35rem;
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
     overflow: hidden;
+    background: #e9ecf1;
 
     :deep(img) {
       width: 100%;
@@ -609,22 +794,23 @@ watch(
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.1rem;
+    gap: 4px;
   }
 
   &__media-tag {
     align-self: flex-start;
-    padding: 0 0.3rem;
+    padding: 0 6px;
     border-radius: 999px;
-    background: $blue;
-    color: #fff;
-    font-size: 0.52rem;
-    line-height: 1.5;
+    background: rgba(59, 111, 182, 0.1);
+    color: #3b6fb6;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.6;
   }
 
   &__media-title {
-    color: var(--text, #333);
-    font-size: 0.72rem;
+    color: var(--text, #1f2329);
+    font-size: 13.5px;
     line-height: 1.4;
     white-space: nowrap;
     overflow: hidden;
@@ -633,34 +819,56 @@ watch(
 
   &__media-icon {
     flex: none;
-    color: $blue;
+    color: #3b6fb6;
   }
 
   &__footer {
     display: flex;
-    gap: 1rem;
-    margin-top: 0.6rem;
-    padding-top: 0.55rem;
-    border-top: 1px solid rgba(0, 0, 0, 0.06);
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid #f2f4f7;
   }
 
+  /* 三个互动按钮：等宽药丸、可点区域放大、已点赞高亮成品牌橙 */
   &__stat {
+    flex: 1;
     display: inline-flex;
     align-items: center;
-    gap: 0.2rem;
-    color: var(--text-secondary, #999);
-    font-size: 0.65rem;
+    justify-content: center;
+    gap: 5px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: #f5f6f8;
+    color: #6b7686;
+    font-size: 12.5px;
+    line-height: 1;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.15s, color 0.15s;
+
+    &:active {
+      background: #eceef2;
+    }
+
+    &.is-active {
+      background: rgba(238, 91, 63, 0.1);
+      color: #ee5b3f;
+      font-weight: 600;
+    }
   }
 }
 
-/* 发布动态弹层 */
+/* ---------------- 发布动态弹层 ---------------- */
 .composer {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
   max-height: 85vh;
   overflow-y: auto;
-  padding: 0.9rem 0.9rem calc(0.7rem + env(safe-area-inset-bottom));
+  padding: 18px 16px calc(14px + env(safe-area-inset-bottom));
   background: var(--module-bg, #fff);
 
   &__head {
@@ -668,20 +876,20 @@ watch(
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.4rem;
-    margin-bottom: 0.6rem;
+    gap: 8px;
+    margin-bottom: 12px;
   }
 
   &__title {
-    color: var(--text, #333);
-    font-size: 0.86rem;
+    color: var(--text, #1f2329);
+    font-size: 16px;
     font-weight: 700;
   }
 
   &__count {
-    margin-right: 1.5rem;
-    color: var(--text-secondary, #999);
-    font-size: 0.6rem;
+    margin-right: 28px;
+    color: var(--text-secondary, #9aa0a8);
+    font-size: 11.5px;
 
     &.is-limit {
       color: #ee5b3f;
@@ -693,8 +901,8 @@ watch(
     top: 0;
     right: 0;
     flex: none;
-    width: 1.4rem;
-    height: 1.4rem;
+    width: 24px;
+    height: 24px;
     padding: 0;
     border: none;
     border-radius: 50%;
@@ -707,15 +915,15 @@ watch(
 
   &__input {
     width: 100%;
-    min-height: 4.5rem;
+    min-height: 88px;
     padding: 0;
     border: none;
     outline: none;
     resize: none;
     background: transparent;
-    color: var(--text, #333);
-    font-size: 0.78rem;
-    line-height: 1.6;
+    color: var(--text, #1f2329);
+    font-size: 14.5px;
+    line-height: 1.7;
     font-family: inherit;
 
     &::placeholder {
@@ -726,16 +934,16 @@ watch(
   &__images {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 0.3rem;
-    margin-top: 0.5rem;
+    gap: 6px;
+    margin-top: 10px;
   }
 
   &__image {
     position: relative;
     aspect-ratio: 1 / 1;
-    border-radius: 0.4rem;
+    border-radius: 10px;
     overflow: hidden;
-    background: var(--body-bg, #f0f0f0);
+    background: var(--body-bg, #f0f2f5);
 
     img {
       display: block;
@@ -747,10 +955,10 @@ watch(
 
   &__image-del {
     position: absolute;
-    top: 0.1rem;
-    right: 0.1rem;
-    width: 0.9rem;
-    height: 0.9rem;
+    top: 4px;
+    right: 4px;
+    width: 18px;
+    height: 18px;
     padding: 0;
     border: none;
     border-radius: 50%;
@@ -759,35 +967,35 @@ watch(
     justify-content: center;
     background: rgba(0, 0, 0, 0.55);
     color: #fff;
-    font-size: 0.5rem;
+    font-size: 10px;
   }
 
   &__permissions {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    margin-top: 0.7rem;
+    gap: 8px;
+    margin-top: 14px;
   }
 
   &__permissions-label {
     flex: none;
-    color: var(--text-secondary, #999);
-    font-size: 0.62rem;
+    color: var(--text-secondary, #8b929e);
+    font-size: 12.5px;
   }
 
   &__permissions-options {
     display: flex;
-    gap: 0.3rem;
+    gap: 6px;
   }
 
   &__permission {
-    height: 1.3rem;
-    padding: 0 0.55rem;
+    height: 28px;
+    padding: 0 12px;
     border: 1px solid #eceef2;
     border-radius: 999px;
     background: #f7f8fa;
     color: #5b6270;
-    font-size: 0.6rem;
+    font-size: 12.5px;
     line-height: 1;
 
     &.is-active {
@@ -801,26 +1009,26 @@ watch(
   &__bar {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    margin-top: 0.75rem;
-    padding-top: 0.6rem;
-    border-top: 1px solid rgba(0, 0, 0, 0.06);
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid #f0f2f5;
   }
 
   &__tool {
     display: inline-flex;
     align-items: center;
-    gap: 0.15rem;
-    height: 1.6rem;
-    padding: 0 0.5rem;
+    gap: 3px;
+    height: 30px;
+    padding: 0 12px;
     border: 1px solid #eceef2;
-    border-radius: 0.8rem;
+    border-radius: 999px;
     background: #f7f8fa;
     color: #6b7686;
-    font-size: 0.6rem;
+    font-size: 12px;
 
     .van-icon {
-      font-size: 0.8rem;
+      font-size: 14px;
     }
 
     &:disabled {
@@ -830,19 +1038,21 @@ watch(
 
   &__send {
     flex: 1;
-    height: 1.8rem;
+    height: 38px;
     border: none;
-    border-radius: 0.9rem;
-    background: linear-gradient(135deg, #ff7a45, #ee5b3f);
+    border-radius: 999px;
+    background: linear-gradient(135deg, #ff8a4c, #ee5b3f);
     color: #fff;
-    font-size: 0.72rem;
+    font-size: 14px;
     font-weight: 600;
     line-height: 1;
+    box-shadow: 0 4px 12px rgba(238, 91, 63, 0.24);
 
     &:disabled {
       background: #f0f1f4;
       color: #b6bcc6;
       font-weight: 400;
+      box-shadow: none;
     }
   }
 
@@ -857,10 +1067,16 @@ watch(
 
   .dynamic-card__media {
     background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.08);
   }
 
   .dynamic-card__footer {
     border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .dynamic-card__stat {
+    background: rgba(255, 255, 255, 0.06);
+    color: #b6bcc6;
   }
 }
 

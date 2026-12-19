@@ -15,7 +15,7 @@
       <OrderProductCard
           orderType="vip"
           :productName="vipOrder.productName"
-          :skuImgUrl="vipOrder.orderItemDTO?.skuImgUrl"
+          :skuImgUrl="productImgUrl"
           :promotionAmount="vipOrder.orderItemDTO?.promotionAmount"
           :originalPrice="vipOrder.orderItemDTO?.originalPrice"
           :promotionLabelDesc="vipOrder.orderVipExtDTO?.promotionLabelDesc"
@@ -32,12 +32,17 @@
       <BenefitList
           v-if="vipOrder.orderVipExtDTO"
           :benefits="vipOrder.orderVipExtDTO.benefits"
-          class="card"
       />
 
       <AutoRenewNotice
           v-if="vipOrder.orderVipExtDTO?.billingMode === 'RECURRING'"
           :renewPrice="vipOrder.orderVipExtDTO.renewPrice"
+      />
+
+      <!-- 纸质书：收货信息与物流进度（电子书订单不渲染） -->
+      <OrderDeliveryCard
+          v-if="vipOrder.bookFormat === 'PAPER'"
+          :order="vipOrder"
       />
 
       <OrderAmountDetail :order="vipOrder"/>
@@ -66,13 +71,13 @@
         :refund-status="chatRefundStatus"
         :pay-amount="vipOrder.amountPayable"
         :product-name="vipOrder.productName"
-        :product-img-url="vipOrder.orderItemDTO?.skuImgUrl"
+        :product-img-url="productImgUrl"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, type Ref } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 
@@ -84,6 +89,7 @@ import BenefitList from '@/views/order/components/BenefitList.vue'
 import AutoRenewNotice from '@/views/order/components/AutoRenewNotice.vue'
 import OrderBaseInfoCard from '@/views/order/components/OrderBaseInfoCard.vue'
 import OrderAmountDetail from '@/views/order/components/OrderAmountDetail.vue'
+import OrderDeliveryCard from '@/views/order/components/OrderDeliveryCard.vue'
 import OrderDetailActionBar from '@/views/order/components/OrderDetailActionBar.vue'
 import CustomerServiceEntry from '@/views/order/components/CustomerServiceEntry.vue'
 import CustomerChatPopup from '@/views/order/components/CustomerChatPopup.vue'
@@ -140,6 +146,15 @@ const displayStatus = computed<DisplayStatus>(() => {
 
 // ================== 支付按钮 ===================
 const showPay = computed(() => displayStatus.value === 'WAIT_PAY')
+
+/**
+ * 商品图：优先用明细快照 skuImgUrl；历史订单的明细图被旧逻辑写成空串，
+ * 回落到主单 orderImgUrl（下单时确实存了 SPU/SKU 封面）；
+ * 两者都空才由 OrderProductCard 回落到 goods_default 默认图。
+ */
+const productImgUrl = computed(
+    () => vipOrder.value?.orderItemDTO?.skuImgUrl || vipOrder.value?.orderImgUrl || '',
+)
 
 // ================== 倒计时 ===================
 const remainingSeconds = ref(0)
@@ -198,11 +213,21 @@ function updateCountdown() {
 }
 
 // ================== 生命周期 ===================
-onMounted(async () => {
+/**
+ * 按当前路由参数拉取订单详情。
+ *
+ * 抽出来给 onMounted 和 query 监听共用：同一个详情路由换不同订单号时（余额流水、客服会话里
+ * 互相跳订单）Vue 会复用组件实例，onMounted 不会再执行，页面就会一直显示上一单。
+ */
+const loadOrder = async () => {
   const orderId = route.query.orderId as string
   const orderNo = route.query.orderNo as string
 
-  if (timer) clearInterval(timer)
+  if (!orderId || !orderNo) {
+    showToast('订单参数缺失')
+    await router.replace('/orderCenter/orders')
+    return
+  }
 
   const res = await findVipOrderDetail(orderId, orderNo)
 
@@ -214,7 +239,23 @@ onMounted(async () => {
 
   vipOrder.value = res.data
   initCountdown()
+}
+
+onMounted(() => {
+  if (timer) clearInterval(timer)
+  loadOrder()
 })
+
+// 订单号变化（同组件复用）时重新拉取，否则会停留在上一笔订单的数据上
+watch(
+    () => [route.query.orderId, route.query.orderNo],
+    (current, previous) => {
+      if (!current[0] || !current[1]) return
+      if (previous && current[0] === previous[0] && current[1] === previous[1]) return
+      if (timer) clearInterval(timer)
+      loadOrder()
+    }
+)
 
 onUnmounted(() => {
   if (timer) clearInterval(timer)
@@ -260,25 +301,18 @@ const handleCancel = async (order: VipOrderDTO) => {
 </script>
 
 <style scoped lang="scss">
+// 统一页面底板与栅格：卡片自己不再写 margin，水平留白只在滚动容器上做一次，
+// 否则 12px 容器 padding 叠 12px 卡片 margin 会变成 24px 的"宽边框"，看着很空
 .order-detail-container {
-  background: #f5f5f5;
   min-height: 100vh;
-  padding-bottom: 6rem;
+  background: $page-bg;
   display: flex;
   flex-direction: column;
 
   .scroll-content {
     flex: 1;
     overflow-y: auto;
-    padding: 12px;
-  }
-
-  .card {
-    background: #fff;
-    margin-bottom: 12px;
-    padding: 16px;
-    border-radius: 16px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    padding: 12px 14px calc(88px + env(safe-area-inset-bottom));
   }
 }
 </style>

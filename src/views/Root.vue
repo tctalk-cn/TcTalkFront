@@ -172,8 +172,9 @@ onMounted(() => {
   updateCurrentIndex();
   updateTabBarVisibility();
 });
-// 监听tab变化
-watch(() => route.name, () => {
+// 监听路由变化：用 fullPath 而不是 name——同一路由换参数（如书籍详情 replace 到另一本书）、
+// 或只改 meta 时 name 不变，用 name 监听会漏掉，导致 tabbar 显隐不更新（要手动刷新才好）
+watch(() => route.fullPath, () => {
   updateCurrentIndex();
   updateTabBarVisibility();
 });

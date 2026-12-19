@@ -206,6 +206,12 @@ const router = createRouter({
                                 component: () => import("@/views/member/children/MyCourses.vue"),
                             },
                             {
+                                // 离线缓存：查看/管理本地已缓存的音频
+                                path: 'offlineCache',
+                                name: Pages.offlineCache,
+                                component: () => import("@/views/member/children/OfflineCache.vue"),
+                            },
+                            {
                                 // 设置用户名称
                                 path: 'setUsername',
                                 name: Pages.profileSetUsername,
@@ -507,6 +513,39 @@ const router = createRouter({
                         name: Pages.pointsMall,
                         component: () => import("@/views/shop/PointsMall.vue"),
                     },
+                    // 我的-会员购中心（书城首页）
+                    {
+                        path: '/msite',
+                        name: Pages.memberMall,
+                        component: () => import("@/views/mall/MemberMall.vue"),
+                    },
+                    // 会员购-书籍详情
+                    // 详情页底部有常驻购买栏（position: fixed），若同时挂底部 tabbar 会互相压盖，
+                    // 购买按钮被导航栏挡住点不到。电商详情页走"沉浸 + 返回"更合适，这里隐藏 tabbar。
+                    {
+                        path: '/msite/book/:productId',
+                        name: Pages.bookDetail,
+                        component: () => import("@/views/mall/BookDetail.vue"),
+                        meta: {
+                            showTabBar: false
+                        },
+                    },
+                    // 会员购-确认订单（书籍下单，?productId=&skuId=）
+                    // 同样是底部固定支付栏，理由同上
+                    {
+                        path: '/msite/confirm',
+                        name: Pages.bookOrderConfirm,
+                        component: () => import("@/views/mall/BookOrderConfirm.vue"),
+                        meta: {
+                            showTabBar: false
+                        },
+                    },
+                    // 会员购-我的书架（已购书籍权益 / 纸质书物流）
+                    {
+                        path: '/msite/shelf',
+                        name: Pages.bookShelf,
+                        component: () => import("@/views/mall/BookShelf.vue"),
+                    },
                     // 我的-服务中心
                     {
                         path: '/service',
@@ -531,17 +570,54 @@ const router = createRouter({
                         name: Pages.myVotes,
                         component: () => import("@/views/member/MyVotes.vue"),
                     },
+                    // 会员二维码名片的落地页（二维码内容 = indexPre + memberId）
+                    {
+                        path: '/member/card/:memberId',
+                        name: 'memberCard',
+                        component: () => import("@/views/member/MemberCard.vue"),
+                        meta: {showTabBar: false, title: '名片'},
+                    },
                     // 消息中心（站内信）
                     {
                         path: '/messageCenter',
                         name: Pages.messageCenter,
                         component: () => import("@/views/member/MessageCenter.vue"),
                     },
+                    // 消息详情（站内信正文；参数 id=消息ID）
+                    {
+                        path: '/messageDetail',
+                        name: Pages.messageDetail,
+                        component: () => import("@/views/member/MessageDetail.vue"),
+                    },
                     // 团队邀请（待处理/全部）
                     {
                         path: '/teamInvitations',
                         name: Pages.teamInvitations,
                         component: () => import("@/views/member/TeamInvitations.vue"),
+                    },
+                    // 限时福利（签到 / 会员特惠 / 积分好礼 / 限时免费）
+                    {
+                        path: '/welfare',
+                        name: Pages.welfareCenter,
+                        component: () => import("@/views/welfare/WelfareCenter.vue"),
+                    },
+                    // 能力加油站（课程学习 / 能力任务打卡 / 我的学习记录）
+                    {
+                        path: '/capability',
+                        name: Pages.capabilityStation,
+                        component: () => import("@/views/member/zone/CapabilityStation.vue"),
+                    },
+                    // 同辰公益（公益项目 / 志愿活动报名 / 积分助力）
+                    {
+                        path: '/charity',
+                        name: Pages.charityCenter,
+                        component: () => import("@/views/member/zone/CharityCenter.vue"),
+                    },
+                    // 社区中心（网点 / 中心活动报名 / 社区动态）
+                    {
+                        path: '/community',
+                        name: Pages.communityCenter,
+                        component: () => import("@/views/member/zone/CommunityCenter.vue"),
                     },
                     // 我的-会员卡
                     {
@@ -730,6 +806,16 @@ const router = createRouter({
                 component: () => import("@/views/order/OrderPayResult.vue"),
                 children: [],
             },
+            // 历史链接兼容：早期内部支付成功跳的是 /order/paySuccess?recordId=xx，
+            // 这个路由从未注册过（浏览器里只有一条 No match found 警告）。
+            // 保留一条重定向，老链接、用户收藏、已打开的标签页仍能落到结果页。
+            {
+                path: '/order/paySuccess',
+                redirect: (to) => ({
+                    path: '/pay/paymentResult',
+                    query: {paymentRecordId: (to.query.recordId || to.query.paymentRecordId) as string},
+                }),
+            },
 
             // 订单列表
             {
@@ -791,6 +877,10 @@ router.beforeEach((to, from, next) => {
 
     // 登录页与第三方登录回调页都发生在拿到 token 之前，必须放行
     if (to.name === Pages.login || to.name === Pages.oauthCallback) {
+        return next();
+    }
+    // 会员名片是「别人扫码打开」的落地页，未登录也要能看，否则分享出去就是一张登录墙
+    if (to.name === 'memberCard') {
         return next();
     }
     // token 已过期（JWT exp 到点）时不只是拦截，还要清掉本地登录态，避免页面空白/接口全 401

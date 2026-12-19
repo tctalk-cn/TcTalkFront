@@ -389,150 +389,39 @@ onMounted(async () => {
 
 </script>
 <style lang="scss" scoped>
+/* 本项目 1rem = 16px，统一用 px：昵称 14px、评论正文 14px、辅助 11~12px */
 .album-comment-list-container {
   height: 100%;
-  margin-bottom: 4rem;
-  padding: 1rem 0.5rem;
-
-  .album-comment-data {
-    .comment-msg {
-      display: flex;
-      flex-direction: row;
-      align-items: flex-start;
-
-      .avatar {
-        width: 2rem;
-        height: 2rem;
-        border-radius: 50%;
-        background-color: #dddddd;
-        overflow: hidden;
-        flex-shrink: 0; // 保持头像大小不变
-      }
-
-      .content-wrapper {
-        margin-left: 0.8rem; // 设置右侧内容距离头像的间距
-        flex: 1;
-
-        .header {
-          display: flex;
-          align-items: center;
-
-          .name {
-            color: #333;
-            font-size: $font-size;
-            margin-right: 0.2rem;
-          }
-
-          .level {
-            color: #666;
-            font-size: 0.4rem;
-            margin-right: 0.2rem;
-          }
-
-          .van-tag {
-            font-size: 0.7rem;
-            margin-left: 0.2rem;
-            display: inline-block;
-          }
-        }
-
-        .info {
-          color: #999;
-          font-size: 0.75rem;
-          margin-top: 0.3rem;
-        }
-
-        .content {
-          margin-top: 0.3rem;
-          color: #333;
-          line-height: 1.5;
-          font-size: $font-size;
-        }
-
-        .actions {
-          display: flex;
-          align-items: center;
-          margin-top: 0.5rem;
-
-          .icon {
-            margin-right: 1rem;
-            display: flex;
-            align-items: center;
-            color: #999;
-            font-size: $font-size-sm;
-
-            span {
-              margin-left: 0.2rem;
-            }
-          }
-        }
-
-        .sub-comments {
-          background-color: #f9f9f9;
-          padding: 0.5rem;
-          border-radius: 0.2rem;
-          margin-top: 0.5rem;
-
-          .sub-comment {
-            align-items: center;
-            margin-bottom: 0.4rem;
-            font-size: $font-size-sm;
-
-            .sub-name {
-              color: #1e90ff;
-              text-decoration: none;
-              white-space: nowrap;
-              margin-right: 0.2rem;
-
-              .author-tag {
-                font-size: $font-size-mini;
-                display: inline-block;
-                margin-left: 0.2rem;
-              }
-            }
-
-            .sub-content {
-              font-size: $font-size;
-              margin-top: 0.3rem;
-              color: #333;
-              line-height: 1rem;
-            }
-          }
-
-          .sub-total {
-            color: #1e90ff;
-            font-size: $font-size;
-            margin-top: 0.4rem;
-            display: inline-block;
-          }
-        }
-      }
-    }
-  }
+  margin-bottom: 64px;
+  padding: 8px 0 0;
 }
-
 
 .album-comment-statistic-info {
-  margin-bottom: 0.6rem;
+  margin: 0 0 12px;
 }
 
+.album-comment-data {
+  padding: 0 12px;
+}
+
+/* 评论卡：头像 + 昵称/时间 + 右侧评价标；正文 14px 更耐读 */
 .comment-card {
   background: #fff;
-  border-radius: 0.8rem;
-  padding: 0.8rem 0.75rem;
-  margin-bottom: 0.55rem;
-  border: 1px solid rgba(240, 242, 245, 0.9);
-  box-shadow: 0 0.12rem 0.5rem rgba(31, 45, 61, 0.04);
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 10px;
+  border: 1px solid #eceef2;
+  box-shadow: 0 2px 10px rgba(17, 35, 60, 0.05);
 
   &__head {
     display: flex;
     align-items: flex-start;
-    gap: 0.5rem;
+    gap: 10px;
   }
 
   &__avatar {
-    width: 1.7rem;
-    height: 1.7rem;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
     object-fit: cover;
     flex: none;
@@ -547,12 +436,12 @@ onMounted(async () => {
   &__name-row {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: 6px;
     overflow: hidden;
   }
 
   &__name {
-    font-size: 0.76rem;
+    font-size: 14px;
     font-weight: 600;
     color: #1f2329;
     white-space: nowrap;
@@ -562,38 +451,40 @@ onMounted(async () => {
 
   &__level {
     flex: none;
-    padding: 0 0.2rem;
-    border-radius: 0.15rem;
+    padding: 0 6px;
+    border-radius: 5px;
     background: #f6f7f9;
     border: 1px solid #eceef2;
     color: #b08d57;
-    font-size: 0.5rem;
-    line-height: 1.5;
+    font-size: 11px;
+    line-height: 1.7;
   }
 
   &__author {
     flex: none;
-    padding: 0 0.2rem;
-    border-radius: 0.15rem;
+    padding: 0 6px;
+    border-radius: 5px;
     background: #fff1ea;
     color: #ee5b3f;
-    font-size: 0.5rem;
-    line-height: 1.5;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.7;
   }
 
   &__time {
-    margin-top: 0.15rem;
+    margin-top: 4px;
     color: #9aa0a8;
-    font-size: 0.58rem;
+    font-size: 11.5px;
+    line-height: 1.5;
   }
 
   &__rating {
     flex: none;
     align-self: flex-start;
-    margin-top: 0.05rem;
-    padding: 0.02rem 0.32rem;
-    border-radius: 0.5rem;
-    font-size: 0.55rem;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
     line-height: 1.7;
 
     &.is-1 {
@@ -613,21 +504,21 @@ onMounted(async () => {
   }
 
   &__content {
-    margin-top: 0.5rem;
+    margin-top: 10px;
     color: #303540;
-    font-size: 0.74rem;
-    line-height: 1.62;
+    font-size: 14px;
+    line-height: 1.7;
     word-break: break-word;
 
     /* 自己发言套了装扮气泡：文字要翻白，气泡才有对比度 */
     &.is-bubble {
       display: inline-block;
       max-width: 92%;
-      margin-top: 0.45rem;
-      padding: 0.42rem 0.6rem;
-      border-radius: 0.62rem 0.62rem 0.62rem 0.12rem;
+      margin-top: 9px;
+      padding: 9px 12px;
+      border-radius: 12px 12px 12px 3px;
       color: #fff;
-      box-shadow: 0 0.08rem 0.22rem rgba(31, 35, 41, 0.12);
+      box-shadow: 0 2px 6px rgba(31, 35, 41, 0.12);
 
       :deep(.van-text-ellipsis) {
         color: #fff;
@@ -642,21 +533,26 @@ onMounted(async () => {
   &__actions {
     display: flex;
     align-items: center;
-    gap: 1.1rem;
-    margin-top: 0.5rem;
-    padding-top: 0.45rem;
+    gap: 20px;
+    margin-top: 10px;
+    padding-top: 10px;
     border-top: 1px solid #f4f5f7;
 
     .action {
       display: inline-flex;
       align-items: center;
-      gap: 0.16rem;
+      gap: 4px;
       color: #9aa0a8;
-      font-size: 0.6rem;
+      font-size: 12px;
       cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
 
       .van-icon {
-        font-size: 0.72rem;
+        font-size: 14px;
+      }
+
+      &:active {
+        color: #ee5b3f;
       }
 
       &.active {
@@ -666,60 +562,65 @@ onMounted(async () => {
   }
 
   &__replies {
-    margin-top: 0.55rem;
-    padding: 0.5rem 0.55rem;
-    border-radius: 0.5rem;
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
     background: #f7f8fa;
   }
 }
 
 .reply-item {
   & + & {
-    margin-top: 0.45rem;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed #e9ebef;
   }
 
   &__head {
     display: flex;
     align-items: center;
-    gap: 0.2rem;
+    gap: 6px;
   }
 
   &__name {
     color: #3b6fb6;
-    font-size: 0.62rem;
+    font-size: 12.5px;
     font-weight: 600;
     text-decoration: none;
   }
 
   &__author {
-    padding: 0 0.16rem;
-    border-radius: 0.15rem;
+    padding: 0 5px;
+    border-radius: 5px;
     background: #fff1ea;
     color: #ee5b3f;
-    font-size: 0.48rem;
-    line-height: 1.5;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.7;
   }
 
   &__content {
-    margin-top: 0.12rem;
+    margin-top: 4px;
     color: #5b6270;
-    font-size: 0.66rem;
-    line-height: 1.55;
+    font-size: 13px;
+    line-height: 1.65;
   }
 }
 
 .reply-more {
   display: inline-flex;
   align-items: center;
-  margin-top: 0.4rem;
+  gap: 3px;
+  margin-top: 10px;
   color: #3b6fb6;
-  font-size: 0.6rem;
+  font-size: 12.5px;
   text-decoration: none;
 
   .van-icon {
-    font-size: 0.55rem;
+    font-size: 11px;
   }
 }
+
 // 弹层遮罩直接显示，避免在浮层容器内被动画卡住
 :global(.feedback-overlay) {
   opacity: 1;
@@ -727,30 +628,30 @@ onMounted(async () => {
 }
 
 .feedback-popup {
-  padding: 1rem 0.9rem calc(1rem + env(safe-area-inset-bottom));
+  padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
   background: #fff;
 
   &__title {
-    font-size: 0.88rem;
-    font-weight: 600;
+    font-size: 16px;
+    font-weight: 700;
     color: #1f2329;
     text-align: center;
-    margin-bottom: 0.8rem;
+    margin-bottom: 16px;
   }
 
   &__types {
     display: flex;
-    gap: 0.45rem;
-    margin-bottom: 0.7rem;
+    gap: 8px;
+    margin-bottom: 14px;
   }
 
   &__input {
     background: #f5f6f8;
-    border-radius: 0.55rem;
-    margin-bottom: 0.8rem;
+    border-radius: 12px;
+    margin-bottom: 16px;
 
     :deep(.van-field__control) {
-      font-size: 0.72rem;
+      font-size: 13.5px;
       line-height: 1.6;
     }
   }
@@ -758,14 +659,14 @@ onMounted(async () => {
 
 .feedback-submit {
   width: 100%;
-  height: 2.3rem;
+  height: 44px;
   border: none;
-  border-radius: 1.15rem;
+  border-radius: 999px;
   background: linear-gradient(135deg, #ff8a4c, #ee5b3f);
   color: #fff;
-  font-size: 0.78rem;
+  font-size: 15px;
   font-weight: 600;
-  box-shadow: 0 0.25rem 0.7rem rgba(238, 91, 63, 0.28);
+  box-shadow: 0 6px 16px rgba(238, 91, 63, 0.28);
 
   &:disabled {
     opacity: 0.7;
@@ -777,17 +678,18 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.2rem;
-  height: 2rem;
+  gap: 4px;
+  height: 38px;
   border: 1px solid #e6e8ec;
-  border-radius: 1rem;
+  border-radius: 999px;
   background: #f7f8fa;
   color: #5c6470;
-  font-size: 0.7rem;
+  font-size: 13px;
   font-weight: 500;
+  -webkit-tap-highlight-color: transparent;
 
   .van-icon {
-    font-size: 0.75rem;
+    font-size: 14px;
   }
 
   &.is-active {

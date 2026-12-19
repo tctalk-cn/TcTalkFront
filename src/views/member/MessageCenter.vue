@@ -1,6 +1,6 @@
 <template>
   <div class="msg-center">
-    <HeaderTop head-title="消息中心" goBack="true">
+    <HeaderTop head-title="消息中心" goBack="true" goBackUrl="/member">
       <template #actions>
         <span v-if="list.length" class="msg-center__readall" @click="readAll">全部已读</span>
       </template>
@@ -110,22 +110,16 @@ const open = async (m: MemberMessage) => {
       // 忽略
     }
   }
-  // 团队邀请：进入待处理列表同意/拒绝；审核结果：回创作者中心「我的专辑」看状态；其它类型仅标记已读。
-  if (m.type === MESSAGE_TYPE.TEAM_INVITE) {
-    router.push('/teamInvitations');
-    return;
+  // 详情页靠这份缓存直接渲染正文（列表接口本身也能查到，缓存只是让点击秒开、少一次请求）；
+  // 用 try 包住：无痕模式等禁用 storage 的场景下缓存失败也不能挡住跳转
+  try {
+    sessionStorage.setItem(`msg:detail:${m.id}`, JSON.stringify(m));
+  } catch (e) {
+    // 忽略
   }
-  if (m.type === MESSAGE_TYPE.CONTENT_AUDIT) {
-    // extJson 里的 path 由后端下发，缺省兜底到我的专辑
-    let path = '/creative/center/myAlbum';
-    try {
-      const ext = m.extJson ? JSON.parse(m.extJson) : null;
-      if (ext?.path) path = String(ext.path);
-    } catch (e) {
-      // extJson 不是合法 JSON 时用默认路径
-    }
-    router.push(path);
-  }
+  // 消息中心只是中转页：用 replace 打开详情，回退栈里就只剩「我的 → 详情」，
+  // 读完消息返回时直接落在 /member，而不是又被塞回消息列表
+  router.replace({path: '/messageDetail', query: {id: String(m.id)}});
 };
 
 const readAll = async () => {

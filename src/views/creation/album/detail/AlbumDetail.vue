@@ -14,6 +14,15 @@
           </section>
           <section class="description_right">
             <h4 class="description_title ellipsis">{{ albumInfo.name }}</h4>
+            <!-- 完结后作者最容易困惑的是"为什么发不上去新节目"，这里把状态和后果直接写在标题旁 -->
+            <van-tag v-if="albumInfo.finished" class="album-finished-tag" plain type="primary">
+              {{ finishLabel }}
+            </van-tag>
+            <p v-if="albumInfo.finished" class="album-finished-hint">{{ finishHint }}</p>
+            <!-- 被驳回要说清原因，否则作者只会一遍遍重复点"申请完结" -->
+            <p v-if="finishAudit && finishAudit.auditStatus === 2 && finishAudit.rejectReason" class="album-reject-hint">
+              完结申请被驳回：{{ finishAudit.rejectReason }}
+            </p>
             <p class="description_text">
               <img :src="creatorAvatarSrc" alt="" @error="onCreatorAvatarError"/>
               听友 {{ creatorMember.nickname || '匿名听友' }}<template v-if="creatorMember.uid">({{ creatorMember.uid }})</template>
@@ -140,6 +149,7 @@ import {useProfileStore} from "@/stores/member_store.ts";
 import {useVideoStore} from "@/stores/video_store.ts";
 import {MemberListenHistory} from "@/models/member_listen_history.ts";
 import defaultAvatarUrl from "@/assets/images/avatar_default.png";
+import {useAlbumFinishStatus} from "@/api/creation/album_api.ts";
 import CustomerChatPopup from "@/views/order/components/CustomerChatPopup.vue";
 
 const headerTitle = ref("专辑详情");
@@ -186,7 +196,42 @@ const onCreatorAvatarError = () => {
 };
 const albumId = route.query.albumId as string;
 const albumCreatorMemberId = route.query.albumCreatorMemberId as string;
-const shareOptions = [
+
+/**
+ * 完结审核态。
+ *
+ * album.finished 只说明“已停止接收新内容”，但作者要知道到底是在等审核还是平台已经认可；
+ * 这个结论只存在后台台账里，所以进页面单独拉一次。
+ */
+const finishAudit = ref<{ auditStatus: number; rejectReason?: string } | null>(null);
+
+/** 完结标签文案：审核中要说清楚“还没定”，否则作者会以为已经结案 */
+const finishLabel = computed(() => {
+  const status = finishAudit.value?.auditStatus;
+  if (status === 0) {
+    return '完结审核中';
+  }
+  return '已完结';
+});
+
+const finishHint = computed(() => {
+  const status = finishAudit.value?.auditStatus;
+  if (status === 0) {
+    return '已提交完结申请，审核期间暂不可新增节目';
+  }
+  return '专辑已完结，不再接收新节目';
+});
+
+/** 拉完结审核态：失败不打断页面，只当作“未申请过”处理 */
+const loadFinishStatus = async () => {
+  try {
+    const res = await useAlbumFinishStatus(albumId);
+    finishAudit.value = res.data ?? null;
+  } catch (e) {
+    finishAudit.value = null;
+  }
+};
+const shareOptionsBase = [
   [
     {name: '微信', icon: 'wechat'},
     {name: '朋友圈', icon: 'wechat-moments'},
@@ -212,6 +257,17 @@ const shareOptions = [
     {name: '加到听单', icon: 'add-o'},
   ],
 ];
+
+/**
+ * 已完结的专辑不再出现「申请完结」入口：完结是不可逆的，重复给入口只会让作者反复点、反复弹失败。
+ * 其余分享/编辑类操作照旧可用。
+ */
+const shareOptions = computed(() =>
+    shareOptionsBase.map((group) =>
+        group.filter((option: any) => !(albumInfo.value.finished && option.event === 'applyCompleted'))
+    )
+);
+
 const mediaMenus: MenuItem[] = [
   {
     id: 1,
@@ -311,6 +367,8 @@ onMounted(async () => {
     currentActivity.value = route.meta.menu as string;
   }
   await queryAlbum(albumCreatorMemberId, albumId);
+  // 完结审核态只在有完结标记/被驳回时影响展示，不阻塞首屏
+  loadFinishStatus();
   // 从专辑列表直接进入时 query 只有 albumId，这里补齐评价页/统计卡需要的字段
   const album = albumInfo.value;
   if (album && route.name) {
@@ -406,6 +464,22 @@ const onAlbumShareSelect = (option) => {
             width: 100%;
             margin-bottom: 0.28rem;
             line-height: 1.32;
+          }
+
+          .album-finished-tag {
+            margin-bottom: 0.2rem;
+          }
+
+          .album-finished-hint {
+            @include sc(0.7rem, $ink-500);
+            margin-bottom: 0.2rem;
+          }
+
+          /* 驳回原因用警示色：作者需要明确知道"卡在哪"，而不是重复申请 */
+          .album-reject-hint {
+            @include sc(0.7rem, #e5473c);
+            margin-bottom: 0.2rem;
+            line-height: 1.4;
           }
 
           .description_text {

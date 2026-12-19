@@ -1,4 +1,15 @@
 
+/* 全局字体栈：此前没有声明 font-family，中文走系统默认、数字/英文落到衬线字体，
+   在详情页这种"标签+数值"密集排版的页面上尤其丑。这里统一到无衬线，
+   中文优先苹方/鸿蒙/思源，Windows 回落微软雅黑；并开启字体平滑。 */
+html,
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC",
+    "Noto Sans SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 /* 字体大小 */
 .fs-36{
   font-size: 36px !important;

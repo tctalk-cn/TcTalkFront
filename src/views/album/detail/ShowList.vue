@@ -1,12 +1,15 @@
 <template>
   <div class="show-list-container">
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
-      <div class="media-list-header">
-        <span class="media-list-header__count">共 {{ visibleList.length }} 个节目</span>
-        <span class="media-list-header__sort" @click="toggleSortOrder">
+      <div class="show-list-header">
+        <div class="show-list-header__left">
+          <span class="show-list-header__title">节目列表</span>
+          <span class="show-list-header__count">共 {{ visibleList.length }} 集</span>
+        </div>
+        <button type="button" class="show-list-header__sort" @click="toggleSortOrder">
           <van-icon :name="isAscending ? 'ascending' : 'descending'"/>
-          {{ isAscending ? '正序' : '倒序' }}
-        </span>
+          <span>{{ isAscending ? '正序' : '倒序' }}</span>
+        </button>
       </div>
       <van-list
           v-model:loading="loading"
@@ -16,6 +19,7 @@
       >
         <div v-for="(item, index) in visibleList"
              :key="item.id"
+             class="show-list-item"
              :title="item.name">
           <Show
               :title="item.title"
@@ -36,6 +40,9 @@
               :on-play="() => {router.push({path: item.mediaType === 0 ? '/sound/soundDetail' : '/sound/audioDetail',query:{albumId:route.query.albumId as string,mediaId:item.id,creatorMemberId:item.creatorMemberId}})}"
           />
         </div>
+        <p v-if="finished && !visibleList.length" class="show-list-empty">
+          本专辑还没有节目，作者发布音频后会出现在这里
+        </p>
       </van-list>
     </van-pull-refresh>
   </div>
@@ -147,42 +154,72 @@ const visibleList = computed(() => sortedList.value.filter((item: any) => item.m
 </script>
 
 <style lang="scss" scoped>
+/* 本项目 1rem = 16px，统一用 px；列表卡本体在 Show.vue，这里只做页头与间距 */
 .show-list-container {
-  margin: 0.45rem 0.1rem 0.8rem;
-  background-color: $body-bg;
+  padding: 0 0 24px;
+}
 
-  .media-list-header {
+.show-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 12px 12px;
+
+  &__left {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 0.2rem 0.5rem 0.55rem;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
 
-    &__count {
-      padding: 0.12rem 0.4rem;
-      border-radius: 0.6rem;
-      background: #fff;
-      color: #5b6270;
-      font-size: 0.62rem;
-      box-shadow: 0 0.08rem 0.3rem rgba(31, 45, 61, 0.04);
+  &__title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #1f2329;
+  }
+
+  &__count {
+    font-size: 12px;
+    color: #9aa0aa;
+  }
+
+  &__sort {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 12px;
+    border: 1px solid #eceef2;
+    border-radius: 999px;
+    background: #fff;
+    font-size: 12px;
+    color: #4e5461;
+    cursor: pointer;
+    box-shadow: 0 1px 4px rgba(17, 35, 60, 0.05);
+    -webkit-tap-highlight-color: transparent;
+
+    .van-icon {
+      font-size: 13px;
+      color: #ee5b3f;
     }
 
-    &__sort {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.15rem;
-      padding: 0.12rem 0.4rem;
-      border-radius: 0.6rem;
-      background: #fff;
-      color: #5b6270;
-      font-size: 0.62rem;
-      cursor: pointer;
-      box-shadow: 0 0.08rem 0.3rem rgba(31, 45, 61, 0.04);
-
-      .van-icon {
-        font-size: 0.7rem;
-        color: #ee5b3f;
-      }
+    &:active {
+      background: #f7f8fa;
     }
   }
+}
+
+.show-list-empty {
+  margin: 8px 12px;
+  padding: 28px 16px;
+  border-radius: 14px;
+  border: 1px dashed #e6e8ec;
+  background: #fff;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #9aa0aa;
 }
 </style>

@@ -33,6 +33,16 @@ export const NAV_CHANNELS: NavChannel[] = [
 /** 无路由匹配时的默认导航频道 */
 export const DEFAULT_NAV_KEY = 'recommend';
 
+/**
+ * 可定制的真实频道上限。
+ * 顶部 Tab 栏在窄屏上放不下 9 个以上频道（每个不足 3 个汉字宽），
+ * 所以既限制数量，又让 Tab 栏在超过 5 个时切换成横向滚动（见 Home.vue）。
+ */
+export const MAX_REAL_CHANNELS = 6;
+
+/** 顶部 Tab 栏保持「等宽铺满」的最大 Tab 数，超过后改为横向滚动 */
+export const FIXED_TAB_LIMIT = 5;
+
 /** 真实频道选中后的落点：推荐页 + channelId 筛选 */
 export const REAL_CHANNEL_PATH = '/home/recommend';
 

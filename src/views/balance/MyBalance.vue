@@ -59,7 +59,13 @@
         @load="loadMore"
       >
         <div class="flow-list">
-          <div v-for="flow in flows" :key="flow.id" class="flow-item">
+          <div
+            v-for="flow in flows"
+            :key="flow.id"
+            class="flow-item"
+            :class="{ 'is-link': !!flow.bizNo }"
+            @click="openFlowOrder(flow)"
+          >
             <span class="flow-item__icon" :class="flow.direction === 1 ? 'is-in' : 'is-out'">
               <van-icon :name="flow.direction === 1 ? 'plus' : 'minus'" size="11"/>
             </span>
@@ -75,6 +81,8 @@
               </p>
               <p class="flow-item__balance">余额 {{ money(flow.balanceAfter) }}</p>
             </div>
+            <!-- 有业务单号才显示箭头：点进去看这笔钱对应的订单详情 -->
+            <van-icon v-if="flow.bizNo" name="arrow" class="flow-item__arrow"/>
           </div>
         </div>
       </van-list>
@@ -168,7 +176,7 @@ import {
   useMemberBalanceFlow,
   useMemberBalanceSummary,
 } from '@/api/member/asset_api.ts'
-import {useCreateTopupOrder} from '@/api/order/order_api.ts'
+import {useCreateTopupOrder, useLookupOrderByBizNo} from '@/api/order/order_api.ts'
 import {usePayStore} from '@/stores/pay_store.ts'
 import {openCashier, watchPaymentReturn} from '@/utils/pay.ts'
 import {isOk} from '@/utils/result.ts'
@@ -201,6 +209,8 @@ const flows = ref<MemberBalanceFlow[]>([])
 const loading = ref(false)
 const finished = ref(false)
 const cursor = ref<string | number>(0)
+/** 正在反查订单的流水 id：防止连点同一个流水发多次请求 */
+const openingFlowId = ref<string | number | null>(null)
 
 const showRecharge = ref(false)
 const paying = ref(false)
@@ -279,8 +289,36 @@ const loadMore = async () => {
   }
 }
 
-const reloadFlows = () => {
-  flows.value = []
+/**
+ * 点击流水 → 对应订单详情。
+ *
+ * 流水表只存 biz_no：充值到账是订单号（TCO_），消费/退款是支付流水号（TCP_），
+ * 详情页路由要 orderId，所以先让后端按业务单号换出订单标识。
+ * 历史充值单（RC 开头的旧数据）在订单域没有对应订单，提示"无关联订单"而不是跳到空白页。
+ */
+const openFlowOrder = async (flow: MemberBalanceFlow) => {
+  const bizNo = (flow.bizNo || '').trim()
+  if (!bizNo || openingFlowId.value !== null) return
+  openingFlowId.value = flow.id
+  try {
+    const res = await useLookupOrderByBizNo(bizNo)
+    const target = res.data
+    if (target?.orderId && target?.orderNo) {
+      router.push({
+        path: '/orderCenter/orderDetail',
+        query: {orderId: String(target.orderId), orderNo: target.orderNo},
+      })
+      return
+    }
+    showToast('该笔流水没有关联的订单')
+  } catch (e) {
+    showToast('订单信息查询失败，请稍后重试')
+  } finally {
+    openingFlowId.value = null
+  }
+}
+
+const reloadFlows = () => {  flows.value = []
   cursor.value = 0
   finished.value = false
   loading.value = false
@@ -664,6 +702,22 @@ onMounted(async () => {
     margin: 0.1rem 0 0;
     font-size: 0.5rem;
     color: $ink-400;
+  }
+
+  // 可跳订单的流水：给可点击的视觉暗示，点击时再加一层按下反馈
+  &.is-link {
+    cursor: pointer;
+
+    &:active {
+      background: rgba(0, 0, 0, 0.02);
+    }
+  }
+
+  &__arrow {
+    flex: none;
+    margin-left: 0.2rem;
+    font-size: 0.6rem;
+    color: $ink-300;
   }
 }
 

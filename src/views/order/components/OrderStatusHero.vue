@@ -1,14 +1,16 @@
 <template>
   <div class="status-hero" :class="statusClass">
-    <div class="icon">{{ statusIcon }}</div>
-    <div class="main-text">{{ statusText }}</div>
-
-    <div v-if="showCountdown" class="sub-text flashing">
-      剩余支付时间 {{ countdownText }}
+    <div class="hero-icon">
+      <van-icon :name="statusIcon"/>
     </div>
 
-    <div v-else-if="subText" class="sub-text">
-      {{ subText }}
+    <div class="hero-content">
+      <div class="main-text">{{ statusText }}</div>
+
+      <div v-if="showCountdown" class="sub-text">
+        请在 <em class="time">{{ countdownText }}</em> 内完成支付
+      </div>
+      <div v-else-if="subText" class="sub-text">{{ subText }}</div>
     </div>
   </div>
 </template>
@@ -46,16 +48,18 @@ const statusText = computed(() => {
 })
 
 const subText = computed(() => {
-  if (isPaid.value) return '感谢您的购买'
-  if (isClosed.value) return '您可以重新下单'
+  if (isPaid.value) return '会员权益已发放，可在「我的」查看'
+  if (isClosed.value) return '本单已关闭，你可以重新下单'
   return ''
 })
 
+// 用 Vant 图标代替原来的 emoji：emoji 在 Windows/Android/iOS 上渲染差异很大，
+// 且大小、颜色都跟品牌色调不搭
 const statusIcon = computed(() => {
-  if (isPaid.value) return '✅'
-  if (isPending.value) return '⏳'
-  if (isClosed.value) return '❌'
-  return '⚠️'
+  if (isPaid.value) return 'passed'
+  if (isPending.value) return 'clock-o'
+  if (isClosed.value) return 'close'
+  return 'warning-o'
 })
 
 const statusClass = computed(() => {
@@ -68,47 +72,83 @@ const statusClass = computed(() => {
 
 <style scoped lang="scss">
 .status-hero {
-  margin: 12px;
-  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 18px 16px;
   border-radius: 16px;
-  text-align: center;
 
-  .icon {
-    font-size: 24px;
-    margin-bottom: 4px;
+  .hero-icon {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 14px;
+    font-size: 22px;
+    background: rgba(255, 255, 255, 0.6);
+  }
+
+  .hero-content {
+    flex: 1;
+    min-width: 0;
   }
 
   .main-text {
-    font-size: 16px;
-    font-weight: 500;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: 0.2px;
   }
 
   .sub-text {
     margin-top: 4px;
-    font-size: 12px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    opacity: 0.85;
+
+    // 倒计时用等宽数字，秒数跳动时不会左右抖
+    .time {
+      font-style: normal;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
   }
 
+  // 待支付：品牌浅色渐变底，比原来的 #fff7e6 橙黄更清爽
   &.pending {
-    background: #fff7e6;
-    color: #fa541c;
+    background: $brand-gradient-soft;
+    border: 1px solid $brand-100;
+    color: $brand-600;
+
+    .hero-icon {
+      background: $brand-100;
+      color: $brand-600;
+    }
   }
 
   &.paid {
-    background: #f6ffed;
-    color: #52c41a;
+    background: linear-gradient(160deg, #eefbf3 0%, #ffffff 70%);
+    border: 1px solid #d8f3e2;
+    color: $success;
+
+    .hero-icon {
+      background: #dcf7e7;
+      color: $success;
+    }
   }
 
   &.closed {
-    background: #f5f5f5;
-    color: #999;
+    background: $surface-sunken;
+    border: 1px solid $line;
+    color: $ink-500;
+
+    .hero-icon {
+      background: #eceff3;
+      color: $ink-400;
+    }
   }
-}
-
-.flashing {
-  animation: flash 1s infinite;
-}
-
-@keyframes flash {
-  50% { opacity: 0.3; }
 }
 </style>

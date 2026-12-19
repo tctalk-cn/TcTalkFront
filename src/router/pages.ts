@@ -29,6 +29,8 @@ export const Pages = {
     // 实名认证（上传身份证 -> OCR 回填 -> 提交）
     realName: 'realName',
     myCourses: 'myCourses',
+    // 离线缓存（本地 IndexedDB 缓存音频，无网可听）
+    offlineCache: 'offlineCache',
     profileInfo: 'profileInfo',
     profileSetUsername: 'profileSetUsername',
     profileSetNickname: 'profileSetNickname',
@@ -119,12 +121,23 @@ export const Pages = {
 
     // 我的-积分商城 / 服务中心 / 稿件管理 / 我的收藏
     pointsMall:'pointsMall',
+    // 我的-会员购中心（书城首页 / 书籍详情 / 确认订单 / 我的书架）
+    memberMall:'memberMall',
+    bookDetail:'bookDetail',
+    bookOrderConfirm:'bookOrderConfirm',
+    bookShelf:'bookShelf',
     serviceCenter:'serviceCenter',
     manuscripts:'manuscripts',
     favorites:'favorites',
     myVotes:'myVotes',
     messageCenter:'messageCenter',
+    messageDetail:'messageDetail',
     teamInvitations:'teamInvitations',
+    welfareCenter:'welfareCenter',
+    // 会员中心运营板块：能力加油站 / 同辰公益 / 社区中心
+    capabilityStation:'capabilityStation',
+    charityCenter:'charityCenter',
+    communityCenter:'communityCenter',
     vipCard:'vipCard',
     download:'download',
     // 我的-个性装扮 / 必火推广

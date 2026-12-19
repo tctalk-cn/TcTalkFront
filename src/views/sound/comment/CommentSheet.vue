@@ -109,6 +109,7 @@ const handleClosed = () => {
 </script>
 
 <style lang="scss" scoped>
+/* 本项目 1rem = 16px，统一用 px：标题 16px、条数 12.5px、入口 13px */
 .comment-sheet {
   display: flex;
   flex-direction: column;
@@ -121,29 +122,29 @@ const handleClosed = () => {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 0.3rem;
-    padding: 0.75rem 0.5rem 0.5rem;
+    gap: 6px;
+    padding: 14px 8px 10px;
     border-bottom: 1px solid #f0f2f5;
   }
 
   &__title {
-    font-size: 0.86rem;
+    font-size: 16px;
     font-weight: 600;
-    color: #1f2b3d;
+    color: #1f2329;
   }
 
   &__count {
-    font-size: 0.72rem;
+    font-size: 12.5px;
     color: #9aa4b2;
   }
 
   &__close {
     position: absolute;
-    right: 0.6rem;
+    right: 10px;
     top: 50%;
     transform: translateY(-50%);
-    width: 1.7rem;
-    height: 1.7rem;
+    width: 28px;
+    height: 28px;
     padding: 0;
     border: none;
     border-radius: 50%;
@@ -159,12 +160,15 @@ const handleClosed = () => {
     min-height: 0;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
+    /* 卡片在浅灰底上更清楚，与详情页评论区一致 */
+    background: #f5f7fa;
+    padding-top: 10px;
 
     /* 列表在弹层里由外层滚动，避免双重滚动容器 */
     :deep(.comment-list-container) {
       height: auto;
       margin-bottom: 0;
-      padding-bottom: 0.4rem;
+      padding-bottom: 8px;
     }
   }
 
@@ -180,8 +184,8 @@ const handleClosed = () => {
     flex: none;
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 0.6rem calc(0.5rem + env(safe-area-inset-bottom));
+    gap: 8px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
     border-top: 1px solid #f0f2f5;
     background: #fff;
   }
@@ -189,15 +193,15 @@ const handleClosed = () => {
   &__trigger {
     flex: 1;
     min-width: 0;
-    height: 2.1rem;
+    height: 36px;
     display: flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0 0.8rem;
-    border-radius: 1.05rem;
+    gap: 6px;
+    padding: 0 13px;
+    border-radius: 18px;
     background: #f4f5f8;
     color: #9aa4b2;
-    font-size: 0.76rem;
+    font-size: 13px;
 
     span {
       overflow: hidden;
@@ -208,14 +212,14 @@ const handleClosed = () => {
 
   &__trigger-icon {
     flex: none;
-    font-size: 0.88rem;
+    font-size: 14px;
     color: #b6bdc9;
   }
 
   &__send {
     flex: none;
-    width: 2.1rem;
-    height: 2.1rem;
+    width: 36px;
+    height: 36px;
     padding: 0;
     border: none;
     border-radius: 50%;

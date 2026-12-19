@@ -1,8 +1,19 @@
 <template>
   <div class="bottom-pay">
     <div class="total-card">
-      <div class="total-text">应付金额：</div>
-      <div class="total-price">¥ {{ amountPayable }}</div>
+      <div class="total-text">
+        <span class="total-label">
+          <span>{{ mainLabel }}</span>
+          <span v-if="balanceDeduct > 0" class="deduct-tag">余额已抵 ¥{{ money(balanceDeduct) }}</span>
+        </span>
+        <!-- 原价/优惠单列一行：只给一个"720"再让用户自己减，很容易被读成"要付 720" -->
+        <span v-if="discountValue > 0" class="discount-line">
+          原价 ¥{{ money(originalValue) }}
+          <span class="dash">－</span>
+          已优惠 ¥{{ money(discountValue) }}
+        </span>
+      </div>
+      <div class="total-price">¥ {{ money(mainAmount) }}</div>
     </div>
 
     <div class="agreement-wrapper">
@@ -29,17 +40,55 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
 
 interface Props {
+  /** 订单应付总额（用于展示原始金额） */
   amountPayable?: string;
+  /** 订单原价（优惠前），用于"原价 - 优惠"对比 */
+  originalAmount?: number;
+  /** 优惠金额，0 表示无优惠、不展示对比行 */
+  discountAmount?: number;
+  /** 本次余额抵扣金额，没有余额时为 0 */
+  balanceDeduct?: number;
+  /** 余额抵扣后还要付的钱；为 0 表示全额余额支付 */
+  externalPay?: number;
   agree: boolean;
   submitting: boolean;
 }
 
-defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  balanceDeduct: 0,
+  externalPay: -1,
+  originalAmount: 0,
+  discountAmount: 0,
+});
+
+/** 主金额：本次实际要付的钱（余额抵扣后）。老调用方不传 externalPay 时退化为应付金额 */
+const mainAmount = computed(() =>
+    props.externalPay < 0 ? Number(props.amountPayable || 0) : Number(props.externalPay || 0),
+);
+
+/** 主金额的口径文案：余额全抵时应说"本次支付 0"，而不是让人以为还有一笔应付没付 */
+const mainLabel = computed(() => {
+  if (props.externalPay < 0) {
+    return '应付金额：';
+  }
+  if (props.balanceDeduct > 0 && props.externalPay === 0) {
+    return '本次支付（余额全额抵扣）：';
+  }
+  return props.balanceDeduct > 0 ? '还需支付：' : '应付金额：';
+});
+
+const originalValue = computed(() => Number(props.originalAmount || 0));
+const discountValue = computed(() => Number(props.discountAmount || 0));
+
+function money(value: number | undefined) {
+  return Number(value || 0).toFixed(2);
+}
 
 // 定义 Emits
 defineEmits<{
@@ -71,6 +120,39 @@ defineEmits<{
     font-size: 16px;
     font-weight: 600;
     color: #1a1a1a;
+
+    .total-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+
+      .total-label {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .deduct-tag {
+        padding: 0 6px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 1.6;
+        color: #ee5b3f;
+        background: #fff1ec;
+      }
+
+      .discount-line {
+        font-size: 11.5px;
+        font-weight: 400;
+        color: #999;
+
+        .dash {
+          margin: 0 2px;
+        }
+      }
+    }
 
     .total-price {
       color: #ee5b3f;

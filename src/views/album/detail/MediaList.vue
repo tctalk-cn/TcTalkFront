@@ -2,11 +2,14 @@
   <div class="media-list-container">
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
       <div class="media-list-header">
-        <span class="media-list-header__count">共 {{ totalCount }} 个视频</span>
-        <span class="media-list-header__sort" @click="toggleSortOrder">
+        <div class="media-list-header__left">
+          <span class="media-list-header__title">视频列表</span>
+          <span class="media-list-header__count">共 {{ totalCount }} 个视频</span>
+        </div>
+        <button type="button" class="media-list-header__sort" @click="toggleSortOrder">
           <van-icon :name="isAscending ? 'ascending' : 'descending'"/>
-          {{ isAscending ? '正序' : '倒序' }}
-        </span>
+          <span>{{ isAscending ? '正序' : '倒序' }}</span>
+        </button>
       </div>
       <van-list
           v-model:loading="loading"
@@ -153,15 +156,15 @@ const updateSortedList = () => {
 </script>
 
 <style lang="scss" scoped>
+/* 本项目 1rem = 16px，统一用 px */
 .media-list-container {
-  margin: 0.45rem 0.1rem 0.8rem;
-  background-color: $body-bg;
+  padding: 0 0 24px;
 
   .video-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(8.6rem, 1fr));
-    gap: 0.5rem;
-    padding: 0 0.4rem;
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    gap: 10px;
+    padding: 0 12px;
     box-sizing: border-box;
 
     :deep(.show-card) {
@@ -176,50 +179,54 @@ const updateSortedList = () => {
 
   .media-list-header {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    padding: 0.2rem 0.5rem 0.55rem;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 12px 12px;
+
+    &__left {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    &__title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #1f2329;
+    }
 
     &__count {
-      padding: 0.12rem 0.4rem;
-      border-radius: 0.6rem;
-      background: #fff;
-      color: #5b6270;
-      font-size: 0.62rem;
-      box-shadow: 0 0.08rem 0.3rem rgba(31, 45, 61, 0.04);
+      font-size: 12px;
+      color: #9aa0aa;
     }
 
     &__sort {
+      flex: none;
       display: inline-flex;
       align-items: center;
-      gap: 0.15rem;
-      padding: 0.12rem 0.4rem;
-      border-radius: 0.6rem;
+      gap: 4px;
+      height: 28px;
+      padding: 0 12px;
+      border: 1px solid #eceef2;
+      border-radius: 999px;
       background: #fff;
-      color: #5b6270;
-      font-size: 0.62rem;
+      font-size: 12px;
+      color: #4e5461;
       cursor: pointer;
-      box-shadow: 0 0.08rem 0.3rem rgba(31, 45, 61, 0.04);
+      box-shadow: 0 1px 4px rgba(17, 35, 60, 0.05);
+      -webkit-tap-highlight-color: transparent;
 
       .van-icon {
-        font-size: 0.7rem;
+        font-size: 13px;
         color: #ee5b3f;
+      }
+
+      &:active {
+        background: #f7f8fa;
       }
     }
   }
 }
-
-.van-dropdown-menu {
-  background-color: #f5f5f5; /* 背景色 */
-  font-size: $font-size; /* 字体大小 */
-  color: #333; /* 字体颜色 */
-  border-radius: 1rem; /* 圆角边框 */
-  padding: 0.2rem;
-
-  .van-dropdown-item__title {
-    color: #ee5b3f; /* 标题颜色 */
-  }
-}
-
-
 </style>

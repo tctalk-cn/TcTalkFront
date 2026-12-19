@@ -1,8 +1,6 @@
 <template>
   <Title title="主播的其他专辑" :show-more="true"/>
-  <van-grid :column-num="3" :border="true"
-            :gutter="4"
-            style="--van-grid-item-content-background: transparent; --van-grid-item-content-padding: 0.2rem;">
+  <van-grid :column-num="3" :border="false" :gutter="8" class="similar-grid">
     <van-grid-item v-for="(item) in streamerOtherAlbums" :key="item.id">
       <router-link class="similar-album-info"
                    :to='{path: "/album/albumDetail",
@@ -25,8 +23,7 @@
       finished-text="没有更多了"
       @load="loadRecommendAlbumData('load')"
   >
-    <van-grid :column-num="3" :border="true"
-              style="--van-grid-item-content-background: transparent; --van-grid-item-content-padding: 0.2rem;">
+    <van-grid :column-num="3" :border="false" :gutter="8" class="similar-grid">
       <van-grid-item v-for="(item) in similarRecommendAlbums" :key="item.albumId">
         <router-link class="similar-album-info"
                      :to='{path: "/album/albumDetail",
@@ -122,32 +119,69 @@ const loadRecommendAlbumData = async (type = 'refresh') => {
 };
 </script>
 <style lang="scss" scoped>
+/* 本项目 1rem = 16px，统一用 px；三列专辑格，封面 1:1 + 两行标题 */
+.similar-grid {
+  padding: 0 6px 4px;
+
+  :deep(.van-grid-item__content) {
+    padding: 6px;
+    background: transparent;
+  }
+}
 
 .similar-album-info {
   display: flex;
   flex-direction: column;
+  width: 100%;
 
   .similar-cover-image-container {
     flex-shrink: 0; /* 不允许压缩 */
-    height: 6rem;
-    border-radius: $border-radius-mx;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: 12px;
     overflow: hidden;
-    background-color: #e7e7e7;
+    background-color: #eef1f5;
     background-image: url("@/assets/images/tv.png");
-    background-size: 6rem 6rem;
+    background-size: 56px 56px;
     background-position: center;
     background-repeat: no-repeat;
+    box-shadow: 0 2px 8px rgba(17, 35, 60, 0.08);
+
+    :deep(.van-image) {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    :deep(.van-image__img) {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
   }
 
   .similar-album-info-wrapper {
     overflow: hidden; /* 防止内容超出 */
+
     .similar-album-title {
-      font-size: $font-size;
-      font-weight: bold;
+      margin-top: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.45;
+      color: #1f2329;
       align-items: center;
+
+      :deep(.van-text-ellipsis) {
+        font-size: 12.5px;
+        line-height: 1.45;
+      }
+
+      :deep(.van-text-ellipsis__action) {
+        font-size: 12px;
+        color: #ee5b3f;
+      }
     }
   }
 }
-
-
 </style>

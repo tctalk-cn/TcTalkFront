@@ -85,114 +85,116 @@ const handleFeedback = (type: number) => {
 </script>
 
 <style lang="scss" scoped>
+/* 本项目 1rem = 16px，统一用 px：推荐值 22px、标签 12px、按钮 13px */
 .comment-statistic-card {
   background: #fff;
-  border-radius: 0.7rem;
-  padding: 0.85rem 0.8rem 0.75rem;
-  margin-bottom: 0.6rem;
-  box-shadow: 0 0.15rem 0.6rem rgba(31, 45, 61, 0.05);
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 10px;
+  border: 1px solid #eceef2;
+  box-shadow: 0 2px 10px rgba(17, 35, 60, 0.05);
 }
 
 .stat-top {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 12px;
 }
 
 .stat-score {
   display: flex;
   align-items: baseline;
-  gap: 0.4rem;
+  gap: 8px;
 
   &__num {
     color: #ee5b3f;
-    font-size: 1.35rem;
+    font-size: 22px;
     font-weight: 700;
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
 
     span {
-      font-size: 0.65rem;
+      font-size: 12px;
       font-weight: 600;
-      margin-left: 0.05rem;
+      margin-left: 2px;
     }
   }
 
   &__label {
     color: #9aa0a8;
-    font-size: 0.56rem;
+    font-size: 12px;
   }
 }
 
 .stat-bars {
   display: flex;
   flex-direction: column;
-  gap: 0.34rem;
+  gap: 7px;
 }
 
 .stat-bar {
   display: flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 8px;
 
   &__label {
     flex: none;
-    width: 1.3rem;
+    width: 28px;
     color: #5b6270;
-    font-size: 0.56rem;
+    font-size: 12px;
   }
 
   &__track {
     flex: 1;
-    height: 0.3rem;
-    border-radius: 0.15rem;
+    height: 6px;
+    border-radius: 999px;
     background: #f1f3f6;
     overflow: hidden;
 
     i {
       display: block;
-      min-width: 2px;
+      min-width: 3px;
       height: 100%;
-      border-radius: 0.15rem;
+      border-radius: 999px;
       transition: width 0.3s;
     }
   }
 
   &__value {
     flex: none;
-    width: 2.1rem;
+    width: 38px;
     text-align: right;
     color: #9aa0a8;
-    font-size: 0.55rem;
+    font-size: 11.5px;
     font-variant-numeric: tabular-nums;
   }
 }
 
 .stat-tip {
-  margin: 0.75rem 0 0.5rem;
-  padding-top: 0.6rem;
+  margin: 12px 0 8px;
+  padding-top: 12px;
   border-top: 1px solid #f4f5f7;
   text-align: center;
   color: #9aa0a8;
-  font-size: 0.58rem;
+  font-size: 12px;
 
   // 只读提示：图标与文案垂直居中，不占按钮位
   &--readonly {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 0.16rem;
+    gap: 4px;
     margin-bottom: 0;
 
     .van-icon {
-      font-size: 0.62rem;
+      font-size: 13px;
     }
   }
 }
 
 .stat-actions {
   display: flex;
-  gap: 0.4rem;
+  gap: 8px;
 }
 
 .stat-btn {
@@ -200,19 +202,20 @@ const handleFeedback = (type: number) => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.2rem;
-  height: 1.55rem;
+  gap: 4px;
+  height: 36px;
   padding: 0;
   border: 1px solid #eceef2;
-  border-radius: 0.78rem;
+  border-radius: 999px;
   background: #f7f8fa;
   color: #5b6270;
-  font-size: 0.62rem;
+  font-size: 13px;
   cursor: pointer;
   transition: all 0.15s;
+  -webkit-tap-highlight-color: transparent;
 
   .van-icon {
-    font-size: 0.72rem;
+    font-size: 14px;
   }
 
   &:active {

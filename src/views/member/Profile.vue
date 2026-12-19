@@ -115,7 +115,9 @@ import PlanCategorySection from "@/views/member/components/PlanCategorySection.v
 import VipStatusCard from "@/views/member/components/VipStatusCard.vue";
 import defaultAvatarUrl from "@/assets/images/avatar_default.png";
 import {useUnreadCount} from "@/api/member/member_message_api.ts";
+import {useMemberPointsSummary} from "@/api/member/asset_api.ts";
 import {useTeamInvitePendingCount} from "@/api/creation/creator_team_api.ts";
+import {countOfflineTracks} from "@/utils/offline_cache.ts";
 import {useDressStore} from "@/stores/dress_store.ts";
 
 const {getMemberStatistics} = useProfileStore();
@@ -161,6 +163,25 @@ const loadTeamInviteCount = async () => {
   }
 };
 
+// 「限时福利」角标跟签到状态走：今天还没签到就亮个 1，签完即消，
+// 免得写死一个永远消不掉的红点，用户点进去发现没东西可领
+const loadWelfareBadge = async () => {
+  try {
+    const {data} = await useMemberPointsSummary();
+    const target = createItems.value.find((item) => item.text === "限时福利");
+    if (target) target.badge = data?.signedToday ? "" : "1";
+  } catch (e) {
+    // 未登录/接口异常时不加角标，避免误导
+  }
+};
+
+// 「离线缓存」角标显示已缓存的集数，让用户知道本地存了多少东西
+const loadOfflineBadge = async () => {
+  const count = await countOfflineTracks();
+  const target = navItems.value.find((item) => item.text === "离线缓存") as { badge?: string } | undefined;
+  if (target) target.badge = count > 0 ? String(count) : "";
+};
+
 // 头像：用户未设置或图片加载失败时，统一回退到默认头像
 const avatarFailed = ref(false);
 const avatarSrc = computed(() => {
@@ -194,7 +215,8 @@ const navItems = ref([
   {
     icon: "down",
     text: "离线缓存",
-    to: "/",
+    to: "/member/offlineCache",
+    badge: ""
   },
   {
     icon: "browsing-history-o",
@@ -242,8 +264,8 @@ const createItems = ref([
   {
     icon: "points",
     text: "限时福利",
-    to: "/",
-    badge: "1"
+    to: "/welfare",
+    badge: ""
   },
 ]);
 
@@ -254,13 +276,6 @@ const recommendServiceItems = ref([
     to: "/member/myCourses",
     badge: ""
   },
-  {
-    icon: "chart-trending-o",
-    text: "看视频免流量",
-    to: "/live/newperson",
-    badge: ""
-  },
-
   {
     icon: "orders-o",
     text: "个性装扮",
@@ -286,6 +301,12 @@ const recommendServiceItems = ref([
     badge: ""
   },
   {
+    icon: "bookmark-o",
+    text: "我的书架",
+    to: "/msite/shelf",
+    badge: ""
+  },
+  {
     icon: "new-arrival-o",
     text: "我要直播",
     to: "/home/live?publish=1",
@@ -306,19 +327,19 @@ const recommendServiceItems = ref([
   {
     icon: "comment-o",
     text: "社区中心",
-    to: "/",
+    to: "/community",
     badge: ""
   },
   {
     icon: "like-o",
     text: "同辰公益",
-    to: "/",
+    to: "/charity",
     badge: ""
   },
   {
     icon: "hot-sale-o",
-    text: "能量加油站",
-    to: "/",
+    text: "能力加油站",
+    to: "/capability",
     badge: ""
   },
 ]);
@@ -351,6 +372,8 @@ onMounted(async () => {
   getMemberStatistics();
   loadUnread();
   loadTeamInviteCount();
+  loadWelfareBadge();
+  loadOfflineBadge();
 });
 
 </script>

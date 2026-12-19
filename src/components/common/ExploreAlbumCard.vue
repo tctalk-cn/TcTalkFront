@@ -3,6 +3,10 @@
   <router-link class="explore-card" :to="detailLink" @click="reportClick">
     <div class="explore-card__cover">
       <van-image :src="album.coverUrl" :alt="album.albumTitle" fit="cover" class="explore-card__img"/>
+      <!-- 地区角标：同城召回时才传，用来区分「本地」和「同省补齐」的内容 -->
+      <span v-if="regionLabel" class="explore-card__region">
+        <van-icon name="location" size="0.5rem"/>{{ regionLabel }}
+      </span>
       <button class="explore-card__play" @click.prevent.stop="play" :aria-label="`播放 ${album.albumTitle}`">
         <van-icon name="play" size="0.7rem"/>
       </button>
@@ -34,6 +38,8 @@ const props = defineProps<{
   /** 曝光/点击埋点的坑位序号，从 1 开始 */
   position?: number,
   scene?: string,
+  /** 封面左上角的地区标签（如「杭州」）；不传就不显示，普通召回位保持干净 */
+  regionLabel?: string,
 }>();
 
 const player = useAudioPlayerStore();
@@ -135,6 +141,27 @@ const play = () => {
     font-size: 0.52rem;
     line-height: 1.4;
     font-weight: 600;
+  }
+
+  // 地区角标放封面左下角：右上角是播放键、左上角可能被 VIP 标占用
+  &__region {
+    position: absolute;
+    left: 0.16rem;
+    bottom: 0.16rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.03rem;
+    max-width: calc(100% - 1.5rem);
+    padding: 0.03rem 0.18rem;
+    border-radius: 0.24rem;
+    background: rgba(17, 24, 39, 0.56);
+    color: #fff;
+    font-size: 0.52rem;
+    line-height: 1.5;
+    backdrop-filter: blur(2px);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   &__title {

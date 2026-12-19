@@ -4,15 +4,22 @@
       <span class="spike-header-title">{{ title }}</span>
     </div>
     <div class="spike-content">
+      <!--
+        点击事件绑定在原生 div 上，再向外 emit item-click。
+        注意：不能把 @click 写在 <van-grid-item> 上——Vant GridItem 内部把点击绑定在
+        它自己的 content 节点、不会对外 emit click 事件，组件级 @click 根本收不到，
+        表现为整组菜单点了没有任何反应。
+      -->
       <van-grid :column-num="length" :border="false" :square="false">
-        <van-grid-item
-            v-for="(item, idx) in items"
-            :key="idx"
-            :icon="item.icon"
-            :text="item.text"
-            :badge="item.badge"
-            @click="$emit('item-click', item.to)"
-        />
+        <van-grid-item v-for="(item, idx) in items" :key="idx">
+          <div class="grid-cell" role="button" @click="$emit('item-click', item.to)">
+            <van-badge v-if="item.badge" :content="item.badge">
+              <van-icon v-if="item.icon" :name="item.icon" class="grid-cell__icon"/>
+            </van-badge>
+            <van-icon v-else-if="item.icon" :name="item.icon" class="grid-cell__icon"/>
+            <span class="grid-cell__text">{{ item.text }}</span>
+          </div>
+        </van-grid-item>
       </van-grid>
     </div>
   </section>
@@ -97,20 +104,24 @@ defineEmits(["item-click"]);
   &-content {
     height: auto;
 
-    :deep(.van-grid-item__content) {
+    .grid-cell {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.24rem;
       padding: 0.5rem 0.1rem;
-      background: transparent;
-    }
+      cursor: pointer;
 
-    :deep(.van-grid-item__icon) {
-      color: $ink-700;
-      font-size: 1.15rem;
-    }
+      &__icon {
+        color: $ink-700;
+        font-size: 1.15rem;
+      }
 
-    :deep(.van-grid-item__text) {
-      margin-top: 0.24rem;
-      font-size: 0.62rem;
-      color: $ink-600;
+      &__text {
+        font-size: 0.62rem;
+        color: $ink-600;
+      }
     }
 
     .van-card-full {

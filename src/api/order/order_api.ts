@@ -105,6 +105,24 @@ export async function useCloseOrderBy(orderId: string, orderNo: string) {
 }
 
 /**
+ * 按业务单号反查订单（余额流水 → 订单详情跳转用）。
+ *
+ * 余额流水里只有 biz_no：消费/退款是支付流水号（TCP_），充值到账是订单号（TCO_）。
+ * 后端两种都认，查不到时 data 为 null，前端不跳转。
+ */
+export async function useLookupOrderByBizNo(bizNo: string) {
+    return await http.get<{
+        code: string,
+        message: string,
+        data: {
+            orderId: string | number,
+            orderNo: string,
+            orderType?: string,
+        } | null,
+    }>("/oms_api/order/lookupByBizNo", {bizNo});
+}
+
+/**
  * 加载待评论订单
  */
 export async function useLoadCommentOrders(beginOrderId: string, pageSize: number) {

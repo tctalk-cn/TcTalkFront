@@ -1,5 +1,5 @@
 import http from "@/utils/http.ts";
-import {MemberDynamic} from "@/models/member_dynamic.ts";
+import {MemberDynamic, MemberDynamicComment} from "@/models/member_dynamic.ts";
 import {MemberNote} from "@/models/member_note.ts";
 
 /**
@@ -61,6 +61,84 @@ export async function useUploadDynamicImage(formData: FormData) {
         message: string,
         data: string,
     }>("/creation_api/member/dynamic/uploadImage", formData);
+}
+
+/**
+ * 点赞 / 取消点赞一条动态（同一个接口切换）。
+ *
+ * @param id 动态ID
+ * @returns praised 操作后的点赞态；praisedCount 最新点赞数
+ */
+export async function useToggleDynamicPraise(id: number | string) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: { praised: boolean; praisedCount: number },
+    }>("/creation_api/member/dynamic/praise?id=" + id);
+}
+
+/**
+ * 游标加载某条动态的评论（一级评论，每条带 replies）
+ *
+ * @param dynamicId 动态ID
+ * @param beginId   游标：上一页最后一条评论ID，首屏传 0
+ * @param pageSize  分页大小，默认 10
+ */
+export async function useListDynamicComments(dynamicId: number | string, beginId: number | string, pageSize: number) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: MemberDynamicComment[],
+    }>("/creation_api/member/dynamic/comments", {
+        dynamicId,
+        beginId,
+        pageSize,
+    });
+}
+
+/**
+ * 发表评论 / 回复
+ *
+ * @param payload dynamicId 动态ID；content 评论内容；parentId 父评论ID（一级评论不传）；
+ *                replyMemberId 被回复会员ID（回复时传）
+ */
+export async function useAddDynamicComment(payload: {
+    dynamicId: number | string;
+    content: string;
+    parentId?: number | string;
+    replyMemberId?: number | string;
+}) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: MemberDynamicComment,
+    }>("/creation_api/member/dynamic/comment", payload);
+}
+
+/**
+ * 删除自己的评论
+ *
+ * @param id 评论ID
+ */
+export async function useDeleteDynamicComment(id: number | string) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: boolean,
+    }>("/creation_api/member/dynamic/comment/delete?id=" + id);
+}
+
+/**
+ * 分享计数 +1：分享面板每选一个渠道调一次，拿最新分享数回填卡片
+ *
+ * @param id 动态ID
+ */
+export async function useShareDynamic(id: number | string) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: number,
+    }>("/creation_api/member/dynamic/share?id=" + id);
 }
 
 /**

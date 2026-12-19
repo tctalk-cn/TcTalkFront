@@ -86,6 +86,27 @@ export async function useApplyCompleted(albumId: string) {
     }>("/creation_api/album/applyCompleted/" + albumId);
 }
 
+/**
+ * 查专辑的完结审核态。
+ *
+ * 为什么要单独查：album.finished 只表示“不再接收新内容”，
+ * 但作者和读者需要区分「还在审核」「已确认完结」「被驳回」三种状态，这个结论只在台账里。
+ */
+export async function useAlbumFinishStatus(albumId: string) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: {
+            albumId: string | number,
+            /** 0 待审核 1 已通过 2 已驳回 */
+            auditStatus: number,
+            /** 0 待收尾 1 已收尾（运营内部节奏，作者侧只用来判断是否还需等待） */
+            handleStatus?: number,
+            rejectReason?: string,
+        } | null,
+    }>("/creation_api/album/finishStatus/" + albumId);
+}
+
 export async function useLoadStreamerOtherAlbums(pageSize: number, albumCreatorMemberId: string, currentAlbumId: string) {
     return await http.get<{
         code: number;

@@ -148,6 +148,7 @@ import {useAlbumStore} from "@/stores/album_store.ts";
 import {useProfileStore} from "@/stores/member_store.ts";
 import {MemberListenHistory} from "@/models/member_listen_history.ts";
 import {getDescriptionFontFamily} from "@/constants/description_fonts.ts";
+import {useAlbumFinishStatus} from "@/api/creation/album_api.ts";
 
 // 读者端简介字体：按作者选择的字体 key 还原
 const descriptionFontFamily = computed(() => getDescriptionFontFamily(albumInfo.value?.descriptionFont));
@@ -276,6 +277,8 @@ onMounted(async () => {
   latestListenHistory.value = await lastListenHistory(albumId);
   // 作者身份依赖专辑详情，放在 queryAlbum 之后再判断关注态
   await loadAuthorFollowState();
+  // 作者身份确定后才能判断要不要拉完结审核态（决定「申请完结」入口是否出现）
+  await loadFinishAudit();
 });
 
 onUnmounted(() => {
@@ -307,6 +310,36 @@ const onAlbumShareSelect = (option) => {
 const isCreator = computed(() =>
     !!memberInfo.value?.id && String(memberInfo.value.id) === String(albumInfo.value?.creatorMemberId ?? '')
 );
+
+/**
+ * 完结申请态。
+ * albumInfo.finished 只说明「不再接收新内容」，光看它无法区分「审核中」和「已通过」，
+ * 而这两种情况都不该再给作者「申请完结」入口（完结不可逆，重复点只是反复弹失败/重复提单）。
+ * auditStatus：0 待审核、1 已通过、2 已驳回；被驳回才允许重新提交。
+ */
+const finishAudit = ref<{ auditStatus: number; rejectReason?: string } | null>(null);
+
+/** 拉完结审核态：作者才需要，失败静默，不影响详情页主体 */
+const loadFinishAudit = async () => {
+  if (!isCreator.value) {
+    finishAudit.value = null;
+    return;
+  }
+  try {
+    const res = await useAlbumFinishStatus(albumId);
+    finishAudit.value = res.data ?? null;
+  } catch (e) {
+    finishAudit.value = null;
+  }
+};
+
+/** 是否还能提交完结申请：已完结 / 审核中 / 已通过都不再给入口 */
+const canApplyComplete = computed(() => {
+  if (!isCreator.value) return false;
+  if (albumInfo.value?.finished) return false;
+  const status = finishAudit.value?.auditStatus;
+  return !(status === 0 || status === 1);
+});
 
 // ---- 关注作者 ----
 const authorFollowed = ref(false);
@@ -366,7 +399,7 @@ const moreActions = computed(() => {
       icon: isSubscribed.value ? 'star' : 'star-o',
     },
   ];
-  if (isCreator.value) {
+  if (canApplyComplete.value) {
     actions.push({key: 'complete', text: '申请完结', icon: 'passed'});
   }
   actions.push({key: 'service', text: '联系客服', icon: 'service-o'});
@@ -449,8 +482,11 @@ const onMoreAction = async (key: string) => {
         return;
       }
       try {
-        await applyCompleted(albumId);
-        showToast('申请已提交');
+        const ok = await applyCompleted(albumId);
+        // 后端对已完结专辑是幂等返回 true，不会重复落台账；本地把审核态同步成「待审核」，
+        // 这样作者关掉弹层后「申请完结」入口立即消失，不用等刷新
+        finishAudit.value = {auditStatus: 0};
+        showToast(ok === false ? '申请未生效，请确认专辑归属后重试' : '申请已提交');
       } catch (e) {
         showToast('提交失败，请稍后重试');
       }
@@ -465,34 +501,35 @@ const onMoreAction = async (key: string) => {
 </script>
 
 <style lang="scss" scoped>
+/* 本项目 1rem = 16px，统一用 px：标题 15~17px、正文 13px、辅助 11~12px */
 .album-detail-container {
-  padding-bottom: 3rem;
+  padding-bottom: 48px;
   // 与「声音详情」一致：浅灰页面底，内容靠白卡承载
   background: #f6f7f9;
   min-height: 100vh;
 }
 
-/* ① 专辑头图区：品牌浅渐变舞台（同 AudioDetail 的 .stage） */
+/* ① 专辑头图区：品牌浅渐变舞台 */
 .album-hero {
-  margin: 0 0 0.7rem;
-  padding: 0.85rem 0.85rem 0.9rem;
-  border-radius: 0 0 1.2rem 1.2rem;
+  margin: 0 0 12px;
+  padding: 16px 14px 14px;
+  border-radius: 0 0 20px 20px;
   background: linear-gradient(165deg, #fff1ec 0%, #fffdfc 62%, #ffffff 100%);
   box-shadow: 0 8px 22px rgba(120, 45, 25, 0.08);
   color: #1f2329;
 
   &__top {
     display: flex;
-    gap: 0.7rem;
+    gap: 12px;
   }
 
   &__cover {
     flex: none;
-    width: 5.4rem;
-    height: 5.4rem;
-    border-radius: 0.9rem;
+    width: 86px;
+    height: 86px;
+    border-radius: 14px;
     overflow: hidden;
-    border: 0.14rem solid #ffffff;
+    border: 2px solid #ffffff;
     background: #f0f2f5;
     box-shadow: 0 6px 16px rgba(31, 35, 41, 0.16);
 
@@ -514,7 +551,7 @@ const onMoreAction = async (key: string) => {
 
   &__title {
     margin: 0;
-    font-size: 0.98rem;
+    font-size: 17px;
     font-weight: 700;
     line-height: 1.35;
     display: -webkit-box;
@@ -524,17 +561,17 @@ const onMoreAction = async (key: string) => {
   }
 
   &__author {
-    margin: 0.28rem 0 0;
+    margin: 6px 0 0;
     display: flex;
     align-items: center;
-    gap: 0.2rem;
-    font-size: 0.66rem;
+    gap: 6px;
+    font-size: 12.5px;
     color: #6b7078;
     min-width: 0;
 
     img {
-      width: 0.86rem;
-      height: 0.86rem;
+      width: 20px;
+      height: 20px;
       border-radius: 50%;
       flex: none;
       object-fit: cover;
@@ -551,20 +588,20 @@ const onMoreAction = async (key: string) => {
     }
   }
 
-  // 关注按钮：与专辑「订阅」同色系，做成小号描边胶囊，不抢标题层级
+  // 关注按钮：小号描边胶囊，不抢标题层级
   &__follow {
     flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 0.08rem;
-    height: 1.05rem;
-    padding: 0 0.32rem;
-    margin-left: 0.16rem;
+    gap: 2px;
+    height: 25px;
+    padding: 0 9px;
+    margin-left: 4px;
     border: 1px solid #ffd9cc;
-    border-radius: 0.53rem;
+    border-radius: 999px;
     background: #fff4ef;
     color: #ee5b3f;
-    font-size: 0.58rem;
+    font-size: 12px;
     font-weight: 600;
     line-height: 1;
     cursor: pointer;
@@ -572,7 +609,7 @@ const onMoreAction = async (key: string) => {
     transition: transform 0.12s ease, background-color 0.12s ease;
 
     .van-icon {
-      font-size: 0.62rem;
+      font-size: 12px;
     }
 
     &:active {
@@ -593,9 +630,9 @@ const onMoreAction = async (key: string) => {
   }
 
   &__desc {
-    margin: 0.24rem 0 0;
-    font-size: 0.62rem;
-    line-height: 1.5;
+    margin: 6px 0 0;
+    font-size: 12.5px;
+    line-height: 1.55;
     color: #93989f;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -605,8 +642,8 @@ const onMoreAction = async (key: string) => {
 
   &__stats {
     display: flex;
-    gap: 0.4rem;
-    margin-top: 0.7rem;
+    gap: 8px;
+    margin-top: 14px;
 
     p {
       flex: 1;
@@ -614,22 +651,23 @@ const onMoreAction = async (key: string) => {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 0.08rem;
-      padding: 0.32rem 0.1rem;
-      border-radius: 0.6rem;
+      gap: 3px;
+      padding: 8px 2px;
+      border-radius: 10px;
       // 极淡的品牌色底：和播放区同色系，又不抢标题
       background: rgba(238, 91, 63, 0.06);
     }
 
     b {
-      font-size: 0.78rem;
+      font-size: 15px;
       font-weight: 700;
       color: #ee5b3f;
-      line-height: 1.1;
+      line-height: 1.15;
+      font-variant-numeric: tabular-nums;
     }
 
     span {
-      font-size: 0.54rem;
+      font-size: 11px;
       color: #93989f;
     }
   }
@@ -637,30 +675,37 @@ const onMoreAction = async (key: string) => {
   &__tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.24rem;
-    margin-top: 0.55rem;
+    gap: 6px;
+    margin-top: 12px;
+
+    :deep(.van-tag) {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
   }
 }
 
 /* ② 简介 */
 .album-brief {
-  margin: 0 0.6rem 0.6rem;
-  padding: 0.7rem 0.75rem;
-  border-radius: 0.85rem;
+  margin: 0 12px 10px;
+  padding: 14px;
+  border-radius: 14px;
   background: #fff;
-  box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
+  border: 1px solid #eceef2;
+  box-shadow: 0 2px 10px rgba(17, 35, 60, 0.05);
 
   &__title {
     margin: 0;
-    font-size: 0.8rem;
+    font-size: 15px;
     font-weight: 700;
     color: #1f2329;
   }
 
   &__text {
-    margin: 0.35rem 0 0;
-    font-size: 0.7rem;
-    line-height: 1.7;
+    margin: 8px 0 0;
+    font-size: 13.5px;
+    line-height: 1.75;
     color: #4a5058;
     white-space: pre-wrap;
   }
@@ -668,30 +713,31 @@ const onMoreAction = async (key: string) => {
 
 /* ③ 创作团队 */
 .album-team {
-  margin: 0 0.6rem 0.6rem;
-  padding: 0.7rem 0.75rem;
-  border-radius: 0.85rem;
+  margin: 0 12px 12px;
+  padding: 14px;
+  border-radius: 14px;
   background: #fff;
-  box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
+  border: 1px solid #eceef2;
+  box-shadow: 0 2px 10px rgba(17, 35, 60, 0.05);
 
   &__label {
     margin: 0;
-    font-size: 0.72rem;
+    font-size: 13px;
     font-weight: 700;
     color: #1f2329;
   }
 
   &__member {
-    margin: 0.42rem 0 0;
+    margin: 10px 0 0;
     display: flex;
     align-items: center;
-    gap: 0.28rem;
-    font-size: 0.66rem;
+    gap: 8px;
+    font-size: 12.5px;
     color: #6b7078;
 
     img {
-      width: 1.2rem;
-      height: 1.2rem;
+      width: 26px;
+      height: 26px;
       border-radius: 50%;
       flex: none;
       object-fit: cover;
@@ -705,27 +751,46 @@ const onMoreAction = async (key: string) => {
   &__header {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 10px;
     width: 100%;
-    max-width: 26rem;
+    max-width: 420px;
     margin: 0 auto;
-    padding: 0.2rem 0.6rem 0.6rem;
+    padding: 6px 14px 12px;
   }
 
   &__tabs {
-    margin-bottom: 0.5rem;
+    margin-bottom: 8px;
   }
 
   &__tabbar {
     position: relative;
     display: flex;
     align-items: center;
-    padding-right: 0.2rem;
+    padding: 0 12px 0 4px;
   }
 
   &__tabbar-tabs {
     flex: 1;
     min-width: 0;
+
+    :deep(.van-tab) {
+      font-size: 14px;
+      padding: 0 6px;
+    }
+
+    :deep(.van-tab--active) {
+      font-weight: 600;
+    }
+
+    :deep(.van-tabs__line) {
+      width: 18px;
+      height: 3px;
+      border-radius: 999px;
+    }
+
+    :deep(.van-tabs__nav) {
+      background: transparent;
+    }
   }
 
   &__more {
@@ -733,9 +798,9 @@ const onMoreAction = async (key: string) => {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.8rem;
-    height: 1.8rem;
-    margin-left: 0.1rem;
+    width: 30px;
+    height: 30px;
+    margin-left: 4px;
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -752,7 +817,7 @@ const onMoreAction = async (key: string) => {
   }
 
   &__content {
-    padding: 0 0.5rem;
+    padding: 0 0 8px;
   }
 }
 
@@ -761,12 +826,12 @@ const onMoreAction = async (key: string) => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.25rem;
-  height: 2.15rem;
-  padding: 0 0.5rem;
+  gap: 5px;
+  height: 38px;
+  padding: 0 10px;
   border: none;
-  border-radius: 1.08rem;
-  font-size: 0.72rem;
+  border-radius: 999px;
+  font-size: 13.5px;
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
@@ -774,7 +839,7 @@ const onMoreAction = async (key: string) => {
   -webkit-tap-highlight-color: transparent;
 
   .van-icon {
-    font-size: 0.85rem;
+    font-size: 15px;
   }
 
   &:active {
@@ -785,7 +850,7 @@ const onMoreAction = async (key: string) => {
     flex: 1.25;
     color: #fff;
     background: linear-gradient(135deg, #ff8a4c 0%, #ee5b3f 100%);
-    box-shadow: 0 0.2rem 0.6rem rgba(238, 91, 63, 0.28);
+    box-shadow: 0 4px 12px rgba(238, 91, 63, 0.28);
   }
 
   &--ghost {
@@ -803,16 +868,16 @@ const onMoreAction = async (key: string) => {
 
 // 「更多」操作面板
 .album-more-sheet {
-  padding: 1rem 0.8rem calc(0.8rem + env(safe-area-inset-bottom));
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
   background: #fff;
 
   &__head {
     text-align: center;
-    margin-bottom: 0.9rem;
+    margin-bottom: 18px;
   }
 
   &__title {
-    font-size: 0.9rem;
+    font-size: 16px;
     font-weight: 700;
     color: #242424;
     overflow: hidden;
@@ -821,26 +886,26 @@ const onMoreAction = async (key: string) => {
   }
 
   &__sub {
-    margin-top: 0.2rem;
-    font-size: 0.62rem;
+    margin-top: 5px;
+    font-size: 12px;
     color: #969799;
   }
 
   &__grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(3.6rem, 1fr));
-    row-gap: 0.9rem;
+    grid-template-columns: repeat(auto-fit, minmax(66px, 1fr));
+    row-gap: 16px;
   }
 
   &__foot {
-    margin-top: 1rem;
+    margin-top: 20px;
   }
 
   .more-item {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.3rem;
+    gap: 7px;
     padding: 0;
     border: 0;
     background: transparent;
@@ -850,9 +915,9 @@ const onMoreAction = async (key: string) => {
       display: flex;
       align-items: center;
       justify-content: center;
-      width: 2.4rem;
-      height: 2.4rem;
-      border-radius: 0.8rem;
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
       background: #f1f5fb;
       color: $blue;
       transition: transform 0.15s ease;
@@ -863,7 +928,7 @@ const onMoreAction = async (key: string) => {
     }
 
     &__text {
-      font-size: 0.62rem;
+      font-size: 12px;
       color: #555;
       white-space: nowrap;
     }

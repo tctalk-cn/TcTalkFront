@@ -12,14 +12,26 @@ export interface HomeFeedData {
   guessYouLike: AlbumForRecallResp[];
   explore: AlbumForRecallResp[];
   mixedFeed: AlbumForRecallResp[];
+  /** 同城热门：按 city 召回的本地创作者内容 */
+  local?: AlbumForRecallResp[];
+  /** 同城召回口径：city / city+province / province / empty */
+  localSource?: string;
+  /** 本次召回使用的城市（后端归一化后的值） */
+  localCity?: string;
 }
 
-export async function useHomeFeed(topK = 9) {
+/**
+ * 首页聚合流。
+ *
+ * city 会带来「同城热门」区块：按创作者所在城市召回本地内容；不传就没有该区块。
+ * 城市来自前端定位/会员资料/收货地址的解析结果（useLocationStore）。
+ */
+export async function useHomeFeed(topK = 9, city?: string) {
     return await http.get<{
         code: number;
         message: string;
         data: HomeFeedData;
-    }>("/recall_api/album/recall/homeFeed", {topK});
+    }>("/recall_api/album/recall/homeFeed", city ? {topK, city} : {topK});
 }
 
 /**

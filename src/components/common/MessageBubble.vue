@@ -41,9 +41,15 @@ const visible = ref(false);
 
 // 底部有 tabbar 的页面抬高，避免遮挡
 const withTabbarPages = ["home", "discover", "subscriber", "member"];
-const bubbleBottom = computed(() =>
-    withTabbarPages.includes(route.name as string) ? "5.6rem" : "1.4rem"
-);
+// 没有 tabbar 但有固定底部操作栏（购买/支付）的页面：气泡压在上面会挡住按钮，
+// 单独抬高到操作栏之上；两处都用 rem，跟随根字号，不必按像素硬算
+const withBottomBarPages = ["bookDetail", "bookOrderConfirm"];
+const bubbleBottom = computed(() => {
+    const name = route.name as string;
+    if (withTabbarPages.includes(name)) return "5.6rem";
+    if (withBottomBarPages.includes(name)) return "4.8rem";
+    return "1.4rem";
+});
 
 const isLogin = () => {
   const id = memberInfo.value?.id;

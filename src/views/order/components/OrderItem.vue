@@ -21,7 +21,8 @@
     <div class="order-body">
       <div v-for="item in order.items" :key="item.skuId" class="sku-item">
         <div class="sku-cover">
-          <img :src="item?.skuImgUrl || defaultCover" alt=""/>
+          <!-- 明细图空串的历史订单回落到主单图，避免整列表都是同一张默认图 -->
+          <img :src="item?.skuImgUrl || order.orderImgUrl || defaultCover" alt=""/>
         </div>
         <div class="sku-info">
           <div class="sku-name">{{ item.skuName }}</div>
@@ -412,13 +413,26 @@ const showCancelBtn = computed(() => {
   return [0, 1].includes(orderStatus) && [0, 3].includes(paymentStatus);
 });
 
+/**
+ * 订单类型是否本身就参与评价。
+ * 打赏（CONTENT_REWARD/REWARD）是赠予行为、余额充值（TOPUP）只是钱包入账，
+ * 后端评论规则 allow_comment=0，前端不该给入口，否则点进去提交必然被拒。
+ */
+const COMMENTABLE_ORDER_TYPES = ['VIP', 'BOOK', 'ALBUM', 'album', 'CONTENT_BUY', 'COURSE'];
+
+const canCommentOrder = computed(() => COMMENTABLE_ORDER_TYPES.includes(props.order.orderType));
+
 const showCommentBtn = computed(() => {
   const {orderStatus, paymentStatus, commentStatus, commentCount, maxCommentCount, commentDeadline} = props.order;
 
   if (orderStatus !== 3 || paymentStatus !== 2) return false;
-  if (commentStatus === 2) return false;
+  // -1 = 不允许评价，2 = 已评价完（后端枚举 NOT_ALLOW_COMMENT / COMMENTED）
+  if (commentStatus === -1 || commentStatus === 2) return false;
+  if (!canCommentOrder.value) return false;
   if (maxCommentCount !== undefined && commentCount >= maxCommentCount) return false;
-  if (commentDeadline && new Date(commentDeadline) < new Date()) return false;
+  // 没有截止时间说明后端没给这单开评价窗口（历史脏数据），入口不展示，避免点了必然失败
+  if (!commentDeadline) return false;
+  if (new Date(commentDeadline) < new Date()) return false;
 
   return true;
 });
@@ -454,7 +468,8 @@ const showAfterSaleBtn = computed(() => {
 // ================== 评论星级显示 ===================
 const showCommentStar = computed(() => {
   const {commentStatus} = props.order;
-  return (commentStatus === 0 || commentStatus === 1) && props.showComment;
+  // 只有真正可以评价的订单才展示"待评价/我的评价"区域，打赏、充值类不展示
+  return (commentStatus === 0 || commentStatus === 1) && canCommentOrder.value && props.showComment;
 });
 </script>
 
