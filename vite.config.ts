@@ -10,7 +10,16 @@ export default defineConfig({
     resolve: {
         alias: {
             '@': fileURLToPath(new URL('./src', import.meta.url)),
-        }
+        },
+        // pnpm 下 echarts 同时存在顶层副本和 .pnpm 里的副本，vue-echarts 又会把 echarts/core 打进自己的预构建产物，
+        // 结果是「use() 注册的 CanvasRenderer」和「vue-echarts 里 init 用的那份 echarts」不是同一个模块实例，
+        // 运行时报 Renderer 'undefined' is not imported。这里强制只解析成一份。
+        dedupe: ['echarts', 'zrender'],
+    },
+    optimizeDeps: {
+        // 不预构建 vue-echarts，让它走 Vite 的正常模块图，
+        // 这样它 import 的 echarts/core 和页面里 use() 的是同一个实例
+        exclude: ['vue-echarts'],
     },
     css: {
         preprocessorOptions: {

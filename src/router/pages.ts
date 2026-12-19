@@ -76,6 +76,13 @@ export const Pages = {
     streamerDetail: 'streamerDetail',
     // 游戏中心
     gameCenter: 'gameCenter',
+    // 漫画书架（我的-漫画）
+    comicStore: 'comicStore',
+    comicDetail: 'comicDetail',
+    comicReader: 'comicReader',
+    comicPurchased: 'comicPurchased',
+    myComic: 'myComic',
+    comicAuthorEdit: 'comicAuthorEdit',
     albumSimilarRecommendList: 'albumSimilarRecommendList',
 
     albumVideoListForRecall: 'albumVideoListForRecall',
@@ -138,6 +145,8 @@ export const Pages = {
     wallet:'wallet',
     // 我的-创作收益
     creatorIncome:'creatorIncome',
+    // 我的-收款账户（提现打款用的银行卡 / 微信 / 支付宝）
+    payoutAccount:'payoutAccount',
     // 创作中心-账号数据明细（作品/获赞/关注/粉丝）
     myWorksList:'myWorksList',
     myLikesDetail:'myLikesDetail',

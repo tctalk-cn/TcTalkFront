@@ -12,6 +12,8 @@ export const TemplateBizType = {
     AUDIO: 1,
     IMAGE_TEXT: 2,
     VIDEO: 3,
+    /** 漫画连载：不渲染音视频，产出是一本书 + 第1话 + 页图 */
+    COMIC: 4,
 } as const;
 
 export function bizTypeText(bizType?: number) {
@@ -22,6 +24,8 @@ export function bizTypeText(bizType?: number) {
             return "图文";
         case TemplateBizType.VIDEO:
             return "视频";
+        case TemplateBizType.COMIC:
+            return "漫画";
         default:
             return "全部";
     }
@@ -108,6 +112,8 @@ export interface RenderApplyPayload {
     sourceMediaIds?: Array<number | string>;
     title?: string;
     subtitle?: string;
+    /** 简介：漫画模板成书时写入书籍简介 */
+    intro?: string;
     coverUrl?: string;
     imageUrls?: string[];
     bgmUrl?: string;

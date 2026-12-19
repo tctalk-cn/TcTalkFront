@@ -21,10 +21,12 @@
     <div class="barrage">
       <SoundBarrage :opacity="isLive ? 1:0.75" ref="barrageRef"/>
     </div>
-    <!-- 播放/暂停：紧凑模式（详情页）弹幕条被隐藏，单独提供居中的暂停入口 -->
+    <!-- 播放/暂停：紧凑模式（详情页）弹幕条被隐藏，单独提供居中的暂停入口。
+         播放中不显示：紧凑模式底部有控制条，画面正中常驻一枚按钮会一直挡内容；
+         非紧凑模式保留「控制条显示中」可点暂停的旧交互 -->
     <div v-if="!isLive && !transcoding && !videoPlayerState.finish"
          class="center-toggle"
-         :class="{'is-visible': videoPlayerState.paused || videoPlayerState.isShowControlBar}"
+         :class="{'is-visible': videoPlayerState.paused || (!compact && videoPlayerState.isShowControlBar)}"
          @click.stop="togglePlay">
       <i class="toggle-icon" :class="videoPlayerState.paused ? 'icon-play' : 'icon-pause'"/>
     </div>
@@ -673,6 +675,9 @@ const play = () => {
   videoPlayerState.value.paused = false;
   videoPlayerState.value.waiting = false;
   videoPlayerState.value.barrageSwitch = true;
+  // store 里的控制条默认是显示的，首次自动播放（没经过 togglePlay）也必须排上自动隐藏，
+  // 否则进度条和中间按钮会一直盖在画面上
+  scheduleAutoHide();
   // 真正开始播放时通知父组件（用于播放量上报）
   emits("played", props.video.mediaId);
 };

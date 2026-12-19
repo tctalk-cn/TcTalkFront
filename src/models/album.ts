@@ -123,6 +123,21 @@ export interface Album {
     auditStatus: number;
 
     /**
+     * 驳回原因（审核未通过时写入，作者端用来提示怎么改）
+     */
+    frozenReason?: string;
+
+    /**
+     * 审核人昵称
+     */
+    auditor?: string;
+
+    /**
+     * 审核时间
+     */
+    auditTime?: string;
+
+    /**
      * 是否完结
      */
     finished: boolean;
@@ -489,6 +504,21 @@ export interface Album {
      * 审核状态
      */
     auditStatus: number;
+
+    /**
+     * 驳回原因（审核未通过时写入，作者端用来提示怎么改）
+     */
+    frozenReason?: string;
+
+    /**
+     * 审核人昵称
+     */
+    auditor?: string;
+
+    /**
+     * 审核时间
+     */
+    auditTime?: string;
 
     /**
      * 是否完结

@@ -32,7 +32,8 @@ export function useManuscriptPublish(buildDraft: (status: 2 | 3) => MemberManusc
     const saveDraft = async (status: 2 | 3, silent = false): Promise<boolean> => {
         const target: 2 | 3 = existingMediaId.value ? 2 : status;
         try {
-            const res = await useSaveMemberManuscriptDraft(buildDraft(target));
+            // 带上已有稿件ID：否则每次落草稿都会新建一条，稿件管理里同一份成片会堆出多条草稿
+            const res = await useSaveMemberManuscriptDraft({...buildDraft(target), id: manuscriptId.value || undefined});
             const id = res?.data;
             if (id != null && Number(id) > 0) {
                 manuscriptId.value = String(id);

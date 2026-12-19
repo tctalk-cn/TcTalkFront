@@ -117,8 +117,9 @@
             size="small"
             type="default"
             round
+            class="refund-btn"
             @click="$emit('refund', order)"
-        >申请退款
+        >{{ isRewardOrder ? '退款申诉' : '申请退款' }}
         </van-button>
         <van-button
             v-if="showAfterSaleBtn"
@@ -432,6 +433,13 @@ const showRefundBtn = computed(() => {
       && refundStatus.value !== REFUND_STATUS_REFUNDED;
   return props.showRefund !== false && isPaidOrder && refundable;
 });
+
+/**
+ * 打赏订单：入口是"退款申诉"而不是自助退款。
+ * 打赏款默认不支持退款，只有未成年人误消费、诱导欺诈等例外情形才能申诉，
+ * 按钮文案和后续弹层要与这个口径一致，避免让用户以为自己能一键退。
+ */
+const isRewardOrder = computed(() => props.order.orderType === 'CONTENT_REWARD');
 
 // 售后详情：存在退款记录（退款中/已退款/退款失败）
 const showAfterSaleBtn = computed(() => {

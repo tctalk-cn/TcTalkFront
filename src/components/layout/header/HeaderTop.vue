@@ -109,14 +109,30 @@ onBeforeUnmount(() => {
   document.documentElement.style.removeProperty('--st-bg-image');
 });
 
+/** 归一化站内路径：去掉 query/hash 和结尾斜杠，只留 path 用于比较 */
+function normalizePath(path?: string | null): string {
+  if (!path) return '';
+  const pure = path.split('#')[0].split('?')[0];
+  return pure.replace(/\/+$/, '') || '/';
+}
+
 function backHome() {
-  if (props?.goBackUrl) {
-    router.push({path: props?.goBackUrl});
+  // history.state.back 为 vue-router 记录的上一条站内路由，避免直接打开页面时退回浏览器外部历史
+  const historyBack = window.history.state?.back as string | undefined;
+  const target = props?.goBackUrl;
+  if (target) {
+    // 上一页正好就是要回退的目标时直接 back：push 会把目标页再压一层栈，
+    // 两个页面互相用 go-back-url 指回对方就会形成 A→B→A→B 的死循环（如 /member/info ↔ /member/payoutAccount）
+    if (normalizePath(historyBack) === normalizePath(target)) {
+      router.back();
+    } else {
+      // 目标不是上一页（深链进入、跨层跳转）时用 replace：当前页不留在回退栈里，
+      // 否则用户在新页面再点返回又会回到这个已经离开的页面
+      router.replace(target);
+    }
     return;
   }
-  // history.state.back 为 vue-router 记录的上一条站内路由，避免直接打开页面时退回浏览器外部历史
-  const hasInAppBack = !!(window.history.state && window.history.state.back);
-  if (hasInAppBack) {
+  if (historyBack) {
     router.back();
   } else {
     router.push("/");

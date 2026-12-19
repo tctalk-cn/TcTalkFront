@@ -22,4 +22,6 @@ export interface MemberFans {
     avatarUrl: string;
     /** 关注我的时间 */
     followTime?: string;
+    /** 我是否已经关注了 TA（用于把按钮显示成"已关注"） */
+    followed?: boolean;
 }

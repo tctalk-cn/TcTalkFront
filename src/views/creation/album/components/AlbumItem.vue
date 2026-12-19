@@ -21,6 +21,12 @@
         <span class="album-card__time">{{ formatDateTime(updateTime) }}</span>
       </div>
 
+      <!-- 审核状态：待审核/驳回必须让作者看得见，驳回时把原因和改法一起给出 -->
+      <div v-if="auditTag" class="album-card__audit" :class="`album-card__audit--${auditTone}`">
+        <van-tag round :color="auditTag.bg" :text-color="auditTag.text">{{ auditTag.label }}</van-tag>
+        <span v-if="auditHint" class="album-card__audit-hint">{{ auditHint }}</span>
+      </div>
+
       <div class="album-card__stats" @click.stop>
         <span v-if="showPlayCount" class="album-card__stat album-card__stat--link" @click="navigateToDetail">
           <IconPark :icon="Play" theme="filled" :size="12"/>
@@ -71,6 +77,10 @@ const props = defineProps({
   albumCreatorMemberId: String,
   creatorNickname: String,
   feeType: String,
+  /** 审核状态：0 待审核 / 1 审核通过 / 2 审核未通过，见 AUDIT_STATUS_TEXT */
+  auditStatus: Number,
+  /** 驳回原因，审核未通过时展示 */
+  frozenReason: String,
   showPlayCount: Boolean,
   playCount: Number,
   showCommentCount: Boolean,
@@ -100,6 +110,24 @@ const feeTypeText = computed(() => {
   if (props.feeType === 'PAID') return '付费'
   if (props.feeType === 'VIP') return 'VIP专享'
   return '免费'
+})
+
+/** 审核徽标：通过时不打扰作者，只提示待审核与驳回两种需要作者行动的态 */
+const auditTag = computed(() => {
+  const status = Number(props.auditStatus ?? 1)
+  if (status === 0) return { label: '审核中', bg: '#fff5e6', text: '#b7791f' }
+  if (status === 2) return { label: '未通过', bg: '#fdeceb', text: '#c0392b' }
+  return null
+})
+
+const auditTone = computed(() => (Number(props.auditStatus ?? 1) === 2 ? 'reject' : 'pending'))
+
+/** 驳回时给出原因与下一步动作，避免作者只看到"未通过"不知道改什么 */
+const auditHint = computed(() => {
+  const status = Number(props.auditStatus ?? 1)
+  if (status === 0) return '审核通过后才会出现在搜索和推荐里'
+  if (status === 2) return props.frozenReason ? `原因：${props.frozenReason}` : '修改专辑信息后可重新提交审核'
+  return ''
 })
 
 // 标签配色：免费=中性灰，付费=品牌橙，VIP=会员金，全部走设计令牌
@@ -208,6 +236,33 @@ const navigateToDetail = () => {
     color: var(--text-secondary, #999);
     font-size: 0.6875rem;
     line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  &__audit {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-top: 0.35rem;
+
+    :deep(.van-tag) {
+      flex: none;
+      font-size: 0.6rem;
+    }
+
+    &--reject .album-card__audit-hint {
+      color: #c0392b;
+    }
+  }
+
+  &__audit-hint {
+    min-width: 0;
+    color: var(--text-secondary, #999);
+    font-size: 0.6875rem;
+    line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 

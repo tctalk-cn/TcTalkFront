@@ -79,6 +79,7 @@ import {useTeamInvitePendingCount} from "@/api/creation/creator_team_api.ts";
 
 const profileTitle = ref("创作中心");
 
+const profileStore = useProfileStore();
 const {
   getAvatarUrl,
   getNickname,
@@ -88,7 +89,22 @@ const {
   getLikesCount,
   getAttendCount,
   getFansCount
-} = storeToRefs(useProfileStore());
+} = storeToRefs(profileStore);
+
+/**
+ * 顶部四个统计数字（作品/获赞/关注/粉丝）来自会员统计接口，
+ * 但 store 里的统计信息是持久化的，只在"我的"页刷新过，
+ * 所以在创作中心每次进入都要主动拉一次，否则从粉丝/关注页回关后仍是旧数字。
+ */
+const refreshStatistics = async () => {
+  try {
+    await profileStore.getMemberStatistics();
+  } catch (e) {
+    // 统计失败不影响创作中心主体内容，保留上次缓存值即可
+  }
+};
+
+onMounted(() => refreshStatistics());
 
 const router = useRouter();
 const route = useRoute();
@@ -106,7 +122,8 @@ const profileTabs: CenterTab[] = [
   {id: 5, label: '收藏', name: 'favorites', routeName: Pages.myFavorites},
   {id: 6, label: '笔记', name: 'notes', routeName: Pages.myNotes},
   {id: 7, label: '成片', name: 'template', routeName: Pages.myTemplate},
-  {id: 8, label: '更多', name: 'more', icon: 'more-o'},
+  {id: 8, label: '漫画', name: 'comic', routeName: Pages.myComic},
+  {id: 9, label: '更多', name: 'more', icon: 'more-o'},
 ];
 const showUpload = ref(false);
 
@@ -137,6 +154,8 @@ watch(
       const tabName = getTabNameByRoute(name);
       if (tabName) {
         currentTab.value = tabName;
+        // 切 tab / 从关注、粉丝等页面回到创作中心时同步刷新统计数字
+        refreshStatistics();
       }
     }
 );

@@ -55,7 +55,7 @@
               <van-image v-if="item.coverUrl" :src="item.coverUrl" fit="cover" width="100%" height="100%"/>
               <div v-else class="template-card__cover-fallback">{{ bizTypeText(item.bizType) }}</div>
               <span class="template-card__badge">{{ bizTypeText(item.bizType) }}</span>
-              <span class="template-card__action">一键成片</span>
+              <span class="template-card__action">{{ item.bizType === 4 ? '去连载' : '一键成片' }}</span>
             </div>
             <div class="template-card__body">
               <h3 class="template-card__name">{{ item.name }}</h3>
@@ -78,7 +78,7 @@
 
 <script setup lang="ts">
 import {onMounted, ref} from 'vue'
-import {useRouter} from 'vue-router'
+import {useRoute, useRouter} from 'vue-router'
 import {showToast} from 'vant'
 import {bizTypeText, TemplateItem, useListTemplateCategories, useListTemplates} from '@/api/creation/template_api.ts'
 
@@ -91,9 +91,11 @@ const bizOptions = [
   {label: '音频模板', value: 1},
   {label: '图文模板', value: 2},
   {label: '视频模板', value: 3},
+  {label: '漫画模板', value: 4},
 ]
 
-const bizType = ref(0)
+const initialBizType = Number(useRoute().query.bizType || 0)
+const bizType = ref(Number.isFinite(initialBizType) && initialBizType > 0 ? initialBizType : 0)
 const category = ref('')
 const categories = ref<string[]>([])
 

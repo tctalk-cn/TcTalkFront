@@ -18,8 +18,15 @@
         </template>
         · 今日 ¥{{ money(overview.todayAmount) }}
       </p>
+      <!-- 累计收益和"现在能提多少"放在同一屏：提现后这里会立刻变化，作者一眼能看出钱去哪了 -->
+      <p class="income-hero__chips">
+        <span class="is-available">可提现 ¥{{ money(account.availableAmount) }}</span>
+        <span v-if="Number(account.frozenAmount) > 0" class="is-frozen">提现中 ¥{{ money(account.frozenAmount) }}</span>
+      </p>
       <div class="income-hero__actions">
-        <button type="button" class="is-primary" @click="openWithdraw">申请提现</button>
+        <button type="button" class="is-primary" @click="openWithdraw">
+          {{ account.appliedToday ? '今日已申请' : '申请提现' }}
+        </button>
         <button type="button" @click="showRule = true">结算规则</button>
       </div>
     </section>
@@ -28,29 +35,69 @@
     <section class="stat-card">
       <div class="stat-card__head">
         <h3>结算概览</h3>
-        <span>收益 T+7 结算，结算后即可提现</span>
+        <span>收益 T+{{ settleRule.settleDays }} 结算，结算后即可提现</span>
       </div>
       <div class="stat-grid">
         <div class="stat-item is-settled">
-          <b>¥{{ money(overview.settledAmount) }}</b>
+          <b>¥{{ money(account.availableAmount) }}</b>
           <span>可提现</span>
+        </div>
+        <div class="stat-item is-frozen">
+          <b>¥{{ money(account.frozenAmount) }}</b>
+          <span>提现中</span>
         </div>
         <div class="stat-item is-pending">
           <b>¥{{ money(overview.pendingAmount) }}</b>
           <span>待结算</span>
         </div>
         <div class="stat-item">
-          <b>¥{{ money(overview.monthAmount) }}</b>
-          <span>本月收益</span>
-        </div>
-        <div class="stat-item">
-          <b>¥{{ money(overview.lastMonthAmount) }}</b>
-          <span>上月收益</span>
+          <b>¥{{ money(account.totalWithdrawn) }}</b>
+          <span>累计提现</span>
         </div>
       </div>
+      <!-- 提现不可用的原因（未到结算期 / 未满门槛 / 今日已申请），直接摊在卡片里，不用点按钮才知道 -->
+      <p v-if="account.reason" class="stat-card__reason">{{ account.reason }}</p>
     </section>
 
-    <!-- 近 7 日走势 -->
+    <!-- 提现记录：申请后立刻能在页面上看到单据，不用再进弹层查 -->
+    <section class="withdraw-card">
+      <div class="withdraw-card__head">
+        <h3>提现记录</h3>
+        <span>累计已到账 ¥{{ money(account.totalWithdrawn) }}</span>
+      </div>
+      <div v-if="withdrawRecords.length" class="withdraw-list">
+        <!-- 每条记录可点开：作者最常问"钱到底打到哪了"，到账详情必须能自己查到 -->
+        <div
+          v-for="item in withdrawRecords"
+          :key="item.withdrawNo"
+          class="withdraw-item"
+          role="button"
+          tabindex="0"
+          @click="openWithdrawDetail(item)"
+        >
+          <div class="withdraw-item__main">
+            <span class="withdraw-item__amount">¥{{ money(item.amount) }}</span>
+            <span class="withdraw-item__status" :class="withdrawStatusClass(item.status)">
+              {{ withdrawStatusText(item.status) }}
+            </span>
+          </div>
+          <div class="withdraw-item__sub">
+            <span>{{ item.withdrawNo }}</span>
+            <span>{{ shortTime(item.createTime) }} 申请</span>
+          </div>
+          <div class="withdraw-item__pay">
+            <span class="withdraw-item__payee">{{ withdrawPayee(item) }}</span>
+            <span class="withdraw-item__detail">
+              {{ Number(item.status) === 3 ? '查看打款去向' : '查看详情' }}
+              <van-icon name="arrow"/>
+            </span>
+          </div>
+        </div>
+      </div>
+      <p v-else class="withdraw-card__empty">
+        还没有提现申请。收益结算后进入「可提现」，满 ¥{{ money(account.withdrawThreshold) }} 即可申请。
+      </p>
+    </section>
     <section class="trend-card">
       <div class="trend-card__head">
         <h3>近 7 日收益</h3>
@@ -151,11 +198,11 @@
       <h3>收益说明</h3>
       <div class="faq-item">
         <p class="faq-item__q">收益怎么算？</p>
-        <p class="faq-item__a">会员分成按当月会员收听时长占比分摊；付费专辑按实际成交额扣除渠道费后分成；打赏与广告分成按平台规则结算。</p>
+        <p class="faq-item__a">会员分成按会员收听时长占比分摊会员收入；付费专辑按成交额扣除渠道成本后分成；打赏与广告分成按平台规则结算，具体比例见「结算规则」。</p>
       </div>
       <div class="faq-item">
         <p class="faq-item__q">什么时候到账？</p>
-        <p class="faq-item__a">收益产生后先进入「待结算」，T+7 结算完成转入「可提现」，可在本页申请提现，单次起提 ¥{{ money(overview.withdrawThreshold) }}。</p>
+        <p class="faq-item__a">收益产生后先进入「待结算」，T+{{ settleRule.settleDays }} 结算完成转入「可提现」，可在本页申请提现，单次起提 ¥{{ money(settleRule.withdrawThreshold) }}。</p>
       </div>
       <div class="faq-item">
         <p class="faq-item__q">收益数据有延迟吗？</p>
@@ -163,7 +210,7 @@
       </div>
     </section>
 
-    <!-- 提现弹层 -->
+    <!-- 提现弹层：申请后只生成提现单并冻结资金，打款由后端定时结算任务推进 -->
     <van-popup v-model:show="showWithdraw" position="bottom" round :style="{padding: '0.9rem'}">
       <div class="withdraw">
         <div class="withdraw__head">
@@ -171,31 +218,125 @@
           <van-icon name="cross" size="16" @click="showWithdraw = false"/>
         </div>
         <p class="withdraw__amount">
-          可提现 <b>¥{{ money(overview.settledAmount) }}</b>
+          可提现 <b>¥{{ money(account.availableAmount) }}</b>
         </p>
+        <p v-if="Number(account.frozenAmount) > 0" class="withdraw__frozen">
+          另有 ¥{{ money(account.frozenAmount) }} 提现处理中，到账后计入累计提现
+        </p>
+        <!-- 打款去向：没有收款账户就只能"申请了打不出去"，所以这里必须显式展示并给绑定入口 -->
+        <div class="withdraw__payee">
+          <span>到账账户</span>
+          <b v-if="account.hasPayoutAccount">{{ account.payoutAccountInfo }}</b>
+          <router-link v-else to="/member/payoutAccount" class="withdraw__bind">尚未绑定，去绑定</router-link>
+        </div>
         <ul class="withdraw__rules">
-          <li>单次起提 ¥{{ money(overview.withdrawThreshold) }}，每日最多申请 1 次</li>
+          <li>本次申请 ¥{{ money(withdrawAmount) }}（按可提现余额全额申请）</li>
+          <li>单次起提 ¥{{ money(account.withdrawThreshold) }}，每日最多申请 1 次</li>
           <li>提现申请后 1~3 个工作日到账，手续费 0</li>
-          <li>需先完成实名认证并绑定收款账户</li>
         </ul>
-        <van-button type="primary" block round @click="onWithdraw">提交提现申请</van-button>
-        <p class="withdraw__tip">当前版本收益数据已打通，提现通道待接入支付结算，提交后会提示联系运营。</p>
+        <p v-if="account.reason" class="withdraw__tip">{{ account.reason }}</p>
+        <van-button
+          type="primary"
+          block
+          round
+          :loading="withdrawing"
+          :disabled="!account.canWithdraw"
+          @click="onWithdraw"
+        >
+          提交提现申请
+        </van-button>
+
+        <div v-if="withdrawRecords.length" class="withdraw__records">
+          <h4>提现记录</h4>
+          <div
+            v-for="item in withdrawRecords"
+            :key="item.withdrawNo"
+            class="withdraw__record"
+            @click="openWithdrawDetail(item)"
+          >
+            <span class="withdraw__record-amount">¥{{ money(item.amount) }}</span>
+            <span class="withdraw__record-status" :class="withdrawStatusClass(item.status)">{{ withdrawStatusText(item.status) }}</span>
+            <span class="withdraw__record-time">{{ shortTime(item.createTime) }}</span>
+          </div>
+        </div>
       </div>
     </van-popup>
 
-    <!-- 结算规则弹层 -->
+    <!-- 提现详情：回答"这笔钱打到哪、什么时候到的、流水号是多少"，驳回时解释原因 -->
+    <van-popup v-model:show="showDetail" position="bottom" round :style="{padding: '0.9rem'}">
+      <div v-if="detail" class="withdraw-detail">
+        <div class="withdraw-detail__head">
+          <h3>提现详情</h3>
+          <van-icon name="cross" size="16" @click="showDetail = false"/>
+        </div>
+
+        <p class="withdraw-detail__amount">
+          <span>¥</span>{{ money(detail.actualAmount ?? detail.amount) }}
+        </p>
+        <p class="withdraw-detail__status" :class="withdrawStatusClass(detail.status)">
+          {{ withdrawStatusText(detail.status) }}
+          <em v-if="Number(detail.status) === 3 && detail.payTime">· 已于 {{ fullTime(detail.payTime) }} 到账</em>
+        </p>
+
+        <ul class="withdraw-detail__rows">
+          <li>
+            <span>提现金额</span>
+            <b>¥{{ money(detail.amount) }}</b>
+          </li>
+          <li v-if="Number(detail.feeAmount) > 0">
+            <span>手续费</span>
+            <b>-¥{{ money(detail.feeAmount) }}</b>
+          </li>
+          <li>
+            <span>打款方式</span>
+            <b>{{ detail.channelText || channelName(detail.channel) }}</b>
+          </li>
+          <li>
+            <span>收款账户</span>
+            <b>{{ detail.accountInfo || '早期提现单未记录（可凭流水号联系客服核查）' }}</b>
+          </li>
+          <li>
+            <span>申请时间</span>
+            <b>{{ fullTime(detail.createTime) }}</b>
+          </li>
+          <li v-if="detail.payTime">
+            <span>到账时间</span>
+            <b>{{ fullTime(detail.payTime) }}</b>
+          </li>
+          <li v-if="detail.payChannelNo">
+            <span>渠道流水号</span>
+            <b class="is-mono">{{ detail.payChannelNo }}</b>
+          </li>
+          <li>
+            <span>提现单号</span>
+            <b class="is-mono">{{ detail.withdrawNo }}</b>
+          </li>
+        </ul>
+
+        <p v-if="Number(detail.status) === 4 && detail.failReason" class="withdraw-detail__fail">
+          驳回原因：{{ detail.failReason }}
+        </p>
+        <p v-if="Number(detail.status) === 1 || Number(detail.status) === 2" class="withdraw-detail__tip">
+          平台审核通过后 1~3 个工作日到账，到账后本页会更新为「已到账」并显示渠道流水号。
+        </p>
+      </div>
+    </van-popup>
+
+    <!-- 结算规则弹层：文案由后台规则下发，运营调比例/账期/门槛后这里同步变化 -->
     <van-popup v-model:show="showRule" position="bottom" round :style="{padding: '0.9rem'}">
       <div class="withdraw">
         <div class="withdraw__head">
           <h3>结算规则</h3>
           <van-icon name="cross" size="16" @click="showRule = false"/>
         </div>
+        <p class="withdraw__scope">
+          当前适用：<b>{{ settleRule.ruleName }}</b>
+          <em v-if="settleRule.scopeName">{{ settleRule.scopeName }}</em>
+        </p>
         <ul class="withdraw__rules">
-          <li>会员分成：按会员在自然月内的有效收听时长占比分摊会员收入</li>
-          <li>付费专辑：成交额扣除 30% 渠道与运营成本后计入创作者收益</li>
-          <li>打赏收益：按 70% 结算给创作者，剩余用于平台运营</li>
-          <li>广告分成：按广告曝光与完播情况折算，按月结算</li>
-          <li>结算周期：收益产生后 T+7 结算，结算后进入可提现余额</li>
+          <li v-for="item in settleRule.descriptions" :key="item.label">
+            {{ item.label }}：{{ item.text }}
+          </li>
         </ul>
       </div>
     </van-popup>
@@ -207,12 +348,19 @@ import {computed, onMounted, reactive, ref} from 'vue'
 import {showToast} from 'vant'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import {
+  useCreatorAccount,
   useCreatorIncomeOverview,
   useCreatorIncomeRecords,
+  useCreatorSettleRule,
+  useCreatorWithdrawApply,
+  useCreatorWithdrawRecords,
+  type CreatorAccount,
   type CreatorIncomeComposition,
   type CreatorIncomeOverview,
   type CreatorIncomeRecord,
   type CreatorIncomeTrend,
+  type CreatorSettleRule,
+  type CreatorWithdrawRecord,
 } from '@/api/creation/creator_income_api.ts'
 
 const PAGE_SIZE = 10
@@ -247,6 +395,69 @@ const overview = reactive<CreatorIncomeOverview>({
 
 const trendList = ref<CreatorIncomeTrend[]>([])
 const records = ref<CreatorIncomeRecord[]>([])
+
+/**
+ * 资金账户：可提现余额的真实来源。
+ * 与「已结算收益合计」不同，申请提现会立刻减少这里的余额，提现成功后再计入累计提现，
+ * 所以页面上"提现前后余额不一致"才是正确行为。
+ */
+const account = reactive<CreatorAccount>({
+  memberId: '',
+  availableAmount: '0',
+  frozenAmount: '0',
+  totalIncome: '0',
+  totalWithdrawn: '0',
+  withdrawThreshold: '100',
+  settleDays: 7,
+  pendingAmount: '0',
+  earliestSettleDate: '',
+  ruleName: '平台默认规则',
+  canWithdraw: false,
+  reason: '',
+  appliedToday: false,
+  hasPayoutAccount: false,
+  payoutAccountId: '',
+  payoutChannel: '',
+  payoutChannelText: '',
+  payoutAccountInfo: '',
+})
+
+const withdrawRecords = ref<CreatorWithdrawRecord[]>([])
+const withdrawing = ref(false)
+
+/** 提现详情弹层：展示"这笔钱打到哪、什么时候到、流水号多少" */
+const showDetail = ref(false)
+const detail = ref<CreatorWithdrawRecord | null>(null)
+
+/** 提现按可提现余额全额申请：没有输入框，避免作者提出一个不合法金额来回试错 */
+const withdrawAmount = computed(() => account.availableAmount || '0')
+
+/**
+ * 生效结算规则：文案/账期/提现门槛统一由后端下发（后台可配默认、角色、作者、专辑四档）。
+ * 这里保留一份与平台默认口径一致的兜底值，规则接口异常时页面仍可正常展示，不会出现空白弹层。
+ */
+const settleRule = reactive<CreatorSettleRule>({
+  ruleName: '平台默认规则',
+  scopeType: 'DEFAULT',
+  scopeName: '平台默认',
+  fallback: true,
+  memberAuthorRate: '70',
+  paidAlbumAuthorRate: '70',
+  rewardAuthorRate: '70',
+  adAuthorRate: '70',
+  contentPoolRate: '50',
+  settleDays: 7,
+  withdrawThreshold: '100',
+  descriptions: [
+    {label: '会员收入池', text: '会员收入中的 50% 划入内容分成池，池内按各专辑有效播放占比分摊'},
+    {label: '会员分成', text: '按会员在自然月内的有效收听时长占比分摊会员收入，作者分成 70%'},
+    {label: '付费专辑', text: '成交额扣除渠道与运营成本后，作者分成 70%'},
+    {label: '打赏收益', text: '按 70% 结算给创作者，剩余用于平台运营'},
+    {label: '广告分成', text: '按广告曝光与完播情况折算，作者分成 70%'},
+    {label: '结算周期', text: '收益产生后 T+7 结算，结算后进入可提现余额'},
+    {label: '提现门槛', text: '可提现余额满 ¥100.00 可申请提现'},
+  ],
+})
 const loading = ref(false)
 const finished = ref(false)
 const pageNum = ref(1)
@@ -315,8 +526,43 @@ const fetchOverview = async () => {
   }
 }
 
+/** 拉取当前生效的结算规则；失败时保留兜底文案，不打断收益主流程 */
+const fetchSettleRule = async () => {
+  try {
+    const res = await useCreatorSettleRule()
+    const data = res.data
+    if (!data) {
+      return
+    }
+    Object.assign(settleRule, {
+      ruleName: data.ruleName || settleRule.ruleName,
+      scopeType: data.scopeType || 'DEFAULT',
+      scopeName: data.scopeName || '平台默认',
+      fallback: data.fallback,
+      memberAuthorRate: data.memberAuthorRate ?? '70',
+      paidAlbumAuthorRate: data.paidAlbumAuthorRate ?? '70',
+      rewardAuthorRate: data.rewardAuthorRate ?? '70',
+      adAuthorRate: data.adAuthorRate ?? '70',
+      settleDays: Number(data.settleDays ?? 7),
+      withdrawThreshold: data.withdrawThreshold ?? '100',
+      descriptions: data.descriptions?.length ? data.descriptions : settleRule.descriptions,
+    })
+  } catch (e) {
+    // 规则接口异常不影响收益展示，保持默认口径
+  }
+}
+
+/**
+ * van-list 触发 @load 前会先把 v-model 的 loading 置成 true，
+ * 所以 loading 不能当并发锁用：一旦守卫 return，loading 就再也回不到 false，
+ * 底部会永久停在「加载中…」（这次收益明细卡住的直接原因）。
+ * 并发保护改用独立的 requesting 标记。
+ */
+let requesting = false
+
 const loadMore = async () => {
-  if (loading.value) return
+  if (requesting) return
+  requesting = true
   loading.value = true
   try {
     const res = await useCreatorIncomeRecords(activeType.value, pageNum.value, PAGE_SIZE)
@@ -324,7 +570,10 @@ const loadMore = async () => {
     const list = page?.list || []
     records.value = pageNum.value === 1 ? list : [...records.value, ...list]
     totalCount.value = Number(page?.total || 0)
-    if (list.length < PAGE_SIZE) {
+    // 不满一页说明到底了；刚好满一页但已取够总数（如 total=10、正好 10 条）也算结束，
+    // 否则会为了确认再发一次空请求，白转一次「加载中」
+    const loaded = records.value.length
+    if (list.length < PAGE_SIZE || (totalCount.value > 0 && loaded >= totalCount.value)) {
       finished.value = true
     } else {
       pageNum.value += 1
@@ -333,6 +582,7 @@ const loadMore = async () => {
     finished.value = true
     showToast('收益明细加载失败，请稍后重试')
   } finally {
+    requesting = false
     loading.value = false
   }
 }
@@ -353,21 +603,143 @@ const onFilterChange = (value: string) => {
 }
 
 const openWithdraw = () => {
-  if (Number(overview.settledAmount) < Number(overview.withdrawThreshold)) {
-    showToast(`可提现 ¥${money(overview.settledAmount)}，满 ¥${money(overview.withdrawThreshold)} 可提现`)
+  if (!account.canWithdraw) {
+    showToast(account.reason || `可提现 ¥${money(account.availableAmount)}，满 ¥${money(account.withdrawThreshold)} 可提现`)
     return
   }
+  fetchWithdrawRecords()
   showWithdraw.value = true
 }
 
-const onWithdraw = () => {
-  showWithdraw.value = false
-  showToast('提现通道待接入，请联系运营登记收款信息')
+/** 提现单状态文案：与后端状态机一致 1 待审核 / 2 待打款 / 3 已到账 / 4 已驳回 / 5 已撤销（到账由后台驱动，申请后不会立刻到账） */
+const withdrawStatusText = (status: number) => {
+  switch (Number(status)) {
+    case 1: return '待审核'
+    case 2: return '待打款'
+    case 3: return '已到账'
+    case 4: return '已驳回'
+    case 5: return '已撤销'
+    default: return '未知'
+  }
+}
+
+const withdrawStatusClass = (status: number) => `is-${Number(status) || 0}`
+
+/** 渠道中文名兜底：后端已下发 channelText，老数据缺字段时按编码兜底，避免页面上出现 ALIPAY 这种裸编码 */
+const CHANNEL_TEXT: Record<string, string> = {
+  ALIPAY: '支付宝',
+  WECHAT: '微信',
+  BANK: '银行卡',
+}
+const channelName = (channel?: string) => CHANNEL_TEXT[String(channel || '').toUpperCase()] || '平台打款'
+
+/** 列表里的"打到哪"摘要：渠道 + 脱敏账号，历史单没存账号时明确说明，不留空白 */
+const withdrawPayee = (item: CreatorWithdrawRecord) =>
+  item.accountInfo || `${channelName(item.channel)} · 未填写收款账户`
+
+/**
+ * 打开提现详情：直接展示列表里已有的单据字段（后端 withdraw/records 已返回渠道、账号快照、
+ * 到账时间、渠道流水号与驳回原因），不再额外请求接口，点开即看。
+ */
+const openWithdrawDetail = (item: CreatorWithdrawRecord) => {
+  detail.value = item
+  showDetail.value = true
+}
+
+/** 详情里的完整时间：2026-12-18T00:33:55 → 2026-12-18 00:33:55 */
+const fullTime = (value?: string) => {
+  if (!value) return '—'
+  return String(value).replace('T', ' ').slice(0, 19)
+}
+
+/** 后端返回的是 2026-12-18T00:12:06 这种 ISO 串，列表里只展示月-日 时:分 */
+const shortTime = (value?: string) => {
+  if (!value) return ''
+  return String(value).replace('T', ' ').slice(5, 16)
+}
+
+/**
+ * 申请提现：现在只生成提现单并冻结资金，实际到账由后端定时结算任务推进。
+ * 提交成功后立刻刷新账户与记录，作者能马上看到"可提现减少、提现中增加"。
+ */
+const onWithdraw = async () => {
+  if (withdrawing.value) return
+  if (!account.canWithdraw) {
+    showToast(account.reason || '当前不满足提现条件')
+    return
+  }
+  withdrawing.value = true
+  try {
+    // 带上默认收款账户：后端按该账户生成"渠道 + 脱敏账号"快照，保证这笔钱有明确的落地账户
+    const res = await useCreatorWithdrawApply(withdrawAmount.value, account.payoutAccountId || null)
+    // code 是数字 200（CommonResult.code 是 Integer），不能按字符串比较，否则成功会被判成失败
+    if (Number(res?.code) !== 200) {
+      showToast(res?.message || '提现申请失败')
+      return
+    }
+    const data = res.data
+    // 先用返回的余额做一次本地更新，页面立刻可见；随后再拉一次账户与记录校准
+    if (data) {
+      account.availableAmount = data.availableAfter ?? '0'
+      account.frozenAmount = data.frozenAfter ?? '0'
+      account.canWithdraw = false
+      account.appliedToday = true
+      account.reason = '提现已提交，等待平台审核通过后打款'
+    }
+    showWithdraw.value = false
+    showToast(data?.arriveTip || '已提交提现申请，平台审核通过后 1~3 个工作日到账')
+    await Promise.all([fetchAccount(), fetchOverview(), fetchWithdrawRecords()])
+  } catch (e) {
+    showToast('提现申请失败，请稍后重试')
+  } finally {
+    withdrawing.value = false
+  }
+}
+
+/** 资金账户：失败时保留上一次数据，不影响页面其余区块 */
+const fetchAccount = async () => {
+  try {
+    const res = await useCreatorAccount()
+    const data = res.data
+    if (!data) return
+    Object.assign(account, {
+      memberId: data.memberId ?? '',
+      availableAmount: data.availableAmount ?? '0',
+      frozenAmount: data.frozenAmount ?? '0',
+      totalIncome: data.totalIncome ?? '0',
+      totalWithdrawn: data.totalWithdrawn ?? '0',
+      withdrawThreshold: data.withdrawThreshold ?? settleRule.withdrawThreshold,
+      settleDays: Number(data.settleDays ?? settleRule.settleDays),
+      pendingAmount: data.pendingAmount ?? '0',
+      earliestSettleDate: data.earliestSettleDate ?? '',
+      ruleName: data.ruleName || settleRule.ruleName,
+      canWithdraw: Boolean(data.canWithdraw),
+      reason: data.reason ?? '',
+      appliedToday: Boolean(data.appliedToday),
+      hasPayoutAccount: Boolean(data.hasPayoutAccount),
+      payoutAccountId: data.payoutAccountId ?? '',
+      payoutChannel: data.payoutChannel ?? '',
+      payoutChannelText: data.payoutChannelText ?? '',
+      payoutAccountInfo: data.payoutAccountInfo ?? '',
+    })
+  } catch (e) {
+    // 账户接口异常不打断收益展示
+  }
+}
+
+/** 提现记录（最近 5 条）：申请后能立刻看到单据与状态，便于作者自查 */
+const fetchWithdrawRecords = async () => {
+  try {
+    const res = await useCreatorWithdrawRecords(1, 5)
+    withdrawRecords.value = res?.data?.list || []
+  } catch (e) {
+    withdrawRecords.value = []
+  }
 }
 
 onMounted(async () => {
   fillEmptyTrend()
-  await Promise.all([fetchOverview(), new Promise<void>(resolve => {
+  await Promise.all([fetchOverview(), fetchSettleRule(), fetchAccount(), fetchWithdrawRecords(), new Promise<void>(resolve => {
     reloadRecords()
     resolve()
   })])
@@ -449,12 +821,34 @@ onMounted(async () => {
     }
   }
 
+  // 累计收益下方的小胶囊：可提现 / 提现中，用半透明白底融进品牌渐变，不抢主数字
+  &__chips {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.24rem;
+    margin: 0.34rem 0 0;
+
+    span {
+      padding: 0.1rem 0.34rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      font-size: 0.54rem;
+      line-height: 1.5;
+      letter-spacing: 0.01rem;
+    }
+
+    .is-available {
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.26);
+    }
+  }
+
   &__actions {
     position: relative;
     display: flex;
     gap: 0.4rem;
     margin-top: 0.66rem;
-
     button {
       flex: 1;
       height: 1.62rem;
@@ -516,6 +910,138 @@ onMounted(async () => {
   gap: 0.28rem;
 }
 
+// 不可提现原因：淡黄底提示条，和上方四宫格保持同样的圆角节奏
+.stat-card__reason {
+  margin: 0.3rem 0 0;
+  padding: 0.24rem 0.36rem;
+  border-radius: 0.34rem;
+  background: rgba(247, 144, 9, 0.08);
+  font-size: 0.5rem;
+  line-height: 1.6;
+  color: #b26a06;
+}
+
+// 提现记录卡：与其余卡片同一套白底圆角，条目之间用淡分割线而不是边框，保持轻
+.withdraw-card {
+  margin: 0.6rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: 0.8rem;
+  background: #fff;
+  box-shadow: 0 0.1rem 0.4rem rgba(31, 41, 55, 0.04);
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 0.3rem;
+
+    h3 {
+      margin: 0;
+      font-size: 0.66rem;
+      font-weight: 600;
+      color: var(--text, #222);
+    }
+
+    span {
+      font-size: 0.48rem;
+      color: var(--text-secondary, #a6adbb);
+    }
+  }
+
+  &__empty {
+    margin: 0.2rem 0 0;
+    font-size: 0.52rem;
+    line-height: 1.7;
+    color: var(--text-secondary, #a6adbb);
+  }
+}
+
+.withdraw-item {
+  padding: 0.3rem 0;
+  border-top: 0.02rem solid var(--line, #f2f4f7);
+
+  &:first-child {
+    border-top: none;
+  }
+
+  &__main {
+    display: flex;
+    align-items: center;
+    gap: 0.24rem;
+  }
+
+  &__amount {
+    font-size: 0.66rem;
+    font-weight: 600;
+    color: var(--text, #222);
+  }
+
+  &__status {
+    padding: 0.02rem 0.26rem;
+    border-radius: 999px;
+    background: rgba(122, 135, 155, 0.12);
+    font-size: 0.48rem;
+    color: #6b7488;
+
+    &.is-1,
+    &.is-2 {
+      background: rgba(247, 144, 9, 0.12);
+      color: #b26a06;
+    }
+
+    &.is-3 {
+      background: rgba(47, 168, 122, 0.12);
+      color: #1f8a5f;
+    }
+
+    &.is-4 {
+      background: rgba(224, 80, 90, 0.12);
+      color: #c0392b;
+    }
+  }
+
+  &__sub {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 0.14rem;
+    font-size: 0.46rem;
+    color: var(--text-secondary, #a6adbb);
+  }
+
+  // 打到哪一行：左侧渠道+账号，右侧"查看"提示，明确这是可点的
+  &__pay {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 0.18rem;
+    padding-top: 0.18rem;
+    border-top: 0.02rem dashed var(--line, #f2f4f7);
+    font-size: 0.48rem;
+  }
+
+  &__payee {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--text-secondary, #7b8494);
+  }
+
+  &__detail {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.06rem;
+    margin-left: 0.24rem;
+    color: $brand-600;
+
+    :deep(.van-icon) {
+      font-size: 0.44rem;
+    }
+  }
+}
+
 .stat-item {
   display: flex;
   flex-direction: column;
@@ -548,6 +1074,15 @@ onMounted(async () => {
 
     b {
       color: #e0812a;
+    }
+  }
+
+  // 「提现中」副标题：有冻结金额时才出现，提示这部分钱没丢、只是还没到账
+  &.is-frozen {
+    background: rgba(247, 144, 9, 0.08);
+
+    b {
+      color: #d98200;
     }
   }
 }
@@ -816,11 +1351,33 @@ onMounted(async () => {
     }
   }
 
+  // 当前生效规则名 + 范围（如「入驻主播」），让作者知道自己是按哪一档结算
+  &__scope {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    margin: 0 0 0.4rem;
+    font-size: 0.54rem;
+    color: var(--text-secondary, #7b8494);
+
+    b {
+      font-size: 0.58rem;
+      color: $brand-600;
+    }
+
+    em {
+      padding: 0.02rem 0.24rem;
+      border-radius: 999px;
+      background: rgba(238, 91, 63, 0.1);
+      color: $brand-600;
+      font-style: normal;
+    }
+  }
+
   &__rules {
     margin: 0 0 0.7rem;
     padding: 0;
     list-style: none;
-
     li {
       position: relative;
       padding-left: 0.42rem;
@@ -846,6 +1403,208 @@ onMounted(async () => {
     margin: 0.4rem 0 0;
     text-align: center;
     font-size: 0.48rem;
+    color: var(--text-secondary, #a6adbb);
+  }
+
+  // 提现中的金额单独一行，避免和"可提现"混在一起让作者以为能重复提
+  &__frozen {
+    margin: -0.24rem 0 0.4rem;
+    padding: 0.14rem 0.34rem;
+    border-radius: 0.3rem;
+    background: rgba(247, 144, 9, 0.1);
+    font-size: 0.5rem;
+    color: #b26a06;
+  }
+
+  // 到账账户：提现前必须让作者确认钱会打到哪，未绑定时右侧直接给绑定入口
+  &__payee {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.3rem;
+    margin: 0 0 0.5rem;
+    padding: 0.3rem 0.36rem;
+    border-radius: 0.4rem;
+    background: rgba(238, 91, 63, 0.06);
+    font-size: 0.54rem;
+    color: var(--text-secondary, #7b8494);
+
+    b {
+      font-size: 0.56rem;
+      font-weight: 600;
+      color: $brand-600;
+    }
+  }
+
+  &__bind {
+    flex: 0 0 auto;
+    padding: 0.06rem 0.3rem;
+    border-radius: 999px;
+    background: $brand-500;
+    color: #fff;
+    font-size: 0.5rem;
+  }
+
+  // 提现记录：与弹层同一套圆角浅底，状态用点状色块区分，不额外引入图标
+  &__records {
+    margin-top: 0.7rem;
+    padding-top: 0.5rem;
+    border-top: 0.02rem solid var(--line, #eef0f4);
+
+    h4 {
+      margin: 0 0 0.3rem;
+      font-size: 0.56rem;
+      font-weight: 600;
+      color: var(--text, #222);
+    }
+  }
+
+  &__record {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.22rem 0;
+    font-size: 0.52rem;
+    color: var(--text-secondary, #7b8494);
+
+    &-amount {
+      min-width: 1.5rem;
+      font-weight: 600;
+      color: var(--text, #222);
+    }
+
+    &-status {
+      padding: 0.02rem 0.24rem;
+      border-radius: 999px;
+      background: rgba(122, 135, 155, 0.12);
+      color: #6b7488;
+
+      // 待打款/打款中：提示色；已到账：成功色；驳回/撤销：弱化色
+      &.is-1,
+      &.is-2 {
+        background: rgba(247, 144, 9, 0.12);
+        color: #b26a06;
+      }
+
+      &.is-3 {
+        background: rgba(47, 168, 122, 0.12);
+        color: #1f8a5f;
+      }
+    }
+
+    &-time {
+      margin-left: auto;
+      color: var(--text-secondary, #a6adbb);
+    }
+  }
+}
+
+// 提现详情：金额/状态做视觉主次，字段逐行左右对齐，"流水号/单号"用等宽字体方便复制核对
+.withdraw-detail {
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.3rem;
+
+    h3 {
+      margin: 0;
+      font-size: 0.76rem;
+      color: var(--text, #222);
+    }
+  }
+
+  &__amount {
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--text, #222);
+
+    span {
+      margin-right: 0.06rem;
+      font-size: 0.72rem;
+      font-weight: 500;
+    }
+  }
+
+  &__status {
+    display: flex;
+    align-items: center;
+    gap: 0.1rem;
+    margin: 0.2rem 0 0.5rem;
+    font-size: 0.54rem;
+
+    em {
+      font-size: 0.48rem;
+      font-style: normal;
+      color: var(--text-secondary, #a6adbb);
+    }
+
+    &.is-1,
+    &.is-2 {
+      color: #b26a06;
+    }
+
+    &.is-3 {
+      color: #1f8a5f;
+    }
+
+    &.is-4 {
+      color: #c0392b;
+    }
+  }
+
+  &__rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.4rem;
+      padding: 0.28rem 0;
+      border-top: 0.02rem solid var(--line, #f2f4f7);
+      font-size: 0.54rem;
+
+      span {
+        flex: 0 0 auto;
+        color: var(--text-secondary, #a6adbb);
+      }
+
+      b {
+        flex: 1;
+        min-width: 0;
+        text-align: right;
+        font-weight: 500;
+        color: var(--text, #333);
+        word-break: break-all;
+
+        &.is-mono {
+          font-family: Menlo, Consolas, monospace;
+          font-size: 0.5rem;
+          letter-spacing: 0.01rem;
+        }
+      }
+    }
+  }
+
+  &__fail {
+    margin: 0.4rem 0 0;
+    padding: 0.24rem 0.36rem;
+    border-radius: 0.34rem;
+    background: rgba(224, 80, 90, 0.08);
+    font-size: 0.5rem;
+    line-height: 1.6;
+    color: #c0392b;
+  }
+
+  &__tip {
+    margin: 0.4rem 0 0.2rem;
+    font-size: 0.48rem;
+    line-height: 1.6;
     color: var(--text-secondary, #a6adbb);
   }
 }

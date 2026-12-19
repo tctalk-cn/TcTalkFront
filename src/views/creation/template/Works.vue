@@ -54,7 +54,7 @@
                     type="primary"
                     @click="openPlayer(item)"
                 >
-                  播放
+                  {{ isComicWork(item) ? '去连载' : '播放' }}
                 </van-button>
                 <van-button
                     v-if="item.status === RenderJobStatus.PENDING"
@@ -201,9 +201,16 @@ const statusClass = (value: number) => {
   return 'work-card__status--pending'
 }
 
+const isComicWork = (item: RenderJobResult) => !!item.outputUrl && item.outputUrl.startsWith('comic:')
+
 const openPlayer = (item: RenderJobResult) => {
   if (item.status !== RenderJobStatus.SUCCESS || !item.outputUrl) {
     showToast(item.status === RenderJobStatus.FAILED ? (item.failReason || '生成失败') : '成片还没生成好')
+    return
+  }
+  // 漫画模板的成片是一本书（outputUrl=comic:bookId），没有可播视频，直接进作品管理
+  if (item.outputUrl.startsWith('comic:')) {
+    router.push({path: `/creation/comic/edit/${item.outputUrl.slice('comic:'.length)}`})
     return
   }
   playing.value = item

@@ -137,7 +137,9 @@ export const useProfileStore = defineStore(
                 return state.memberStatisticsInfo?.attendCount || 0;
             },
             getLikesCount: (state) => {
-                return state.memberStatisticsInfo?.likesCount || 0;
+                // 后端统计表里这个字段叫 praisedCount（获赞数），likesCount 只在少数老接口出现，
+                // 只读 likesCount 会让"获赞"永远是 0
+                return state.memberStatisticsInfo?.praisedCount ?? state.memberStatisticsInfo?.likesCount ?? 0;
             },
             getBarrageCount: (state) => {
                 return state.memberStatisticsInfo?.barrageCount || 0;

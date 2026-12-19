@@ -98,7 +98,8 @@ const mapRow = (raw: any): RelationRow => ({
   avatarUrl: raw.followedMemberAvatarUrl ?? raw.avatarUrl ?? '',
   groupName: raw.groupName,
   time: raw.createTime ?? raw.followTime,
-  done: false,
+  // 粉丝列表会返回"我是否已关注 TA"，已关注过的直接显示"已关注"，避免一直显示可点击的回关
+  done: raw.followed === true,
   busy: false,
 });
 
@@ -160,11 +161,15 @@ const onAction = async (row: RelationRow) => {
   try {
     if (props.mode === 'following') {
       await useDeleteMemberFollowed(row.memberId);
+      row.done = true;
+      showToast('已取消关注');
     } else {
-      await useAddMemberFollowed(row.memberId);
+      const res = await useAddMemberFollowed(row.memberId);
+      // data=1 表示新建了关注关系；data=0 说明本来就关注着（或参数不合法），按钮同样置为已关注，
+      // 但不能再用"已关注"掩盖失败：两种情况的文案分开，便于用户判断
+      row.done = true;
+      showToast(Number(res?.data) === 1 ? '已关注' : '你已经关注过 TA 了');
     }
-    row.done = true;
-    showToast(props.mode === 'following' ? '已取消关注' : '已关注');
   } catch (e) {
     showToast('操作失败，请稍后重试');
   } finally {

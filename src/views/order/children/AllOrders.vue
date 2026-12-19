@@ -409,26 +409,37 @@ const handleRefund = (order: OrderDTO) => {
   refundPopupVisible.value = true;
 };
 
-const handleRefundSubmit = async (payload: { refundReason: string; refundRemark?: string }) => {
+const handleRefundSubmit = async (payload: {
+  refundReason: string;
+  refundRemark?: string;
+  reasonCode?: string;
+  minorFlag?: number;
+  guardianName?: string;
+  guardianRelation?: string;
+  guardianContact?: string;
+  evidenceUrls?: string;
+}) => {
   if (!refundOrder.value) {
     return;
   }
+  const isReward = refundOrder.value.orderType === "CONTENT_REWARD";
   refundLoading.value = true;
   try {
     const res = await applyRefund(refundOrder.value.id, refundOrder.value.orderNo, payload);
     if (!res?.code || res.code !== "200") {
-      showToast(res?.message || "退款申请提交失败");
+      showToast(res?.message || (isReward ? "申诉提交失败" : "退款申请提交失败"));
       return;
     }
-    showToast("退款申请已提交，等待商家处理");
+    // 打赏申诉只是提交材料，审核结论以售后详情为准，文案不能承诺"等待商家处理"
+    showToast(isReward ? "申诉已提交，平台将在 1-3 个工作日内审核" : "退款申请已提交，等待商家处理");
     const target = orderList.value.find(item => item.id === refundOrder.value?.id);
     if (target) {
       target.refundStatus = res.data?.refundStatus ?? 1;
     }
     refundPopupVisible.value = false;
     refreshSummary();
-  } catch (e) {
-    showToast("退款申请提交失败，请稍后重试");
+  } catch (e: any) {
+    showToast(e?.message || "提交失败，请稍后重试");
   } finally {
     refundLoading.value = false;
   }

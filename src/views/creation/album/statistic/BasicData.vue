@@ -127,7 +127,9 @@
         <span class="section-title">趋势变化</span>
         <span class="section-sub">{{ chartSubLabel }}</span>
       </header>
-      <div class="chart-wrap" v-show="!isLoading && hasChartData">
+      <!-- 用 v-if 而不是 v-show：v-show 的隐藏容器宽高为 0，ECharts init 会拿不到尺寸
+           （Can't get DOM width or height）并画出空白，等有数据再挂载即可 -->
+      <div v-if="!isLoading && hasChartData" class="chart-wrap">
         <v-chart :option="chartOption" autoresize class="chart"/>
       </div>
       <div class="chart-placeholder" v-if="isLoading">

@@ -64,6 +64,7 @@ const PAGE_SIZE = 20;
 
 const iconOf = (type: string) => {
   if (type === MESSAGE_TYPE.TEAM_INVITE) return "friends-o";
+  if (type === MESSAGE_TYPE.CONTENT_AUDIT) return "certificate";
   return "volume-o";
 };
 
@@ -109,9 +110,21 @@ const open = async (m: MemberMessage) => {
       // 忽略
     }
   }
-  // 团队邀请：进入待处理列表同意/拒绝；其它类型仅标记已读并展示。
+  // 团队邀请：进入待处理列表同意/拒绝；审核结果：回创作者中心「我的专辑」看状态；其它类型仅标记已读。
   if (m.type === MESSAGE_TYPE.TEAM_INVITE) {
     router.push('/teamInvitations');
+    return;
+  }
+  if (m.type === MESSAGE_TYPE.CONTENT_AUDIT) {
+    // extJson 里的 path 由后端下发，缺省兜底到我的专辑
+    let path = '/creative/center/myAlbum';
+    try {
+      const ext = m.extJson ? JSON.parse(m.extJson) : null;
+      if (ext?.path) path = String(ext.path);
+    } catch (e) {
+      // extJson 不是合法 JSON 时用默认路径
+    }
+    router.push(path);
   }
 };
 

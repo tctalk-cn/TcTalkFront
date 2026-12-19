@@ -224,6 +224,12 @@ const router = createRouter({
                                 component: () => import("@/views/member/children/SetPhone.vue"),
                             },
                             {
+                                // 收款账户（提现打款用的银行卡/微信/支付宝）
+                                path: 'payoutAccount',
+                                name: Pages.payoutAccount,
+                                component: () => import("@/views/member/children/PayoutAccount.vue"),
+                            },
+                            {
                                 // 设置电话
                                 path: 'setPassword',
                                 name: Pages.profileSetPassword,
@@ -276,6 +282,11 @@ const router = createRouter({
                                 path: 'myTemplate',
                                 name: Pages.myTemplate,
                                 component: () => import("@/views/creation/template/Square.vue"),
+                            },
+                            {
+                                path: 'myComic',
+                                name: Pages.myComic,
+                                component: () => import("@/views/creation/comic/Index.vue"),
                             },
                         ]
                     },
@@ -434,6 +445,49 @@ const router = createRouter({
                         path: '/game/center',
                         name: Pages.gameCenter,
                         component: () => import("@/views/game/GameCenter.vue"),
+                        meta: {
+                            showTabBar: false
+                        },
+                    },
+                    // 漫画书架：书架 → 详情 → 阅读器（阅读器要整屏沉浸，不显示 tabbar）
+                    {
+                        path: '/comic',
+                        name: Pages.comicStore,
+                        component: () => import("@/views/comic/ComicStore.vue"),
+                        meta: {
+                            showTabBar: false
+                        },
+                    },
+                    {
+                        path: '/comic/detail/:bookId',
+                        name: Pages.comicDetail,
+                        component: () => import("@/views/comic/ComicDetail.vue"),
+                        meta: {
+                            showTabBar: false
+                        },
+                    },
+                    {
+                        path: '/comic/read/:bookId/:chapterId?',
+                        name: Pages.comicReader,
+                        component: () => import("@/views/comic/ComicReader.vue"),
+                        meta: {
+                            showTabBar: false
+                        },
+                    },
+                    // 我的已购漫画：买过付费话的书
+                    {
+                        path: '/comic/purchased',
+                        name: Pages.comicPurchased,
+                        component: () => import("@/views/comic/ComicPurchased.vue"),
+                        meta: {
+                            showTabBar: false
+                        },
+                    },
+                    // 作者端：漫画作品编辑（书籍信息 + 分话 + 页图），全屏页不挂 tab
+                    {
+                        path: '/creation/comic/edit/:bookId',
+                        name: Pages.comicAuthorEdit,
+                        component: () => import("@/views/creation/comic/Edit.vue"),
                         meta: {
                             showTabBar: false
                         },

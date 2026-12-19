@@ -150,8 +150,13 @@ const fetchSummary = async () => {
   }
 }
 
+/** van-list 触发 @load 前会先把 v-model 的 loading 置 true，不能用它当并发锁，
+ * 否则守卫 return 后 loading 永远回不到 false，底部一直卡在「加载中」 */
+let requesting = false
+
 const loadMore = async () => {
-  if (loading.value) return
+  if (requesting) return
+  requesting = true
   loading.value = true
   try {
     const res = await useMemberPointsFlow(currentDirection(), cursor.value, PAGE_SIZE)
@@ -166,6 +171,7 @@ const loadMore = async () => {
     finished.value = true
     showToast('积分明细加载失败')
   } finally {
+    requesting = false
     loading.value = false
   }
 }

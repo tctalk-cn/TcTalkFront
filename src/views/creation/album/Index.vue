@@ -10,6 +10,11 @@
       <span class="album-publish__cta">立即发布<van-icon name="arrow"/></span>
     </button>
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
+      <!-- 审核提醒：有审核中/被驳回的专辑时置顶说明，避免作者以为发布失败 -->
+      <div v-if="auditTip" class="album-audit-tip" :class="`album-audit-tip--${auditTip.tone}`">
+        <van-icon :name="auditTip.tone === 'reject' ? 'warning-o' : 'clock-o'"/>
+        <span>{{ auditTip.text }}</span>
+      </div>
       <van-list
           v-model:loading="loading"
           :finished="finished"
@@ -26,6 +31,8 @@
               :album-creator-member-id="item.creatorMemberId"
               :creator-nickname="item.creatorNickname"
               :fee-type="item.feeType"
+              :audit-status="item.auditStatus"
+              :frozen-reason="item.frozenReason"
               :show-play-count="true"
               :play-count="item.viewsCount"
               :show-comment-count="true"
@@ -110,6 +117,19 @@ const searchParam = {
   pageSize: 6,
 };
 const albumList = ref<Album[]>([]);
+
+/** 审核状态提示：驳回优先提醒，其次提示还有几个在审核中 */
+const auditTip = computed(() => {
+  const rejected = albumList.value.filter(a => Number(a.auditStatus) === 2).length;
+  const pending = albumList.value.filter(a => Number(a.auditStatus) === 0).length;
+  if (rejected > 0) {
+    return { tone: 'reject', text: `${rejected} 个专辑审核未通过，修改后可重新提交` };
+  }
+  if (pending > 0) {
+    return { tone: 'pending', text: `${pending} 个专辑审核中，通过后才会出现在搜索和推荐里` };
+  }
+  return null;
+});
 // 加载专辑数据
 const loadAlbumData = async (type = 'refresh') => {
   if (type === 'refresh') {
@@ -375,6 +395,31 @@ const onMoreSelect = async (action: { key: string }) => {
     color: #fff;
     background: $brand-gradient;
     box-shadow: 0 2px 6px rgba(238, 91, 63, 0.24);
+  }
+}
+
+.album-audit-tip {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.6rem;
+  border-radius: 0.6rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+
+  :deep(svg) {
+    flex-shrink: 0;
+  }
+
+  &--pending {
+    background: #fff8ec;
+    color: #b7791f;
+  }
+
+  &--reject {
+    background: #fdeceb;
+    color: #c0392b;
   }
 }
 

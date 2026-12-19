@@ -11,6 +11,50 @@ export class ApplyRefundParams {
      * 补充说明
      */
     refundRemark?: string;
+
+    /**
+     * 申请原因分类：MINOR 未成年 / INDUCE 诱导欺诈 / MISTAKE 误操作 / VULGAR 低俗违规 / OTHER 其他
+     * 打赏订单必填
+     */
+    reasonCode?: string;
+
+    /**
+     * 是否未成年人（法定代理人）申请：1 是
+     */
+    minorFlag?: number;
+
+    /**
+     * 监护人姓名
+     */
+    guardianName?: string;
+
+    /**
+     * 监护关系：FATHER / MOTHER / GUARDIAN
+     */
+    guardianRelation?: string;
+
+    /**
+     * 监护人联系电话
+     */
+    guardianContact?: string;
+
+    /**
+     * 举证材料，逗号分隔的图片地址
+     */
+    evidenceUrls?: string;
+}
+
+/**
+ * 售后轨迹节点
+ */
+export class AfterSaleAuditLog {
+    action: string;
+    actionText: string;
+    approve?: number;
+    refundAmount?: string;
+    opinion?: string;
+    operator?: string;
+    createTime: string;
 }
 
 /**
@@ -116,4 +160,44 @@ export class RefundRecordDTO {
      * 处理时间
      */
     finishTime: string;
+
+    /**
+     * 申请原因分类编码
+     */
+    refundReasonCode?: string;
+
+    /**
+     * 申请原因分类文案
+     */
+    refundReasonCodeText?: string;
+
+    /**
+     * 审核意见 / 驳回理由
+     */
+    auditRemark?: string;
+
+    /**
+     * 审核时间
+     */
+    auditTime?: string;
+
+    /**
+     * 举证材料（逗号分隔）
+     */
+    evidenceUrls?: string;
+
+    /**
+     * 售后轨迹，时间正序
+     */
+    auditLogs?: AfterSaleAuditLog[];
+
+    /**
+     * 售后单号
+     */
+    afterSaleNo?: string;
+
+    /**
+     * 是否打赏订单
+     */
+    rewardOrder?: boolean;
 }

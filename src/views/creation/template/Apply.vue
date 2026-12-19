@@ -1,6 +1,6 @@
 <template>
   <div class="template-apply">
-    <HeaderTop go-back="true" head-title="一键成片" go-back-url="/creative/center/myTemplate"/>
+    <HeaderTop go-back="true" :head-title="isComic ? '漫画模板' : '一键成片'" go-back-url="/creative/center/myTemplate"/>
 
     <van-loading v-if="pageLoading" class="template-apply__loading" vertical>模板加载中…</van-loading>
 
@@ -25,7 +25,7 @@
         </div>
       </section>
 
-      <!-- 素材选择 -->
+      <!-- 素材选择（漫画模板的素材是页图，见下方独立区块） -->
       <section v-if="needSource" class="apply-card">
         <header class="apply-card__header">
           <h3>选择素材</h3>
@@ -67,8 +67,98 @@
         </div>
       </section>
 
+      <!-- 漫画：封面 + 书名简介 + 页图，成片结果是一本可直接连载的书 -->
+      <template v-if="isComic">
+        <section class="apply-card">
+          <header class="apply-card__header">
+            <h3>作品信息</h3>
+            <span class="apply-card__extra">生成后进入作品管理继续连载</span>
+          </header>
+
+          <div class="comic-head">
+            <button type="button" class="comic-cover" @click="pickComicCover">
+              <img v-if="comicForm.coverUrl" :src="comicForm.coverUrl" alt="封面"/>
+              <div v-else class="comic-cover__empty">
+                <van-icon name="photograph" size="18"/>
+                <span>{{ uploadingCover ? '上传中…' : '封面' }}</span>
+              </div>
+            </button>
+            <div class="comic-fields">
+              <van-field
+                  v-model="comicForm.title"
+                  label="书名"
+                  maxlength="40"
+                  placeholder="例如：深夜小食肆"
+              />
+              <van-field
+                  v-model="comicForm.intro"
+                  label="简介"
+                  type="textarea"
+                  rows="2"
+                  autosize
+                  maxlength="300"
+                  placeholder="一句话讲清题材与看点"
+              />
+            </div>
+          </div>
+
+          <p v-if="!comicForm.coverUrl" class="comic-hint">
+            不上传封面时先用模板封面生成，之后可在作品管理里更换
+          </p>
+        </section>
+
+        <section class="apply-card">
+          <header class="apply-card__header">
+            <h3>页图</h3>
+            <span class="apply-card__extra">
+              已传 {{ comicPages.length }} 页<template v-if="comicSpec.minPages"> · 至少 {{ comicSpec.minPages }} 页</template>
+              <template v-if="uploadingCount"> · 上传中 {{ uploadingCount }} 张</template>
+            </span>
+          </header>
+
+          <div class="page-grid">
+            <div v-for="(url, index) in comicPages" :key="`${url}-${index}`" class="page-cell">
+              <img :src="url" :alt="`第${index + 1}页`" loading="lazy"/>
+              <span class="page-cell__no">{{ index + 1 }}</span>
+              <button type="button" class="page-cell__del" @click="comicPages.splice(index, 1)">
+                <van-icon name="cross" size="10"/>
+              </button>
+            </div>
+            <!-- 上传中的占位格：一次选多张时逐张回填，占位让用户看到还剩几张在传 -->
+            <div v-for="n in uploadingCount" :key="`up-${n}`" class="page-cell page-cell--loading">
+              <van-loading size="14" color="#ee5b3f"/>
+            </div>
+            <button type="button" class="page-cell page-cell--add" @click="pickComicPages">
+              <van-icon name="plus" size="18"/>
+              <span>加页</span>
+            </button>
+          </div>
+
+          <p class="comic-hint">
+            点「加页」可一次选多张（图片按选择顺序追加）；页序就是阅读顺序，单话最多 {{ comicSpec.maxPages }} 页
+          </p>
+        </section>
+
+        <!-- 两个隐藏选择器挂在最外层：避免嵌在按钮/网格里导致点击事件与多选行为不稳定 -->
+        <input
+            ref="coverInputRef"
+            class="file-hidden"
+            type="file"
+            accept="image/*"
+            @change="onComicCoverChange"
+        />
+        <input
+            ref="pagesInputRef"
+            class="file-hidden"
+            type="file"
+            accept="image/*"
+            multiple
+            @change="onComicPagesChange"
+        />
+      </template>
+
       <!-- 槽位表单 -->
-      <section class="apply-card">
+      <section v-if="!isComic" class="apply-card">
         <header class="apply-card__header">
           <h3>填写内容</h3>
         </header>
@@ -130,8 +220,8 @@
         </div>
       </section>
 
-      <!-- 成片风格 -->
-      <section class="apply-card">
+      <!-- 成片风格（漫画没有画面合成参数，直接隐藏） -->
+      <section v-if="!isComic" class="apply-card">
         <header class="apply-card__header">
           <h3>成片风格与时长</h3>
           <span class="apply-card__extra">不选就按模板默认</span>
@@ -195,9 +285,11 @@
             loading-text="提交中…"
             @click="onSubmit"
         >
-          一键成片
+          {{ isComic ? '按模板生成作品' : '一键成片' }}
         </van-button>
-        <p class="template-apply__submit-tip">生成通常需要 10~60 秒，可以先去忙别的</p>
+        <p class="template-apply__submit-tip">
+          {{ isComic ? '生成后直接跳到作品管理，可继续加页与开新话' : '生成通常需要 10~60 秒，可以先去忙别的' }}
+        </p>
       </div>
     </template>
 
@@ -253,7 +345,7 @@
 
           <template v-if="job && job.status === RenderJobStatus.SUCCESS">
             <video
-                v-if="job.outputUrl"
+                v-if="job.outputUrl && !isComic"
                 class="progress-panel__video"
                 :src="job.outputUrl"
                 :poster="job.outputCoverUrl || undefined"
@@ -261,7 +353,9 @@
                 playsinline
                 preload="metadata"
             />
-            <p class="progress-panel__text">成片已生成{{ job.outputMediaId ? '，并发布到所选专辑' : '' }}</p>
+            <p class="progress-panel__text">
+              {{ isComic ? '作品已生成，点「完成」进入作品管理继续连载' : `成片已生成${job.outputMediaId ? '，并发布到所选专辑' : ''}` }}
+            </p>
           </template>
 
           <p v-else-if="job && job.status === RenderJobStatus.FAILED" class="progress-panel__text progress-panel__text--fail">
@@ -283,7 +377,9 @@
           <van-button v-else-if="rendering" block round plain type="primary" @click="closeProgress">
             收起点，稍后到「我的成片」查看
           </van-button>
-          <van-button v-else block round type="primary" @click="closeProgress">完成</van-button>
+          <van-button v-else block round type="primary" @click="closeProgress">
+            {{ isComic ? '进入作品管理' : '完成' }}
+          </van-button>
         </div>
       </div>
     </van-popup>
@@ -303,12 +399,14 @@ import {
   bizTypeText,
   RenderJobResult,
   RenderJobStatus,
+  TemplateBizType,
   TemplateDetailResult,
   RenderApplyPayload,
   useApplyRender,
   useQueryRenderJob,
   useQueryTemplateDetail,
 } from '@/api/creation/template_api.ts'
+import {uploadComicImage} from '@/api/creation/comic_api.ts'
 
 interface SlotField {
   key: string
@@ -330,7 +428,128 @@ const detail = ref<TemplateDetailResult | null>(null)
 const template = computed(() => detail.value?.template ?? null)
 const version = computed(() => detail.value?.currentVersion ?? null)
 
-const needSource = computed(() => (template.value?.bizType ?? 1) !== 2)
+/** 漫画模板：素材是页图而不是作品，填槽与提交都走独立分支 */
+const isComic = computed(() => template.value?.bizType === TemplateBizType.COMIC)
+
+/** 漫画模板配置（来自 DSL 的 comic 段），缺省按"至少1页、免费话"兜底 */
+const comicSpec = computed(() => {
+  const raw = version.value?.dslJson
+  if (!raw) {
+    return {chapterTitle: '', minPages: 1, maxPages: 200, chargeType: 0, price: 0, freePageCount: 0}
+  }
+  try {
+    const comic = JSON.parse(raw)?.comic ?? {}
+    return {
+      chapterTitle: comic.chapterTitle || '',
+      minPages: Number(comic.minPages) > 0 ? Number(comic.minPages) : 1,
+      maxPages: Number(comic.maxPages) > 0 ? Number(comic.maxPages) : 200,
+      chargeType: comic.chargeType === 1 ? 1 : 0,
+      price: Number(comic.price) || 0,
+      freePageCount: Number(comic.freePageCount) || 0,
+    }
+  } catch (e) {
+    console.warn('漫画模板配置解析失败，按默认值处理', e)
+    return {chapterTitle: '', minPages: 1, maxPages: 200, chargeType: 0, price: 0, freePageCount: 0}
+  }
+})
+
+/** 漫画表单：书名 + 简介 + 封面 + 页图 */
+const comicForm = reactive({title: '', intro: '', coverUrl: ''})
+const comicPages = ref<string[]>([])
+const coverInputRef = ref<HTMLInputElement | null>(null)
+const pagesInputRef = ref<HTMLInputElement | null>(null)
+const uploadingCover = ref(false)
+/** 正在上传的页图张数：既驱动骨架占位，也用来拦住重复点 */
+const uploadingCount = ref(0)
+
+const pickComicCover = () => {
+  if (uploadingCover.value) {
+    return
+  }
+  coverInputRef.value?.click()
+}
+
+const pickComicPages = () => {
+  // 不拦上传中：用户连点只是再开一次选择器，已传的张数由 remain 兜住
+  pagesInputRef.value?.click()
+}
+
+const onComicCoverChange = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) {
+    return
+  }
+  uploadingCover.value = true
+  try {
+    const res = await uploadComicImage(file)
+    const url = res?.data
+    if (!url) {
+      throw new Error('empty url')
+    }
+    comicForm.coverUrl = url
+  } catch (e) {
+    showToast('封面上传失败，请重试')
+  } finally {
+    uploadingCover.value = false
+  }
+}
+
+const onComicPagesChange = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  // FileList 是实时对象，先转数组再清空 input，否则第二次选同一张图不会触发 change
+  const files = Array.from(input.files ?? [])
+  input.value = ''
+  if (!files.length) {
+    return
+  }
+  const remain = Math.max(comicSpec.value.maxPages - comicPages.value.length, 0)
+  if (remain <= 0) {
+    showToast(`最多 ${comicSpec.value.maxPages} 页`)
+    return
+  }
+  const batch = files.slice(0, remain)
+  if (files.length > remain) {
+    showToast(`超出上限，本次只传前 ${remain} 张`)
+  }
+
+  uploadingCount.value += batch.length
+  // 并发上传但按选择顺序回填：每张写入自己的槽位，回来一张填一格，避免顺序错乱或一张失败拖垮整批
+  const slots: Array<string | null> = batch.map(() => null)
+  const tasks = batch.map(async (file, index) => {
+    try {
+      const res = await uploadComicImage(file)
+      const url = res?.data
+      if (!url) {
+        return false
+      }
+      slots[index] = url
+      return true
+    } catch (e) {
+      return false
+    } finally {
+      uploadingCount.value = Math.max(uploadingCount.value - 1, 0)
+    }
+  })
+  const results = await Promise.all(tasks)
+  // 按 slots 顺序拼进列表，保持页序 = 选择顺序
+  slots.forEach((url) => {
+    if (url) {
+      comicPages.value.push(url)
+    }
+  })
+  const failed = results.filter((ok) => !ok).length
+  if (failed) {
+    showToast(`${failed} 张上传失败，请重试`)
+  }
+}
+
+const needSource = computed(() => {
+  const biz = template.value?.bizType ?? 1
+  // 图文(2)靠贴图 URL、漫画(4)靠上传页图，都不需要选已有作品当素材
+  return biz !== 2 && biz !== TemplateBizType.COMIC
+})
 
 /** 成片风格选择，空字符串表示跟模板 */
 const textAnimation = ref('')
@@ -454,24 +673,25 @@ const rendering = computed(() => {
 })
 
 const jobTitle = computed(() => {
+  const doneText = isComic.value ? '作品已生成' : '成片完成'
   if (!job.value) {
-    return '正在生成成片'
+    return isComic.value ? '正在生成作品' : '正在生成成片'
   }
   if (job.value.status === RenderJobStatus.SUCCESS) {
-    return '成片完成'
+    return doneText
   }
   if (job.value.status === RenderJobStatus.FAILED) {
     return '生成失败'
   }
-  return '正在生成成片'
+  return isComic.value ? '正在生成作品' : '正在生成成片'
 })
 
 const progressHint = computed(() => {
   const status = job.value?.status
   if (status === RenderJobStatus.PENDING) {
-    return '排队中，马上开始渲染'
+    return isComic.value ? '排队中，马上开始建书' : '排队中，马上开始渲染'
   }
-  return '正在合成画面与音轨，请稍候'
+  return isComic.value ? '正在建书、写入第1话与页图，请稍候' : '正在合成画面与音轨，请稍候'
 })
 
 const durationText = (ms?: number) => {
@@ -559,6 +779,10 @@ const loadDetail = async () => {
     if (needSource.value) {
       await loadMedia()
     }
+    // 漫画书名默认给模板名，用户可改，省得从空输入框开始
+    if (isComic.value && !comicForm.title) {
+      comicForm.title = template.value?.name ?? ''
+    }
   } catch (e) {
     console.warn('模板详情加载失败', e)
     showToast('模板详情加载失败')
@@ -569,6 +793,42 @@ const loadDetail = async () => {
 
 const onSubmit = async () => {
   if (!template.value || submitting.value) {
+    return
+  }
+  // 漫画走独立校验：书名 + 页数下限，不校验素材/槽位
+  if (isComic.value) {
+    if (!comicForm.title.trim()) {
+      showToast('请填写书名')
+      return
+    }
+    if (comicPages.value.length < comicSpec.value.minPages) {
+      showToast(`请至少上传 ${comicSpec.value.minPages} 页页图`)
+      return
+    }
+    const comicPayload: RenderApplyPayload = {
+      templateId: template.value.id,
+      title: comicForm.title.trim(),
+      intro: comicForm.intro.trim() || undefined,
+      // 不传封面时后端回落模板封面，保证建书必填的 coverUrl 有值
+      coverUrl: comicForm.coverUrl || template.value.coverUrl || undefined,
+      imageUrls: [...comicPages.value],
+    }
+    submitting.value = true
+    try {
+      const res = await useApplyRender(comicPayload)
+      if (Number(res.code) !== 200 || !res.data) {
+        showToast(res.message || '生成失败')
+        return
+      }
+      job.value = {jobNo: res.data, templateId: template.value.id, templateVersion: 0, status: RenderJobStatus.PENDING}
+      renderRate.value = 0
+      showProgress.value = true
+      startPolling(res.data)
+    } catch (e: any) {
+      showToast(e?.message || '生成失败')
+    } finally {
+      submitting.value = false
+    }
     return
   }
   if (needSource.value && !selected.value.length) {
@@ -658,9 +918,16 @@ const stopPolling = () => {
 
 const closeProgress = () => {
   showProgress.value = false
-  if (job.value?.status === RenderJobStatus.SUCCESS) {
-    router.replace({path: '/creative/templateWorks'})
+  if (job.value?.status !== RenderJobStatus.SUCCESS) {
+    return
   }
+  // 漫画成书的 outputMediaId 存的是 bookId，直接进作品管理继续连载
+  if (isComic.value) {
+    const bookId = job.value?.outputMediaId
+    router.replace(bookId ? {path: `/creation/comic/edit/${bookId}`} : {path: '/creative/center/myComic'})
+    return
+  }
+  router.replace({path: '/creative/templateWorks'})
 }
 
 onMounted(async () => {
@@ -917,9 +1184,164 @@ onUnmounted(() => {
   }
 }
 
+/* 漫画：封面与字段并排，避免整块表单过长 */
+.comic-head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+.comic-cover {
+  flex: 0 0 2.1rem;
+  width: 2.1rem;
+  height: 3.15rem;
+  padding: 0;
+  border: 1px dashed #d7dee8;
+  border-radius: 0.4rem;
+  background: #f7f9fc;
+  overflow: hidden;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  &__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.16rem;
+    height: 100%;
+    color: #9aa5b2;
+    font-size: 0.5rem;
+  }
+}
+
+.comic-fields {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+
+  :deep(.van-field) {
+    padding: 0.38rem 0.5rem;
+    border-radius: 0.4rem;
+    background: #f7f9fc;
+  }
+
+  :deep(.van-field__label) {
+    flex: 0 0 2.2em;
+    margin-right: 0.3rem;
+    color: #5b6572;
+    font-size: $font-size-xs;
+  }
+}
+
+.comic-hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.5rem;
+  line-height: 1.5;
+  color: #9aa5b2;
+}
+
+/* 页图网格：aspect-ratio 定高，比 padding-top 撑高更稳，图片不会溢出到相邻格 */
+.page-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.36rem;
+}
+
+.page-cell {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: 0.36rem;
+  overflow: hidden;
+  background: #f7f9fc;
+  border: 1px solid #edf1f6;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  &__no {
+    position: absolute;
+    left: 0.14rem;
+    top: 0.14rem;
+    min-width: 0.62rem;
+    padding: 0 0.12rem;
+    border-radius: 0.2rem;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    font-size: 0.46rem;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  &__del {
+    position: absolute;
+    right: 0.1rem;
+    top: 0.1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 0.8rem;
+    height: 0.8rem;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+  }
+
+  &--loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-style: dashed;
+    border-color: rgba(238, 91, 63, 0.35);
+  }
+
+  &--add {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.16rem;
+    border: 1px dashed #d7dee8;
+    background: #fff;
+    color: #9aa5b2;
+    font-size: 0.5rem;
+    transition: border-color 0.2s ease, color 0.2s ease;
+
+    &:active {
+      border-color: rgba(238, 91, 63, 0.5);
+      color: #ee5b3f;
+    }
+  }
+}
+
+/* 隐藏的文件选择器：不能用 hidden 属性之外的 display 干扰，这里统一 visually-hidden */
+.file-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .form-row {
   margin-bottom: 0.5rem;
-
   &__label {
     display: block;
     margin-bottom: 0.2rem;

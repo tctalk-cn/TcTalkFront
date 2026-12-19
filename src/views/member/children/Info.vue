@@ -1,7 +1,9 @@
 <template>
   <div class="member-info">
     <!-- 顶部标题 -->
-    <HeaderTop head-title="会员信息" goBack="true"></HeaderTop>
+    <!-- 返回固定回「我的」：本页是二级页，若走上一条历史，
+         从子页（如收款账户）退回后会沿着历史在子页之间来回 -->
+    <HeaderTop head-title="会员信息" go-back="true" go-back-url="/member"></HeaderTop>
 
     <!-- 资料卡：头像 / 昵称 / VIP / 签名 + 统计 -->
     <section class="hero">
@@ -81,6 +83,18 @@
         <span class="row__label"><van-icon name="briefcase-o" class="row__icon"/>职业</span>
         <div class="row__value">{{ getJob }}<van-icon name="arrow" class="row__arrow"/></div>
       </div>
+    </section>
+
+    <!-- 收款与提现：提现打款必须落到实名一致的收款账户，入口放在账号与安全下面更好找 -->
+    <section class="group-title">收款与提现</section>
+    <section class="group">
+      <router-link to="/member/payoutAccount" class="row">
+        <span class="row__label"><van-icon name="gold-coin-o" class="row__icon"/>收款账户</span>
+        <div class="row__value">
+          <span class="row__ellipsis">银行卡 / 微信 / 支付宝</span>
+          <van-icon name="arrow" class="row__arrow"/>
+        </div>
+      </router-link>
     </section>
 
     <!-- 账号与安全 -->

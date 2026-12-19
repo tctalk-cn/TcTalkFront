@@ -18,4 +18,6 @@ export interface MemberMessage {
 export const MESSAGE_TYPE = {
     SYSTEM: "SYSTEM",
     TEAM_INVITE: "TEAM_INVITE",
+    /** 内容审核结果（专辑/作品审核通过或被驳回） */
+    CONTENT_AUDIT: "CONTENT_AUDIT",
 } as const;

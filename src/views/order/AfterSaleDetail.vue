@@ -25,6 +25,14 @@
           <span class="label">退款原因</span>
           <span class="value">{{ refundReason }}</span>
         </div>
+        <div v-if="reasonCodeText" class="info-row">
+          <span class="label">原因分类</span>
+          <span class="value">{{ reasonCodeText }}</span>
+        </div>
+        <div v-if="auditRemark" class="info-row">
+          <span class="label">审核意见</span>
+          <span class="value">{{ auditRemark }}</span>
+        </div>
         <div class="info-row">
           <span class="label">退款方式</span>
           <span class="value">{{ refundChannelDesc }}</span>
@@ -43,10 +51,31 @@
         </div>
       </div>
 
-      <!-- 售后进度 -->
+      <!-- 售后进度：优先用后端轨迹（谁在什么时间做了什么、依据是什么） -->
       <div class="card">
         <div class="card-title">售后进度</div>
-        <div class="timeline">
+        <div v-if="auditLogs.length" class="trace-list">
+          <div
+              v-for="(log, index) in auditLogs"
+              :key="index"
+              class="trace-item"
+              :class="{ reject: log.approve === 0, done: index === auditLogs.length - 1 }"
+          >
+            <div class="trace-axis">
+              <span class="dot"></span>
+              <span v-if="index !== auditLogs.length - 1" class="line"></span>
+            </div>
+            <div class="trace-content">
+              <div class="trace-title">
+                {{ log.actionText || log.action }}
+                <span class="trace-operator">{{ log.operator }}</span>
+              </div>
+              <div v-if="log.opinion" class="trace-opinion">{{ log.opinion }}</div>
+              <div class="trace-time">{{ formatTime(log.createTime) }}</div>
+            </div>
+          </div>
+        </div>
+        <div v-else class="timeline">
           <div
               v-for="(step, index) in steps"
               :key="step.title"
@@ -64,6 +93,28 @@
           </div>
         </div>
       </div>
+
+      <!-- 举证材料：用户自己上传的凭证可回看，避免"材料去哪了"的争议 -->
+      <div v-if="evidenceList.length" class="card">
+        <div class="card-title">举证材料</div>
+        <div class="evidence-grid">
+          <div
+              v-for="(url, index) in evidenceList"
+              :key="index"
+              class="evidence-thumb"
+              @click="previewIndex = index"
+          >
+            <img :src="url" alt=""/>
+          </div>
+        </div>
+        <div class="evidence-hint">点击可查看大图，材料仅用于本次申诉审核</div>
+      </div>
+
+      <van-image-preview
+          v-model:show="previewVisible"
+          :images="evidenceList"
+          :start-position="previewIndex"
+      />
 
       <!-- 关联订单 -->
       <div class="card">
@@ -129,6 +180,10 @@ const record = ref<RefundRecordDTO | null>(null);
 const loaded = ref(false);
 const customerServiceVisible = ref(false);
 
+/** 举证材料预览（下标 + 显隐） */
+const previewIndex = ref(0);
+const previewVisible = ref(false);
+
 /** 无退款记录时，用列表带过来的状态兜底（7=已退款） */
 const fallbackStatus = computed(() => {
   const queryRefundStatus = Number(route.query.refundStatus);
@@ -182,6 +237,15 @@ const formatTime = (value?: string) => {
 const refundAmount = computed(() => record.value?.refundAmount || '0.00');
 const refundNo = computed(() => record.value?.refundNo || '-');
 const refundReason = computed(() => record.value?.refundReason || '-');
+const reasonCodeText = computed(() => record.value?.refundReasonCodeText || '');
+const auditRemark = computed(() => record.value?.auditRemark || '');
+/** 售后轨迹：后端返回时间正序，直接渲染 */
+const auditLogs = computed(() => record.value?.auditLogs || []);
+/** 举证材料地址列表 */
+const evidenceList = computed(() => {
+  const raw = record.value?.evidenceUrls || '';
+  return raw.split(',').map((item) => item.trim()).filter((item) => item.length > 0);
+});
 const refundChannelDesc = computed(() => record.value?.refundChannelDesc || '原路退回');
 const applyTimeText = computed(() => formatTime(record.value?.applyTime) || '-');
 const finishTimeText = computed(() => formatTime(record.value?.finishTime));
@@ -450,6 +514,126 @@ onMounted(() => {
         color: #f04438;
       }
     }
+  }
+
+  // 轨迹时间轴：动作 + 操作人 + 依据，最后一条高亮为当前进展
+  .trace-list {
+    .trace-item {
+      display: flex;
+
+      .trace-axis {
+        flex: none;
+        width: 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+
+        .dot {
+          width: 7px;
+          height: 7px;
+          margin-top: 5px;
+          border-radius: 50%;
+          background: #d6d8de;
+        }
+
+        .line {
+          flex: 1;
+          width: 1px;
+          margin: 3px 0;
+          background: #eceef1;
+        }
+      }
+
+      .trace-content {
+        flex: 1;
+        min-width: 0;
+        padding: 0 0 16px 10px;
+      }
+
+      .trace-title {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        font-size: 13px;
+        font-weight: 500;
+        color: #4a4f5c;
+
+        .trace-operator {
+          padding: 1px 6px;
+          border-radius: 6px;
+          background: #f2f4f7;
+          font-size: 10px;
+          font-weight: 400;
+          color: #8a909c;
+        }
+      }
+
+      .trace-opinion {
+        margin-top: 4px;
+        padding: 6px 9px;
+        border-radius: 8px;
+        background: #fafbfc;
+        font-size: 11.5px;
+        line-height: 1.6;
+        color: #666d7a;
+        word-break: break-all;
+      }
+
+      .trace-time {
+        margin-top: 4px;
+        font-size: 11px;
+        color: #a8adb8;
+      }
+
+      &.reject .dot {
+        background: #f04438;
+      }
+
+      &.reject .trace-opinion {
+        background: #fef3f2;
+        color: #b42318;
+      }
+
+      &.done .dot {
+        background: #12b76a;
+        box-shadow: 0 0 0 3px rgba(18, 183, 106, 0.12);
+      }
+
+      &.done .trace-title {
+        color: #1a1a1a;
+      }
+    }
+  }
+
+  // 举证材料缩略图网格
+  .evidence-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+
+    .evidence-thumb {
+      position: relative;
+      padding-top: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #f7f8fa;
+      cursor: pointer;
+
+      img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+    }
+  }
+
+  .evidence-hint {
+    margin-top: 8px;
+    font-size: 11px;
+    color: #a8adb8;
   }
 
   .order-preview {

@@ -47,10 +47,16 @@
           <PlanCategorySection/>
         </div>
       </section>
-      <!-- 统计数据 -->
+      <!-- 统计数据：动态/关注/粉丝点击下沉到对应明细页，与创作中心统计口径一致 -->
       <section class="info-data">
         <ul class="clear">
-          <li v-for="(item, index) in statisticsItems" :key="index" class="info-data-link">
+          <li
+              v-for="(item, index) in statisticsItems"
+              :key="index"
+              class="info-data-link"
+              role="button"
+              @click="goStat(item.routeName)"
+          >
             <span class="info-data-top"><b>{{ item.value }}</b>个</span>
             <span class="info-data-bottom">{{ item.label }}</span>
           </li>
@@ -101,6 +107,8 @@ import {storeToRefs} from "pinia";
 import {Application, Balance, DownloadFour, Order, Phone, Right, SixPoints, Vip} from "@icon-park/vue-next";
 import IconPark from "@/components/common/IconPark.vue";
 import {useRouter} from "vue-router";
+import {showToast} from "vant";
+import {Pages} from "@/router/pages.ts";
 import ServiceSection from "@/views/member/components/ServiceSection.vue";
 import ActionList from "@/views/member/components/ActionList.vue";
 import PlanCategorySection from "@/views/member/components/PlanCategorySection.vue";
@@ -166,12 +174,21 @@ const onAvatarError = () => {
   avatarFailed.value = true;
 };
 
-// 统计模块：动态/关注/粉丝是展示数据，不对应页面，避免跳到不相关的模块
+// 统计模块：动态/关注/粉丝点击后进入对应的明细页，与创作中心统计入口复用同一批路由
 const statisticsItems = computed(() => [
-  {label: '动态', value: memberStatisticsInfo.value?.newsCount || 0},
-  {label: '关注', value: memberStatisticsInfo.value?.attendCount || 0},
-  {label: '粉丝', value: memberStatisticsInfo.value?.fansCount || 0},
+  {label: '动态', value: memberStatisticsInfo.value?.newsCount || 0, routeName: Pages.myDynamic},
+  {label: '关注', value: memberStatisticsInfo.value?.attendCount || 0, routeName: Pages.myFollowingList},
+  {label: '粉丝', value: memberStatisticsInfo.value?.fansCount || 0, routeName: Pages.myFansList},
 ]);
+
+// 统计数字点击：路由不存在时给提示，避免点了毫无反馈
+const goStat = (name: string) => {
+  if (!router.hasRoute(name)) {
+    showToast('该功能暂未开放');
+    return;
+  }
+  router.push({name}).catch(() => showToast('页面跳转失败'));
+};
 
 const navItems = ref([
   {
@@ -277,7 +294,7 @@ const recommendServiceItems = ref([
   {
     icon: "hot-sale-o",
     text: "漫画",
-    to: "/",
+    to: "/comic",
     badge: ""
   },
   {
@@ -497,6 +514,12 @@ onMounted(async () => {
         width: 33%;
         display: inline-block;
         border-right: 1px solid #f1f1f1;
+        cursor: pointer;
+
+        /* 点击反馈：与「我的消息」等可点条目保持一致，提示这是入口而非纯数字 */
+        &:active {
+          background: #f7f8fa;
+        }
 
         span {
           display: block;

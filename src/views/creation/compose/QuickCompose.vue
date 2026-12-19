@@ -435,6 +435,8 @@
                 <van-icon name="arrow" class="qc-arrow"/>
               </div>
             </div>
+            <!-- 成片已自动存为草稿：没发布也不会丢，去稿件管理能接着发 -->
+            <p class="qc-result__tip">成片已存为草稿，未发布也能在「稿件管理」里继续发布</p>
           </div>
         </div>
         <div class="qc-result__footer">
@@ -458,9 +460,15 @@
           <van-icon name="cross" @click="showAlbumPicker = false"/>
         </div>
         <div class="qc-picker__body">
-          <van-empty v-if="!albums.length" description="还没有专辑">
-            <van-button size="small" type="primary" round @click="goCreateAlbum">去创建专辑</van-button>
-          </van-empty>
+          <!-- 没有专辑时不再把用户堵回去：这里直接给快捷新建入口，建完自动选中并返回发布 -->
+          <div class="qc-picker__create" @click="openQuickAlbum">
+            <van-icon name="plus" class="qc-picker__create-icon"/>
+            <div class="qc-picker__create-text">
+              <span>新建专辑</span>
+              <small>默认用当前成片封面，创建后自动选中</small>
+            </div>
+          </div>
+          <van-empty v-if="!albums.length" description="还没有专辑，点上方「新建专辑」即可创建"/>
           <div
               v-for="album in albums"
               :key="album.id"
@@ -478,6 +486,25 @@
         </div>
       </div>
     </van-popup>
+
+    <!-- 快捷新建专辑：只填名称，其他设置后续在专辑管理补 -->
+    <van-dialog
+        v-model:show="showQuickAlbum"
+        title="新建专辑"
+        show-cancel-button
+        confirm-button-text="创建并使用"
+        :before-close="onQuickAlbumClose"
+    >
+      <div class="qc-quick-album">
+        <van-field
+            v-model="quickAlbumName"
+            maxlength="30"
+            placeholder="给专辑起个名字，例如：钢琴练习日常"
+            :border="false"
+        />
+        <p class="qc-quick-album__tip">封面默认用当前成片封面，分类、收费等可在专辑管理里继续完善</p>
+      </div>
+    </van-dialog>
   </div>
 </template>
 
@@ -502,6 +529,8 @@ import {useVideoStore} from "@/stores/video_store.ts";
 import {useManuscriptPublish} from "@/composables/useManuscriptPublish.ts";
 import type {MemberManuscriptDraft} from "@/api/creation/media_api.ts";
 import type {Album} from "@/models/album.ts";
+import {type AlbumCreator} from "@/models/album.ts";
+import {useCreateAlbum} from "@/api/creation/album_api.ts";
 
 const router = useRouter();
 const albumStore = useAlbumStore();
@@ -955,6 +984,10 @@ const albums = ref<Album[]>([]);
 const selectedAlbum = ref<Album | null>(null);
 const showAlbumPicker = ref(false);
 const publishing = ref(false);
+/* 快捷新建专辑：成片预览时多数用户还没有专辑，就地建一个再发布，不打断成片 */
+const showQuickAlbum = ref(false);
+const quickAlbumName = ref("");
+const creatingAlbum = ref(false);
 
 /* ------------------------------ 稿件三态 ------------------------------ */
 /** 把成片打包成稿件草稿字段，发布时复用同一条稿件 */
@@ -1210,10 +1243,11 @@ const initDefaultAlbum = async () => {
   selectedAlbum.value = albums.value.find((a) => String(a.id) === lastId) || albums.value[0] || null;
 };
 
-const openAlbumPicker = () => {
+const openAlbumPicker = async () => {
+  // 以前没有专辑时只弹一句「请先创建专辑」就退出，用户没有出路；
+  // 现在始终打开选择器，里面带着快捷新建入口
   if (!albums.value.length) {
-    showToast("还没有专辑，请先创建专辑");
-    return;
+    await loadAlbums();
   }
   showAlbumPicker.value = true;
 };
@@ -1225,9 +1259,52 @@ const selectAlbum = (album: Album) => {
 
 const mediaCountOf = (album: Album) => Number((album as any).mediaCount ?? (album as any).mediaNum ?? 0);
 
-const goCreateAlbum = () => {
-  showAlbumPicker.value = false;
-  router.push({name: "albumCreate"});
+const openQuickAlbum = () => {
+  quickAlbumName.value = (title.value.trim() || "我的成片") + "专辑";
+  showQuickAlbum.value = true;
+};
+
+/**
+ * 快捷创建专辑：只要求名称，封面沿用当前成片封面。
+ *
+ * 只传必要字段：后端 add 参数全部可选，费用类型按免费、权限按无限制落库，
+ * 分类/收费等丰富信息留给专辑管理后续完善。
+ */
+const onQuickAlbumClose = async (action: string): Promise<boolean> => {
+  if (action !== "confirm") return true;
+  const name = quickAlbumName.value.trim();
+  if (!name) {
+    showToast("请填写专辑名称");
+    return false;
+  }
+  if (creatingAlbum.value) return false;
+  creatingAlbum.value = true;
+  try {
+    const res = await useCreateAlbum({
+      name,
+      coverUrl: result.value?.coverUrl || "",
+      feeType: "FREE",
+      permissions: 0,
+    } as unknown as AlbumCreator);
+    if (String(res?.code) !== "200") {
+      showToast(res?.message || "创建专辑失败，请稍后再试");
+      return false;
+    }
+    await loadAlbums();
+    // add 接口只返回空串，按 id 取刚建的那条（列表按创建时间倒序）
+    const created = albums.value.reduce<Album | null>(
+        (newest, item) => (!newest || Number(item.id) > Number(newest.id) ? item : newest),
+        null,
+    );
+    if (created) selectedAlbum.value = created;
+    showToast("专辑已创建");
+    return true;
+  } catch (e: any) {
+    showToast(e?.message || "创建专辑失败，请稍后再试");
+    return false;
+  } finally {
+    creatingAlbum.value = false;
+  }
 };
 
 const onPublish = async () => {
@@ -1236,8 +1313,8 @@ const onPublish = async () => {
     return;
   }
   if (!selectedAlbum.value) {
-    showToast("请选择发布到哪个专辑");
-    openAlbumPicker();
+    showToast("先选择或新建一个专辑");
+    void openAlbumPicker();
     return;
   }
   publishing.value = true;
@@ -2242,6 +2319,14 @@ onBeforeUnmount(() => {
     border-radius: 0.7rem;
   }
 
+  /* 草稿提示：没发布也不会丢，弱化字号但保证可读 */
+  &__tip {
+    margin: 0.15rem 0 0.45rem;
+    font-size: 0.62rem;
+    color: #9aa4b2;
+    line-height: 1.5;
+  }
+
   &__footer {
     display: flex;
     gap: 0.6rem;
@@ -2259,6 +2344,18 @@ onBeforeUnmount(() => {
   height: 1.5rem;
   border-radius: 0.25rem;
   object-fit: cover;
+}
+
+/* 快捷新建专辑弹窗 */
+.qc-quick-album {
+  padding: 0.3rem 0.2rem 0.6rem;
+
+  &__tip {
+    margin: 0.2rem 0.6rem 0;
+    font-size: 0.64rem;
+    color: #9aa4b2;
+    line-height: 1.5;
+  }
 }
 
 .qc-picker {
@@ -2280,6 +2377,37 @@ onBeforeUnmount(() => {
     flex: 1;
     overflow-y: auto;
     padding: 0.4rem 0.6rem 1rem;
+  }
+
+  /* 快捷新建专辑入口：虚线卡片，和下面的专辑卡片区分开 */
+  &__create {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin: 0.2rem 0.4rem 0.5rem;
+    padding: 0.6rem 0.55rem;
+    border: 1px dashed #ffb199;
+    border-radius: 0.5rem;
+    background: #fff8f5;
+    color: #ee5b3f;
+  }
+
+  &__create-icon {
+    font-size: 1rem;
+  }
+
+  &__create-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+
+    small {
+      font-size: 0.62rem;
+      font-weight: 400;
+      color: #a08a83;
+    }
   }
 
   &__item {

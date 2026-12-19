@@ -14,6 +14,12 @@
       <div class="skeleton-line" style="width: 40%"/>
     </div>
 
+    <!-- 作品不可见：作者作品转码完成前仅作者本人可见，其他人进来给明确空态而非黑屏播放器 -->
+    <div v-else-if="mediaUnavailable" class="detail-unavailable">
+      <van-empty image="default" description="作品不存在或暂不可见"/>
+      <van-button size="small" round @click="goBackToAlbum">返回</van-button>
+    </div>
+
     <!-- 单一播放器实例：全屏沉浸 / 信息流详情共用，切换时不会重新加载视频 -->
     <div v-else class="detail-body">
       <div class="player-shell" :class="immersive ? 'immersive-stage' : 'media-play'">
@@ -307,6 +313,8 @@ const creatorMemberInfo = ref<UmsMember | null>(null);
 const memberStatisticsInfo = ref<MemberStatisticsInfo | null>(null);
 const followed = ref(false);
 const loading = ref(true);
+// 作品对当前访问者不可见：后端对「非作者 + 未转码成功」直接返回 null，这里据此渲染空态而非坏播放器
+const mediaUnavailable = ref(false);
 const followLoading = ref(false);
 const isPraisedByCurrentUser = ref(false);
 const isCollectByCurrentUser = ref(false);
@@ -402,6 +410,7 @@ const loadDetail = async () => {
     return;
   }
   loading.value = true;
+  mediaUnavailable.value = false;
   try {
     mediaData.value = (await queryMediaById(creatorMemberId.value, mediaId.value)) || ({} as MediaData);
   } catch (e) {
@@ -409,6 +418,14 @@ const loadDetail = async () => {
     showToast('作品加载失败');
     mediaData.value = {} as MediaData;
     loading.value = false;
+    return;
+  }
+  // 拿不到作品主体（不存在 / 非作者访问未转码成功的内容被后端拒绝）→ 直接空态，不再加载互动数据与轮询
+  if (!mediaData.value.id) {
+    loading.value = false;
+    mediaUnavailable.value = true;
+    // 退回普通态，否则沉浸全屏会把顶栏和空态一起藏掉
+    immersive.value = false;
     return;
   }
 
@@ -935,6 +952,14 @@ const goStreamer = () => {
     background-size: 400% 100%;
     animation: skeleton-loading 1.2s ease infinite;
   }
+}
+
+/* 作品不可见空态：居中提示，避免露出半坏的播放器/信息布局 */
+.detail-unavailable {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3rem 0.75rem;
 }
 
 @keyframes skeleton-loading {

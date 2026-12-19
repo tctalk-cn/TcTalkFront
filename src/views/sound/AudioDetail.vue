@@ -11,6 +11,12 @@
       <van-loading size="1.1rem">加载中…</van-loading>
     </div>
 
+    <!-- 作品不可见：作者内容转码完成前仅作者本人可见，其他人给明确空态而非半坏页面 -->
+    <div v-else-if="mediaUnavailable" class="audio-unavailable">
+      <van-empty image="default" description="作品不存在或暂不可见"/>
+      <van-button size="small" round @click="router.push('/')">返回首页</van-button>
+    </div>
+
     <template v-else>
       <!-- ① 顶部播放区：封面 + 标题 + 文字稿 -->
       <section class="stage">
@@ -549,6 +555,8 @@ function listenStoreReady() {
 
 const media = ref<Partial<MediaData>>({})
 const loading = ref(true)
+// 作品对当前访问者不可见：后端对「非作者 + 未转码成功」返回 null，据此渲染空态而非半坏页面
+const mediaUnavailable = ref(false)
 const albumInfo = ref<Album | null>(null)
 const playlist = ref<Partial<MediaData>[]>([])
 const otherAlbums = ref<Album[]>([])
@@ -1374,6 +1382,7 @@ const loadDetail = async () => {
     return
   }
   loading.value = true
+  mediaUnavailable.value = false
   clearSourceRetry()
   sourceRetryCount = 0
   albumInfo.value = null
@@ -1399,6 +1408,12 @@ const loadDetail = async () => {
     showToast('作品加载失败')
   } finally {
     loading.value = false
+  }
+
+  // 拿不到作品主体（不存在 / 非作者访问未转码成功的内容被后端拒绝）→ 空态，不再加载专辑与播放列表
+  if (!media.value?.id) {
+    mediaUnavailable.value = true
+    return
   }
 
   // 专辑、播放列表、主播其他专辑互不影响
@@ -1549,6 +1564,14 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: center;
   padding: 3rem 0;
+}
+
+/* 作品不可见空态：居中提示，避免露出半坏的播放区/信息布局 */
+.audio-unavailable {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3rem 0.75rem;
 }
 
 /* ① 播放区：浅色舞台，与其他页面同一套「品牌浅渐变 + 白卡」语言 */
