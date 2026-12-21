@@ -271,7 +271,7 @@ const handleOAuthLogin = async (provider: OAuthProvider) => {
 
 const router = useRouter();
 const route = useRoute();
-const {setToken, clearToken, loadMemberInfo} = useProfileStore();
+const {setToken, clearToken, loadMemberInfo, resetProfile} = useProfileStore();
 
 /** 加载图形验证码；失败时给出可点击重试的兜底 */
 const refreshCaptcha = async () => {
@@ -338,8 +338,9 @@ const handleSubmit = async () => {
 
   submitting.value = true;
   try {
-    // 登录前清掉旧 token，避免脏登录态
+    // 换账号登录：先清上一个账号的登录态与资料缓存，避免新账号显示旧头像/手机号
     clearToken();
+    resetProfile();
     const result = await useLogin(account.value, password.value, captchaUuid.value, captcha.value);
 
     if (result && String(result.code) === "200") {
@@ -349,7 +350,8 @@ const handleSubmit = async () => {
         localStorage.removeItem(REMEMBER_KEY);
       }
       setToken(result.data.token);
-      loadMemberInfo();
+      // 资料加载失败不阻断登录跳转；失败时页面显示空资料，不会回落到上一个账号的资料
+      void loadMemberInfo().catch((error) => console.warn("加载会员信息失败", error));
       showToast({message: "登录成功", position: "top"});
 
       // 登录态失效被踢回登录页时带 redirect，登录后回到原页面

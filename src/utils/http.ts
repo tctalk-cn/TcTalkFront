@@ -36,8 +36,10 @@ axios.interceptors.request.use(
             config.headers['Authorization'] = 'Bearer ' + token;
         }
         // dev 网关匿名联调时用该头指定会员；生产环境网关会忽略该头。
+        // 只在"没有 token"时才发：有 token 时网关以 JWT 里的 memberId 为准，
+        // 再带一份本地缓存的 id 只会在换号瞬间把请求打到上一个账号上（资料串号）。
         const memberId = profile?.memberInfo?.id ?? profile?.id;
-        if (import.meta.env.DEV && memberId != null && String(memberId) !== '') {
+        if (!token && import.meta.env.DEV && memberId != null && String(memberId) !== '') {
             config.headers['X-Member-Id'] = String(memberId);
         }
         config.params = {

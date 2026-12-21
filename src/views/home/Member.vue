@@ -264,6 +264,7 @@ import {showToast} from 'vant';
 import {useProfileStore} from '@/stores/member_store.ts';
 import {useOrderStore} from '@/stores/order_store.ts';
 import {useMemberVipCurrent, useMemberVipList} from '@/api/member/member_api.ts';
+import {useAvailableCoupons} from '@/api/order/coupon_api.ts';
 import {
   useGuessYouLikeChildrenRecommendAlbums,
   useLatestHotRecommendAlbums,
@@ -612,6 +613,27 @@ const loadLatestAlbums = async () => {
   }
 };
 
+/**
+ * 取当前方案下最划算的一张可用券（面额最大）。
+ * 拉不到就返回 undefined，让订单按原价走，绝不因为券接口抖动阻塞下单。
+ */
+const pickBestCouponCode = async (price?: string | number | null) => {
+  const amount = Number(price ?? 0);
+  if (!amount) {
+    return undefined;
+  }
+  try {
+    const {data} = await useAvailableCoupons('VIP', amount);
+    const best = (Array.isArray(data) ? data : [])
+        .filter((item) => item?.usable)
+        .sort((a, b) => Number(b.discountAmount ?? 0) - Number(a.discountAmount ?? 0))[0];
+    return best?.couponCode || undefined;
+  } catch (e) {
+    console.info(e);
+    return undefined;
+  }
+};
+
 const onSubscribe = async () => {
   // 双保险：已开通类型即使被脚本触发也不允许再下单
   if (isOwnedCategory.value) {
@@ -636,7 +658,10 @@ const onSubscribe = async () => {
     const planId = memberPlan.id;
     // oms SPU 创建者是审核通过该方案的管理员（auditBy），createBy 未必有值
     const creatorMemberId = memberPlan.auditBy || memberPlan.createBy || undefined;
-    const res = await createVipOrder({creatorMemberId, planId});
+    // 会员购买支持用券：本页不放开选券交互（详情页可选），直接带上当前最优的一张，
+    // 服务端仍会重判归属/门槛/适用范围，不可用时自动按原价下单并给出提示
+    const couponCode = await pickBestCouponCode(memberPlan.promotionPrice);
+    const res = await createVipOrder({creatorMemberId, planId, couponCode});
     // 后端 code 是数字 200，必须按字符串归一化后比较，否则下单成功也会被判失败（不跳转）
     if (!isOk(res)) {
       showToast(resultMessage(res, '创建订单失败'));
@@ -654,8 +679,7 @@ const onSubscribe = async () => {
   }
 };
 
-// 推荐位方案懒加载：只补新出现的分类，已缓存的直接复用，避免切 tab 反复请求
-const loadRecommendPlans = async () => {
+// 推荐位方案懒加载：只补新出现的分类，已缓存的直接复用，避免切 tab 反复请求const loadRecommendPlans = async () => {
   const codes = recommendCategories.value.map((c) => c.categoryCode);
   await Promise.all(
       codes

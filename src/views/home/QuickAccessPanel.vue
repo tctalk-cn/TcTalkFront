@@ -93,7 +93,7 @@ import {computed, ref} from "vue";
 import {useRouter} from "vue-router";
 import {showToast} from "vant";
 import {storeToRefs} from "pinia";
-import {useProfileStore} from "@/stores/member_store.ts";
+import {MEMBER_AVATAR_SKELETON, useProfileStore} from "@/stores/member_store.ts";
 import defaultAvatar from "@/assets/images/avatar_default.png";
 
 const props = defineProps<{ show: boolean }>();
@@ -102,12 +102,14 @@ const emit = defineEmits<{
 }>();
 
 const router = useRouter();
-const {memberInfo} = storeToRefs(useProfileStore());
+const {memberInfo, isAvatarPending} = storeToRefs(useProfileStore());
 
 const avatarFailed = ref(false);
-const avatarSrc = computed(() =>
-    avatarFailed.value || !memberInfo.value?.avatarUrl ? defaultAvatar : memberInfo.value.avatarUrl
-);
+const avatarSrc = computed(() => {
+    // 资料请求中先显示骨架，避免默认头像闪一下
+    if (isAvatarPending.value) return MEMBER_AVATAR_SKELETON;
+    return avatarFailed.value || !memberInfo.value?.avatarUrl ? defaultAvatar : memberInfo.value.avatarUrl;
+});
 const displayName = computed(
     () => memberInfo.value?.nickname || memberInfo.value?.username || '同辰用户'
 );

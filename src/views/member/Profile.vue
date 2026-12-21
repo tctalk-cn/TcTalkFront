@@ -129,7 +129,7 @@
 
 <script setup lang="ts">
 import {computed, markRaw, onMounted, ref} from "vue";
-import {useProfileStore} from "@/stores/member_store.ts";
+import {MEMBER_AVATAR_SKELETON, useProfileStore} from "@/stores/member_store.ts";
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {storeToRefs} from "pinia";
 import {Application, Balance, DownloadFour, Like, Order, Phone, Right, SixPoints, Vip} from "@icon-park/vue-next";
@@ -149,7 +149,7 @@ import {countOfflineTracks} from "@/utils/offline_cache.ts";
 import {useDressStore} from "@/stores/dress_store.ts";
 
 const {getMemberStatistics} = useProfileStore();
-const {memberInfo, memberStatisticsInfo} = storeToRefs(useProfileStore());
+const {memberInfo, memberStatisticsInfo, isAvatarPending} = storeToRefs(useProfileStore());
 const profileTitle = ref('我的');
 
 // 个性装扮：头像框 / 铭牌在这里真正落到"我的"页面，而不是只在装扮页预览
@@ -210,9 +210,13 @@ const loadOfflineBadge = async () => {
   if (target) target.badge = count > 0 ? String(count) : "";
 };
 
-// 头像：用户未设置或图片加载失败时，统一回退到默认头像
+// 头像：资料请求中给骨架，用户未设置或图片加载失败时统一回退到默认头像
 const avatarFailed = ref(false);
 const avatarSrc = computed(() => {
+  // 持久化里只有 token，进页面时资料还没回来：先上骨架，避免默认头像闪一下再被真实头像替换
+  if (isAvatarPending.value) {
+    return MEMBER_AVATAR_SKELETON;
+  }
   const url = memberInfo.value?.avatarUrl;
   if (avatarFailed.value || !url) {
     return defaultAvatarUrl;

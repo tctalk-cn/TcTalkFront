@@ -419,9 +419,9 @@ const outLogin = () => {
 };
 
 onMounted(() => {
-  // 进入页面先拉取最新资料，避免昵称/签名/所在地等停留在登录时的旧缓存
-  loadMemberInfo();
-  getMemberStatistics();
+  // 进入页面按 token 重新拉取资料；失败只记录日志，页面保持空资料占位而不是旧账号的值
+  void loadMemberInfo().catch((error) => console.warn("加载会员信息失败", error));
+  void getMemberStatistics().catch(() => { /* 统计失败不影响资料展示 */ });
   fetchVip();
 });
 </script>

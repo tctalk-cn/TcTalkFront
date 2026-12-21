@@ -149,7 +149,7 @@ import {computed, ref} from 'vue';
 import {storeToRefs} from 'pinia';
 import {showToast} from 'vant';
 import HeaderTop from '@/components/layout/header/HeaderTop.vue';
-import {useProfileStore} from '@/stores/member_store.ts';
+import {MEMBER_AVATAR_SKELETON, useProfileStore} from '@/stores/member_store.ts';
 import {useDressStore} from '@/stores/dress_store.ts';
 import defaultAvatar from '@/assets/images/avatar_default.png';
 import {
@@ -159,7 +159,7 @@ import {
   type DressItem,
 } from '@/constants/dress_up.ts';
 
-const {memberInfo} = storeToRefs(useProfileStore());
+const {memberInfo, isAvatarPending} = storeToRefs(useProfileStore());
 const nickname = computed(() => memberInfo.value?.nickname || memberInfo.value?.username || '同辰听友');
 
 // 装扮状态统一放在 store 里：主题要全站生效，页面只负责展示与触发
@@ -167,7 +167,11 @@ const dress = useDressStore();
 const {frameItem, bubbleItem, badgeItem, themeItem, equippedCount} = storeToRefs(dress);
 
 const avatarFailed = ref(false);
-const avatar = computed(() => (avatarFailed.value || !memberInfo.value?.avatarUrl) ? defaultAvatar : memberInfo.value.avatarUrl);
+// 资料请求中先显示骨架，避免装扮预览里先闪默认头像
+const avatar = computed(() => {
+  if (isAvatarPending.value) return MEMBER_AVATAR_SKELETON;
+  return (avatarFailed.value || !memberInfo.value?.avatarUrl) ? defaultAvatar : memberInfo.value.avatarUrl;
+});
 const onAvatarError = () => { avatarFailed.value = true; };
 
 const activeCategory = ref<string>('theme');

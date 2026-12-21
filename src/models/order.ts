@@ -8,6 +8,12 @@ export class CreateVipOrderParams {
      * 会员付费方案ID
      */
     planId: string;
+
+    /**
+     * 使用的券码，可空。
+     * 券的归属/门槛/适用范围由服务端在下单时重判，前端只负责把选中的券传过去。
+     */
+    couponCode?: string;
 }
 
 

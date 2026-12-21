@@ -1,4 +1,5 @@
 import http from "@/utils/http.ts";
+import {useProfileStore} from "@/stores/member_store.ts";
 import type {
     AccessCheck,
     ApiResult,
@@ -172,8 +173,8 @@ export async function updateDailyGoal(
  */
 export function currentUserId(): number | null {
     try {
-        const profile = JSON.parse(localStorage.getItem("userProfile") || "{}");
-        const id = profile?.memberInfo?.id ?? profile?.id;
+        // 口径统一走会员 store：持久化里只保留 token，localStorage 已经读不到 memberInfo
+        const id = useProfileStore().memberInfo?.id;
         return id != null && String(id) !== "" ? Number(id) : null;
     } catch (e) {
         return null;

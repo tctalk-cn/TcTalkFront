@@ -72,3 +72,40 @@ export async function useClaimableCoupons() {
 export async function useClaimCoupon(templateId: string | number) {
     return await http.post<Result<ClaimedCoupon>>(`/oms_api/coupon/center/claim?templateId=${templateId}`, {});
 }
+
+/**
+ * 我的券（下单可用券）明细。
+ *
+ * 服务端会带上 usable / unusableReason，前端不用自己算门槛与适用范围：
+ * 不可用的券也返回，灰态展示原因即可（如"还差 10.00 元可用"）。
+ */
+export interface AvailableCoupon {
+    couponCode: string;
+    couponName: string;
+    discountAmount: string | number;
+    minAmount?: string | number;
+    /** 0 未使用 / 1 已锁定 / 2 已使用 / 3 已过期 */
+    status?: number;
+    statusDesc?: string;
+    /** 当前订单是否可用 */
+    usable?: boolean;
+    /** 不可用原因 */
+    unusableReason?: string | null;
+    validEnd?: string | null;
+}
+
+/**
+ * 查询当前订单可用的券（下单页选券用）。
+ *
+ * orderAmount 传券前金额（含促销后的价格），服务端按门槛判断"够不够用"；
+ * 不传 skuId 时"指定商品"类券会被判为不适用，属于预期行为。
+ */
+export async function useAvailableCoupons(orderType?: string, orderAmount?: string | number, skuId?: string | number) {
+    const query: string[] = [];
+    if (orderType) query.push(`orderType=${encodeURIComponent(orderType)}`);
+    if (orderAmount !== undefined && orderAmount !== null && orderAmount !== '') {
+        query.push(`orderAmount=${encodeURIComponent(String(orderAmount))}`);
+    }
+    if (skuId !== undefined && skuId !== null && skuId !== '') query.push(`skuId=${encodeURIComponent(String(skuId))}`);
+    return await http.get<Result<AvailableCoupon[]>>(`/oms_api/coupon/available${query.length ? `?${query.join('&')}` : ''}`);
+}

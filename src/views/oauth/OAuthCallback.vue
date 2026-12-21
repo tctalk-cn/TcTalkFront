@@ -41,7 +41,7 @@ import {useOAuthExchangeTicket} from "@/api/login/oauth_api.ts";
 
 const router = useRouter();
 const route = useRoute();
-const {setToken, clearToken, loadMemberInfo} = useProfileStore();
+const {setToken, clearToken, loadMemberInfo, resetProfile} = useProfileStore();
 
 const status = ref<"loading" | "success" | "failed">("loading");
 const errorMessage = ref("");
@@ -94,8 +94,9 @@ const finishLogin = async () => {
       return;
     }
 
-    // 与账号密码登录口径一致：先清旧登录态，再写入新 token
+    // 与账号密码登录口径一致：先清旧登录态（含上一个账号的资料缓存），再写入新 token
     clearToken();
+    resetProfile();
     setToken(result.data.token);
     nickname.value = result.data.nickname || "";
     status.value = "success";

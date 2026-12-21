@@ -133,8 +133,9 @@ const authHeaders = (): Record<string, string> => {
   try {
     const profile = JSON.parse(localStorage.getItem('userProfile') || '{}');
     if (profile?.token) headers['Authorization'] = `Bearer ${profile.token}`;
+    // 有 token 时网关按 JWT 取会员，不再附带本地 id；只有匿名时才用它指定演示会员
     const memberId = profile?.memberInfo?.id ?? profile?.id;
-    if (memberId != null && String(memberId) !== '') headers['X-Member-Id'] = String(memberId);
+    if (!profile?.token && memberId != null && String(memberId) !== '') headers['X-Member-Id'] = String(memberId);
   } catch {
     // 读不到登录信息时按匿名请求
   }

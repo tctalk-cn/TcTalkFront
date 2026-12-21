@@ -5,6 +5,7 @@ import type {AlbumPlayAuth} from "@/models/charge.ts";
 import {reportMemberBehavior} from "@/api/member/behavior_api.ts";
 import {getBehaviorAttribution, type BehaviorAttribution} from "@/utils/behavior_tracking.ts";
 import {normalizeMediaSrc} from "@/utils/media_url.ts";
+import {useProfileStore} from "@/stores/member_store.ts";
 
 /** 同一次会话里，同一个作品只上报一次播放数，避免暂停/续播/来回切页重复计数 */
 const reportedPlayIds = new Set<string>();
@@ -428,8 +429,8 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
       const track = this.track;
       if (!track?.albumId || this.demo) return;
       try {
-        const profile = JSON.parse(localStorage.getItem('userProfile') || '{}');
-        const memberId = Number(profile?.memberInfo?.id ?? profile?.id ?? 0);
+        // 会员 id 走 store：持久化里只留 token，localStorage 读不到 memberInfo
+        const memberId = Number(useProfileStore().memberInfo?.id ?? 0);
         if (!memberId || memberId <= 0) return;
         await reportMemberBehavior({
           event,

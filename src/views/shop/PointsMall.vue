@@ -1,6 +1,9 @@
 <template>
   <div class="points-mall">
-    <HeaderTop go-back="true" head-title="积分商城" go-back-url="/member">
+    <!-- 积分商城有 5 个入口（首页金刚区、我的、我的积分、福利中心两处），
+         写死 go-back-url="/member" 会让其余入口返回时跳到错误的会员页；
+         交给 HeaderTop 按 history 回退，深链直开时再回落首页 -->
+    <HeaderTop go-back="true" head-title="积分商城">
       <template #actions>
         <van-icon name="orders-o" @click="showRecords = true"/>
       </template>

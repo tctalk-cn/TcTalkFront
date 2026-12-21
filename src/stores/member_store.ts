@@ -14,66 +14,108 @@ import {
 import {useAddSearchLog} from "@/api/member/search_history_api.ts";
 import {useListEnabledPlanCategory, useListEnabledPlans} from "@/api/member/member_plan_api.ts";
 
+/**
+ * 头像骨架：浅灰底 + 一道扫过的流光（SMIL 动画，放在 <img src> 里也能跑）。
+ *
+ * 用途：持久化里只剩 token，进页面时资料还在请求中；此时如果直接返回默认头像，
+ * 会看到"默认头像 → 真实头像"的闪一下。用这张图顶上，视觉上就是常规骨架屏。
+ * 用 data URI 而不是组件，是为了让所有读 getAvatarUrl 的地方（van-image / img）零改动生效。
+ */
+export const MEMBER_AVATAR_SKELETON = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+        <rect width="160" height="160" fill="#eef1f5"/>
+        <rect x="-140" y="0" width="120" height="160" fill="#f8fafc">
+            <animate attributeName="x" values="-140;160" dur="1.2s" repeatCount="indefinite"/>
+        </rect>
+    </svg>`
+)}`;
+
+
+/**
+ * 会员资料的空结构。
+ *
+ * 登录、退出、换账号时都必须回到这份初始值：以前直接与旧 state 合并，
+ * 接口返回 null（游客/memberId=0）或缺字段时会把上一个账号的头像、手机号留下来，
+ * 换号后看起来就像"新注册的账号已经有资料了"。
+ */
+function createEmptyMemberInfo() {
+    return {
+        id: "",
+        uid: "",
+        memberLevelId: 0,
+        username: "",
+        nickname: "",
+        shortUsername: "",
+        phone: "",
+        status: 1,
+        avatarUrl: "",
+        gender: 0,
+        birthday: "",
+        city: "",
+        job: "",
+        school: "",
+        personalizedSignature: "",
+        integration: 0,
+        shortDescription: "",
+        detailDescription: "",
+        tags: "",
+        hasResetUsername: 0,
+        memberLevelName: "",
+        qrCodeUrl: "",
+        authenticated: false,
+        createTime: "",
+    };
+}
+
+/** 会员统计的空结构（订单数/获赞/粉丝等计数，换账号时同样不能沿用旧值） */
+function createEmptyStatisticsInfo() {
+    return {
+        memberId: 0,
+        consumeAmount: 0,
+        orderCount: 0,
+        couponCount: 0,
+        commentCount: 0,
+        returnOrderCount: 0,
+        loginCount: 0,
+        attendCount: 0,
+        likesCount: 0,
+        praisedCount: 0,
+        worksCount: 0,
+        barrageCount: 0,
+        newsCount: 0,
+        fansCount: 0,
+        collectWorksCount: 0
+    };
+}
+
 export const useProfileStore = defineStore(
     "userProfile", {
 
         state: () => ({
             token: '',
-            // 用户手机
             show: false, // 显示提示框
             isEnter: true,  //是否登录
             isLeave: false, //是否退出
             showAlert: false,
             alertText: null,
-            // 你也可以加用户信息等字段
-            memberInfo: {
-                id: "",
-                uid: "",
-                memberLevelId: 0,
-                username: "",
-                nickname: "",
-                shortUsername: "",
-                phone: "",
-                status: 1,
-                avatarUrl: "",
-                gender: 0,
-                birthday: "",
-                city: "",
-                job: "",
-                school: "",
-                personalizedSignature: "",
-                integration: 0,
-                shortDescription: "",
-                detailDescription: "",
-                tags: "",
-                hasResetUsername: 0,
-                memberLevelName: "",
-                qrCodeUrl: "",
-                authenticated: false,
-                createTime: "",
-            },
-            memberStatisticsInfo: {
-                memberId: 0,
-                consumeAmount: 0,
-                orderCount: 0,
-                couponCount: 0,
-                commentCount: 0,
-                returnOrderCount: 0,
-                loginCount: 0,
-                attendCount: 0,
-                likesCount: 0,
-                praisedCount: 0,
-                worksCount: 0,
-                barrageCount: 0,
-                newsCount: 0,
-                fansCount: 0,
-                collectWorksCount: 0
-            },
+            // 本次会话是否已经按 token 拉过一次资料；只用于头像骨架，不持久化
+            profileLoaded: false,
+            // 仅保存当前登录账号的资料；持久化只落 token，资料每次启动按 token 重新拉取
+            memberInfo: createEmptyMemberInfo(),
+            memberStatisticsInfo: createEmptyStatisticsInfo(),
         }),
 
         getters: {
             isLogin: (state) => !!state.token,
-            getAvatarUrl: (state) => state.memberInfo?.avatarUrl || nofaceImage,
+            /** 已登录但资料还没回来：此时头像位置显示骨架，而不是先闪默认头像 */
+            isAvatarPending: (state) => !!state.token && !state.profileLoaded,
+            getAvatarUrl: (state) => {
+                // 资料请求中先给骨架，回来后用真实头像；接口失败/无头像才落到默认图
+                if (state.token && !state.profileLoaded) {
+                    return MEMBER_AVATAR_SKELETON;
+                }
+                return state.memberInfo?.avatarUrl || nofaceImage;
+            },
             getNickname: (state) => state.memberInfo?.nickname || "未设置昵称",
             getUsername: (state) => state.memberInfo?.username || "登录/注册",
             getGender: (state) => {
@@ -158,23 +200,43 @@ export const useProfileStore = defineStore(
             clearToken() {
                 this.token = '';
             },
-            // loadMemberInfo 加载用户信息
-            async loadMemberInfo() {
-                const data = await useMemberInfo();
-                // 接口空响应（data 为 null）时保留本地默认结构，避免把已有字段整体清空导致页面全量占位
-                this.memberInfo = {...this.memberInfo, ...(data?.data || {})};
+            /**
+             * 清空当前账号的资料与统计。
+             * 登录、OAuth 回调、退出登录都要先调它：只清 token 而保留 memberInfo，
+             * 会让新账号在资料接口返回 null/失败时整块沿用上一个账号的头像、手机号、uid。
+             */
+            resetProfile() {
+                this.memberInfo = createEmptyMemberInfo();
+                this.memberStatisticsInfo = createEmptyStatisticsInfo();
+                // 换账号后资料要重新拉，头像回到骨架态，避免复用上一个账号的图
+                this.profileLoaded = false;
             },
-            // 获取会员统计信息
+            /**
+             * 拉取当前登录会员的资料。
+             *
+             * 以空结构为底再覆盖接口返回值（不能用 {...this.memberInfo, ...data} 合并）：
+             * 网关把 memberId 置 0、游客态或接口返回 null 时，data 为空，
+             * 合并写法会把上一次登录者的头像/手机号留下来，正好是老 bug 的现象。
+             */
+            async loadMemberInfo() {
+                try {
+                    const data = await useMemberInfo();
+                    this.memberInfo = {...createEmptyMemberInfo(), ...(data?.data || {})};
+                } finally {
+                    // 无论成功失败都要收掉骨架：失败时显示默认头像，不能一直转骨架
+                    this.profileLoaded = true;
+                }
+            },
+            // 获取会员统计信息：接口空响应时回到 0 值，避免沿用上一个账号的计数
             async getMemberStatistics() {
                 const {data} = await useMemberStatisticsInfo();
-                this.memberStatisticsInfo = data;
+                this.memberStatisticsInfo = {...createEmptyStatisticsInfo(), ...(data || {})};
             },
             // 退出登录
             async signOut() {
                 this.waitingThing();
                 this.clearToken();
-                this.memberInfo = {};
-                this.memberStatisticsInfo = {};
+                this.resetProfile();
             },
 
             async exitLogin() {
@@ -350,11 +412,13 @@ export const useProfileStore = defineStore(
                 return data;
             },
         },
-        // 持久化配置
+        // 持久化配置：只落 token。
+        // memberInfo/memberStatisticsInfo 一旦持久化，换号登录后只能靠"清浏览器缓存"纠正；
+        // 现在改为每次启动按 token 重新拉（见 App.vue 启动自举与各页面 loadMemberInfo）。
         persist: {
             key: 'userProfile',
             storage: localStorage,
-            paths: ['token', 'memberInfo', 'memberStatisticsInfo'],
+            paths: ['token'],
         }
     }
 )

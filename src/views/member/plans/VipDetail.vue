@@ -71,6 +71,25 @@
         </swiper-slide>
       </swiper>
 
+      <!-- 结算：券后应付。券由服务端判定可用性，这里只做展示与选择 -->
+      <section v-if="orderCoupons.length" class="settle-card">
+        <div class="settle-row">
+          <span class="settle-label">方案价格</span>
+          <span class="settle-value">￥{{ selectedPriceText }}</span>
+        </div>
+        <div class="settle-row settle-row--coupon" @click="openCouponPicker">
+          <span class="settle-label">优惠券</span>
+          <span class="settle-value" :class="{ 'settle-value--coupon': !!selectedCoupon }">
+            {{ selectedCoupon ? `-￥${money(selectedCoupon.discountAmount)}` : `${usableCouponCount} 张可用` }}
+            <van-icon name="arrow" size="11"/>
+          </span>
+        </div>
+        <div class="settle-row settle-row--total">
+          <span class="settle-label">应付</span>
+          <span class="settle-total">￥{{ payableText }}</span>
+        </div>
+      </section>
+
       <!-- 底部协议 + 开通 -->
       <div class="vip-footer">
         <label class="agreement">
@@ -97,6 +116,47 @@
 
     <van-empty v-else description="该分类暂无可开通的会员方案"/>
 
+    <!-- 选券弹层：不可用的券也展示（带原因），避免用户以为券丢了 -->
+    <van-popup v-model:show="couponPopupVisible" position="bottom" round>
+      <div class="coupon-popup">
+        <div class="coupon-popup__head">
+          <span class="coupon-popup__title">选择优惠券</span>
+          <van-icon name="cross" size="16" @click="couponPopupVisible = false"/>
+        </div>
+        <div class="coupon-popup__body">
+          <label class="coupon-item" :class="{ 'coupon-item--active': !selectedCouponCode }">
+            <input v-model="selectedCouponCode" type="radio" value=""/>
+            <div class="coupon-item__main">
+              <p class="coupon-item__name">不使用优惠券</p>
+            </div>
+          </label>
+          <label
+              v-for="coupon in orderCoupons"
+              :key="coupon.couponCode"
+              class="coupon-item"
+              :class="{
+                'coupon-item--active': selectedCouponCode === coupon.couponCode,
+                'coupon-item--disabled': !coupon.usable,
+              }"
+          >
+            <input
+                v-model="selectedCouponCode"
+                type="radio"
+                :value="coupon.couponCode"
+                :disabled="!coupon.usable"
+            />
+            <div class="coupon-item__main">
+              <p class="coupon-item__name">{{ coupon.couponName }}</p>
+              <p class="coupon-item__desc">
+                {{ coupon.usable ? couponThresholdText(coupon) : (coupon.unusableReason || coupon.statusDesc || '当前不可用') }}
+              </p>
+            </div>
+            <span class="coupon-item__amount">-￥{{ money(coupon.discountAmount) }}</span>
+          </label>
+        </div>
+      </div>
+    </van-popup>
+
     <HelpCenter/>
   </div>
 </template>
@@ -115,6 +175,7 @@ import {useOrderStore} from "@/stores/order_store.ts";
 import {isOk} from "@/utils/result.ts";
 import {useMemberVipList} from "@/api/member/member_api.ts";
 import type {MemberVipCurrent} from "@/models/member_vip.ts";
+import {useAvailableCoupons, type AvailableCoupon} from "@/api/order/coupon_api.ts";
 import {Pages} from "@/router/pages.ts";
 
 const route = useRoute();
@@ -216,6 +277,79 @@ const ownedTipDesc = computed(() => {
 
 const subscribeText = computed(() => (selectedOwned.value ? '当前方案已开通' : '立即开通'));
 
+/* ------------------------------------------------------------------ 选券 */
+
+// 当前方案可用的券（含不可用券 + 原因，服务端按会员订单类型与方案价判定）
+const orderCoupons = ref<AvailableCoupon[]>([]);
+// 选中的券码，空串=不用券
+const selectedCouponCode = ref('');
+const couponPopupVisible = ref(false);
+
+const usableCoupons = computed(() => orderCoupons.value.filter((item) => item?.usable));
+
+const usableCouponCount = computed(() => usableCoupons.value.length);
+
+// 只有"存在且可用"的券才算选中：方案切换后原本选中的券可能已经够不到门槛
+const selectedCoupon = computed<AvailableCoupon | null>(
+    () => usableCoupons.value.find((item) => item.couponCode === selectedCouponCode.value) || null,
+);
+
+const money = (value?: string | number | null) => {
+  const num = Number(value ?? 0);
+  return Number.isFinite(num) ? num.toFixed(Number.isInteger(num) ? 0 : 2) : '0';
+};
+
+const selectedPriceText = computed(() => money(selectedPlan.value?.memberPlan?.promotionPrice));
+
+// 应付 = 方案促销价 - 券面额（下限 0）。最终以下单接口返回的金额为准，这里只是让用户提前看到
+const payableText = computed(() => {
+  const price = Number(selectedPlan.value?.memberPlan?.promotionPrice ?? 0);
+  const cut = Number(selectedCoupon.value?.discountAmount ?? 0);
+  return money(Math.max(price - cut, 0));
+});
+
+const couponThresholdText = (coupon: AvailableCoupon) => {
+  const min = Number(coupon.minAmount ?? 0);
+  return min > 0 ? `满 ￥${money(min)} 可用` : '无门槛';
+};
+
+/**
+ * 拉取当前方案的可用券。
+ * orderType 固定 VIP：会员订单的券范围校验口径与实物不同，交给服务端判定，
+ * 前端只用"是否可用 + 不可用原因"渲染，不自己算门槛。
+ */
+const loadCoupons = async () => {
+  const price = selectedPlan.value?.memberPlan?.promotionPrice;
+  if (!price) {
+    orderCoupons.value = [];
+    selectedCouponCode.value = '';
+    return;
+  }
+  try {
+    const {data} = await useAvailableCoupons('VIP', price);
+    orderCoupons.value = Array.isArray(data) ? data : [];
+  } catch (e) {
+    console.info(e);
+    orderCoupons.value = [];
+  }
+  // 默认挑面额最大的一张：新人券自动发放后，用户进来就能看到会员价已经减了
+  const best = orderCoupons.value
+      .filter((item) => item?.usable)
+      .sort((a, b) => Number(b.discountAmount ?? 0) - Number(a.discountAmount ?? 0))[0];
+  const stillUsable = orderCoupons.value.some(
+      (item) => item.couponCode === selectedCouponCode.value && item.usable,
+  );
+  selectedCouponCode.value = stillUsable ? selectedCouponCode.value : (best?.couponCode || '');
+};
+
+const openCouponPicker = () => {
+  if (!usableCouponCount.value) {
+    showToast('当前方案暂无可用优惠券');
+    return;
+  }
+  couponPopupVisible.value = true;
+};
+
 const goMyVip = () => {
   router.push({name: Pages.member});
 };
@@ -241,6 +375,8 @@ const loadPlans = async () => {
     memberPlans.value = plans || [];
     activeIndex.value = 0;
     swiperInstance.value?.slideTo(0, 0);
+    // 方案变了，券的可用性也跟着变（门槛按方案价判），必须重新拉一次
+    await loadCoupons();
   } catch (err) {
     console.info(err);
     memberPlans.value = [];
@@ -297,7 +433,9 @@ const onSubscribe = async () => {
     // oms SPU 的创建者是“审核通过该方案的管理员”（后端 auditBy），createBy 未必有值；
     // 两者都没有时不传，由后端按 planId 兜底查询
     const creatorMemberId = memberPlan.auditBy || memberPlan.createBy || undefined;
-    const res = await createVipOrder({creatorMemberId, planId});
+    // 券码透传：服务端会在下单时重新校验归属/门槛/适用范围，选中的券不可用会直接报错提示
+    const couponCode = selectedCoupon.value?.couponCode || undefined;
+    const res = await createVipOrder({creatorMemberId, planId, couponCode});
 
     if (!isOk(res)) {
       showToast(res?.message || "创建订单失败");
@@ -320,6 +458,12 @@ const onSubscribe = async () => {
 watch(categoryCode, () => {
   checkedAgreement.value = false;
   loadPlans();
+});
+
+// 切换档位（月卡/季卡…）后券的门槛判定要重算
+watch(activeIndex, () => {
+  couponPopupVisible.value = false;
+  void loadCoupons();
 });
 
 onMounted(() => {
@@ -466,7 +610,7 @@ onMounted(() => {
     }
 
     &.card-active {
-      background: var(--card-bg-active);
+      background: $brand-50;
       border-color: var(--card-accent);
       box-shadow: 0 0 0 1.5px var(--card-accent), var(--card-shadow-active);
     }
@@ -631,6 +775,139 @@ onMounted(() => {
         background: $surface-sunken;
         box-shadow: none;
       }
+    }
+  }
+
+  /* 结算卡：方案价 / 券 / 应付三行，券行可点开选券 */
+  .settle-card {
+    margin: 10px 8px 0;
+    padding: 12px 14px;
+    background: $surface;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
+  }
+
+  .settle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 0;
+    font-size: 13px;
+    color: $ink-500;
+
+    & + .settle-row {
+      border-top: 1px solid $surface-sunken;
+    }
+
+    &--coupon {
+      cursor: pointer;
+    }
+
+    &--total {
+      padding-top: 10px;
+    }
+  }
+
+  .settle-label {
+    color: $ink-500;
+  }
+
+  .settle-value {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: $ink-700;
+
+    &--coupon {
+      color: $brand-500;
+      font-weight: 600;
+    }
+  }
+
+  .settle-total {
+    color: $brand-500;
+    font-size: 17px;
+    font-weight: 700;
+  }
+}
+
+/* 选券弹层（popup 挂在 body 上，样式不能写在 .vip-detail-container 里） */
+.coupon-popup {
+  padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
+  max-height: 70vh;
+  overflow-y: auto;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 10px;
+  }
+
+  &__title {
+    font-size: 15px;
+    font-weight: 600;
+    color: $ink-700;
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+}
+
+.coupon-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid $surface-sunken;
+  border-radius: 10px;
+
+  input[type="radio"] {
+    width: 15px;
+    height: 15px;
+    accent-color: $brand-500;
+    flex: 0 0 auto;
+  }
+
+  &__main {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  &__name {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: $ink-700;
+  }
+
+  &__desc {
+    margin: 2px 0 0;
+    font-size: 11px;
+    color: $ink-400;
+  }
+
+  &__amount {
+    flex: 0 0 auto;
+    font-size: 14px;
+    font-weight: 700;
+    color: $brand-500;
+  }
+
+  &--active {
+    border-color: $brand-500;
+    background: $brand-50;
+  }
+
+  /* 不可用券：整行灰掉，原因照常展示，避免用户以为券丢了 */
+  &--disabled {
+    opacity: 0.55;
+
+    .coupon-item__amount {
+      color: $ink-300;
     }
   }
 }

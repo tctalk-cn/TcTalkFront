@@ -1,6 +1,8 @@
 <template>
   <div class="coupon-center">
-    <HeaderTop head-title="领券中心" goBack="true" goBackUrl="/welfare" variant="light"/>
+    <!-- 领券墙有两个入口（限时福利、我的钱包-优惠券），写死 goBackUrl="/welfare" 会让钱包进来的用户返回时落到福利页，
+         这里同样交给 HeaderTop 按 history 回退 -->
+    <HeaderTop head-title="领券中心" goBack="true" variant="light"/>
 
     <!-- 顶部说明：券墙是"所有人可领"的平台券，和会员套餐的促销价不是一回事 -->
     <section class="hero">
