@@ -9,7 +9,7 @@
   >
     <div class="refund-popup">
       <div class="popup-header">
-        <span class="title">{{ isReward ? '打赏退款申诉' : '申请退款' }}</span>
+        <span class="title">{{ headerTitle }}</span>
         <van-icon name="cross" class="close" @click="onUpdateShow(false)"/>
       </div>
 
@@ -37,9 +37,18 @@
           </div>
         </div>
 
+        <!-- 会员是即时生效的虚拟权益，退款口径与实物/内容商品不同，必须提前告知后果 -->
+        <div v-else-if="isVip" class="compliance-tip">
+          <div class="tip-title">会员为即时生效的虚拟权益</div>
+          <div class="tip-desc">
+            退款成功后会员权益<b>立即失效</b>；若只退部分金额，剩余权益按退款金额比例折算，折到的时间一到即失效。
+            权益已被大量使用的一般不支持退款，如只是不想续费，建议先关闭自动续费，无需退款。
+          </div>
+        </div>
+
         <!-- 退款原因：打赏走合规分类，其它商品沿用原口径 -->
         <div class="section-title">
-          申诉原因
+          {{ isReward ? '申诉原因' : '退款原因' }}
           <span v-if="isReward" class="optional">（必选）</span>
         </div>
 
@@ -136,7 +145,9 @@
         <div class="tips">
           {{ isReward
               ? '提交后平台将核对举证材料与账号实名信息，结论与依据会记录在「售后详情」中，退款按原支付渠道退回。'
-              : '提交后商家将在 1-3 个工作日内处理，退款将按原支付渠道退回，到账时间以银行或支付平台为准。' }}
+              : isVip
+                  ? '提交后由平台客服在 1-3 个工作日内审核（会员无商家，由平台直接处理）。退款成功后会员权益立即失效，退款按原支付渠道退回，到账时间以银行或支付平台为准。'
+                  : '提交后平台客服将在 1-3 个工作日内处理，退款将按原支付渠道退回，到账时间以银行或支付平台为准。' }}
         </div>
       </div>
 
@@ -150,7 +161,7 @@
             :loading="submitLoading"
             :disabled="submitLoading"
             @click="handleSubmit"
-        >{{ isReward ? '提交申诉' : '提交申请' }}
+        >{{ submitText }}
         </van-button>
       </div>
     </div>
@@ -225,6 +236,27 @@ const guardianRelation = ref<string>('');
 const fileList = ref<any[]>([]);
 
 const isReward = computed(() => props.order?.orderType === 'CONTENT_REWARD');
+
+/**
+ * 会员类订单（购买会员 / 会员续费）。
+ * 历史数据里 VIP、MEMBERSHIP_OPEN、MEMBERSHIP_RENEW 三种写法并存，统一按会员处理。
+ */
+const isVip = computed(() => ['VIP', 'MEMBERSHIP_OPEN', 'MEMBERSHIP_RENEW']
+    .includes(String((props.order as any)?.orderType || '').toUpperCase()));
+
+/** 弹窗标题：会员单是"退款+取消权益"，不能只写"申请退款"误导用户 */
+const headerTitle = computed(() => {
+  if (isReward.value) return '打赏退款申诉';
+  if (isVip.value) return '会员退款';
+  return '申请退款';
+});
+
+/** 提交按钮文案：会员单强调会失去权益 */
+const submitText = computed(() => {
+  if (isReward.value) return '提交申诉';
+  if (isVip.value) return '提交退款申请';
+  return '提交申请';
+});
 
 /** 需要举证的分类：未成年、诱导欺诈、低俗违规 */
 const evidenceRequired = computed(() => ['MINOR', 'INDUCE', 'VULGAR'].includes(reasonCode.value));

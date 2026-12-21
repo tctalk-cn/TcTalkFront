@@ -60,6 +60,11 @@ export interface AlbumPlayAuth {
     feeType?: string;
     /** 单张购买价格，仅 PAID 有值 */
     price?: number;
+    /**
+     * DENY 时是否可以通过开通会员/购买解锁。
+     * false 表示不是"要付费"而是内容本身不可播（专辑已删除、转码未完成等），前端不应引导开通。
+     */
+    payable?: boolean;
 }
 
 /**

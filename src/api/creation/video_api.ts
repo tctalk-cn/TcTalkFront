@@ -42,6 +42,24 @@ export async function useUpdateCreationMedia(videoData: VideoDataCreator & { id:
     }>("/creation_api/media/creation/update", videoData);
 }
 
+/**
+ * 已发布作品改可见范围（公开 / 仅自己可见 / 仅好友可见）。
+ *
+ * 不走 /creation/update：那条接口会把作品重置成"审核中 + 仅自己可见"并重新提交机审，
+ * 作者只想下线或放开可见性时会被莫名拉进审核队列。这里只改 permissions。
+ *
+ * @param mediaId     创作中心作品ID（稿件上的 mediaId）
+ * @param permissions 0-公开 / 1-仅自己可见 / 2-仅好友可见
+ * @returns data=true 表示已生效；审核中的作品改回公开会被后端拒绝，返回 false
+ */
+export async function useUpdateMediaVisibility(mediaId: string, permissions: number) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: boolean,
+    }>("/creation_api/media/creation/updateVisibility?mediaId=" + mediaId + "&permissions=" + permissions);
+}
+
 export async function useMemberWorks(pageNum: number, pageSize: number, memberId: string) {
     return await http.get<{
         code: number,
@@ -98,6 +116,39 @@ export async function useDeleteMediaById(mediaId: string) {
         message: string,
         data: MediaData,
     }>("/creation_api/media/creation/delete?mediaId=" + mediaId);
+}
+
+/**
+ * 作品回收站列表：作者本人已删除的作品（含 deleteTime / remainDays）
+ */
+export async function useMediaRecycleList(pageNum = 1, pageSize = 20) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: MediaData[],
+    }>("/creation_api/media/creation/recycle/list", {pageNum: pageNum, pageSize: pageSize});
+}
+
+/**
+ * 从回收站恢复作品
+ */
+export async function useRestoreRecycleMedia(mediaId: string | number) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: boolean,
+    }>("/creation_api/media/creation/recycle/restore?mediaId=" + mediaId);
+}
+
+/**
+ * 在回收站里立即彻底删除作品（不可恢复）
+ */
+export async function usePurgeRecycleMedia(mediaId: string | number) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: boolean,
+    }>("/creation_api/media/creation/recycle/purge?mediaId=" + mediaId);
 }
 
 export async function useLatest7DayPlayStats(creatorMemberId: string, albumId: string) {

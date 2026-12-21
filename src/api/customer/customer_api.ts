@@ -82,3 +82,43 @@ export async function useCloseCustomerSession(params: { sessionId: string, reaso
         data: CsSession
     }>("/customer_api/customer/session/close", params);
 }
+
+/**
+ * 查本会话自己的评价，没评过返回 data=null（评价页据此决定显示问卷还是已评价状态）
+ */
+export async function useGetSessionEval(sessionId: string) {
+    return await http.get<{
+        code: string,
+        message: string,
+        data: {
+            id: string | number;
+            sessionId: string | number;
+            score: number;
+            tags?: string;
+            comment?: string;
+            createTime?: string;
+        } | null
+    }>("/customer_api/customer/session/" + sessionId + "/eval");
+}
+
+/**
+ * 提交满意度评价：1-5 星，可带标签与文字。
+ * 后端按「会话+类型」唯一键幂等，重复提交返回原记录，不会覆盖。
+ */
+export async function useSubmitSessionEval(params: {
+    sessionId: string,
+    score: number,
+    tags?: string,
+    comment?: string
+}) {
+    return await http.post<{
+        code: string,
+        message: string,
+        data: {
+            id: string | number;
+            score: number;
+            tags?: string;
+            comment?: string;
+        }
+    }>("/customer_api/customer/session/eval", params);
+}

@@ -1,5 +1,8 @@
 <template>
-  <div class="profile-page">
+  <div class="profile-page" :class="{ 'is-child-route': !isProfileRoot }">
+    <!-- 子路由（会员信息 / 离线缓存 / 实名认证…）都是自带顶栏的独立页面，
+         命中子路由时只渲染子页面，避免"我的"整页挂在上面、子页面被挤到最底部 -->
+    <template v-if="isProfileRoot">
     <HeaderTop :head-title="profileTitle">
       <!-- 其他插槽内容... -->
       <template #actions>
@@ -117,6 +120,7 @@
                         @item-click="goFromAllService"/>
       </div>
     </van-popup>
+    </template>
     <router-view v-slot="{ Component }">
       <component :is="Component"/>
     </router-view>
@@ -130,7 +134,7 @@ import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {storeToRefs} from "pinia";
 import {Application, Balance, DownloadFour, Like, Order, Phone, Right, SixPoints, Vip} from "@icon-park/vue-next";
 import IconPark from "@/components/common/IconPark.vue";
-import {useRouter} from "vue-router";
+import {useRoute, useRouter} from "vue-router";
 import {showToast} from "vant";
 import {Pages} from "@/router/pages.ts";
 import ServiceSection from "@/views/member/components/ServiceSection.vue";
@@ -389,6 +393,15 @@ const actionList = ref([
 
 
 const router = useRouter();
+const route = useRoute();
+
+/**
+ * 是否停在「我的」主页。
+ * 只有 name=member 时渲染整页内容；命中子路由（会员信息/离线缓存/实名认证等）时
+ * 只渲染子页面，否则子页面会被挂在本页最底部，用户滚到底才能看到，顶栏也会出现两条。
+ */
+const isProfileRoot = computed(() => route.name === Pages.member);
+
 const handleCreativeClick = (to) => {
   // 支持带 query 的路径（如「我要直播」/home/live?publish=1）
   router.push(to);
@@ -544,6 +557,13 @@ onMounted(async () => {
   background: linear-gradient(180deg, #fdf2ec 0%, #f6f7f8 22%, #f5f6f8 100%);
   min-height: 100vh;
   padding-bottom: 0.6rem;
+
+  /* 子页面有自己的渐变/底色和顶栏，父层不参与绘制，避免"我的"的暖白底色透出来 */
+  &.is-child-route {
+    min-height: 100vh;
+    padding-bottom: 0;
+    background: #f5f7fa;
+  }
 
   .profile-number {
     background: $brand-hero;

@@ -352,6 +352,16 @@ export class AlbumCreator {
      * 试听引流策略 JSON：NONE / FIRST_N / RANGE / WEEKLY
      */
     trialRule?: string;
+
+    /**
+     * 标签ID，逗号分隔；自定义标签没有ID，占空位，与 tagNames 按位置对齐
+     */
+    tagIds?: string;
+
+    /**
+     * 标签名称，逗号分隔，最多6个
+     */
+    tagNames?: string;
 }
 
 export class AlbumAlbumAttributeValueCreator {
@@ -649,6 +659,16 @@ export interface Album {
      * 试听引流策略 JSON：NONE / FIRST_N / RANGE / WEEKLY
      */
     trialRule?: string;
+
+    /**
+     * 标签ID，逗号分隔；自定义标签没有ID，占空位，与 tagNames 按位置对齐
+     */
+    tagIds?: string;
+
+    /**
+     * 标签名称，逗号分隔，最多6个
+     */
+    tagNames?: string;
 }
 
 export class AlbumForRecallResp {

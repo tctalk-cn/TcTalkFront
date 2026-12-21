@@ -1519,6 +1519,21 @@ const loadDetail = async () => {
     return
   }
 
+  // 类型纠偏：本页只服务音频作品。视频（mediaType=0）被入口跳错时换到视频详情页，
+  // 否则音频播放器拿到 m3u8 只会出声不出画，页面上"播放器是空的"。
+  if (Number(media.value.mediaType) === 0) {
+    router.replace({
+      path: '/sound/soundDetail',
+      query: {
+        mediaId: mediaId.value,
+        albumId: String(media.value.albumId || albumId.value || ''),
+        creatorMemberId: String(media.value.creatorMemberId || creatorMemberId.value || ''),
+      },
+    })
+    loading.value = false
+    return
+  }
+
   // 专辑、播放列表、主播其他专辑互不影响
   const currentAlbumId = String(media.value.albumId || albumId.value || '')
   const albumCreatorId = String(media.value.creatorMemberId || creatorMemberId.value)

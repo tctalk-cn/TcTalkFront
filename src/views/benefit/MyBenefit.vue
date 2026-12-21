@@ -30,6 +30,33 @@
       </button>
     </section>
 
+    <!-- 会员能听什么：不依赖是否已开通，未开通用户也要能先看到"开通后到底能听哪些" -->
+    <section class="listen-card">
+      <div class="listen-card__head">
+        <p class="listen-card__title">
+          会员免费听
+          <b>{{ listenStats.memberTotal }}</b>
+          <span>部专辑</span>
+        </p>
+        <button type="button" class="listen-card__all" @click="openAlbums('all')">
+          查看清单
+          <van-icon name="arrow" size="10"/>
+        </button>
+      </div>
+      <p class="listen-card__sub">实时按已上架、已过审的收费配置统计，与播放权限同一口径</p>
+      <div class="listen-card__scopes">
+        <button type="button" class="scope-chip" @click="openAlbums('vip')">
+          会员专享 <b>{{ listenStats.vipTotal }}</b>
+        </button>
+        <button type="button" class="scope-chip" @click="openAlbums('paid')">
+          付费专辑 <b>{{ listenStats.paidTotal }}</b>
+        </button>
+        <button type="button" class="scope-chip" @click="openAlbums('exclusive')">
+          原创独家 <b>{{ listenStats.exclusiveTotal }}</b>
+        </button>
+      </div>
+    </section>
+
     <!-- 已开通的每一类会员各一张卡：类型 + 套餐 + 有效期 + 该类型自己的权益 -->
     <section v-for="sub in subscriptions" :key="sub.subscriptionId ?? sub.planName" class="member-card">
       <div class="member-card__head">
@@ -50,7 +77,13 @@
       </p>
 
       <div v-if="benefitsOf(sub).length" class="benefit-grid">
-        <div v-for="(item, index) in benefitsOf(sub)" :key="`${item.name}-${index}`" class="benefit-item">
+        <div
+            v-for="(item, index) in benefitsOf(sub)"
+            :key="`${item.name}-${index}`"
+            class="benefit-item"
+            :class="{ 'is-link': !!item.albumScope }"
+            @click="item.albumScope && openAlbums(item.albumScope)"
+        >
           <span class="benefit-item__icon" :class="badgeClassOf(sub)">
             <van-icon name="passed" size="12"/>
           </span>
@@ -58,10 +91,13 @@
             <p class="benefit-item__name">{{ item.name }}</p>
             <p v-if="item.desc" class="benefit-item__desc">{{ item.desc }}</p>
           </div>
+          <van-icon v-if="item.albumScope" name="arrow" size="10" class="benefit-item__arrow"/>
         </div>
       </div>
-      <!-- 不再用写死的假权益兜底：套餐没配权益就如实说明 -->
-      <p v-else class="member-card__empty">该套餐的权益明细维护中，可联系客服了解详情</p>
+      <!-- 不再用写死的假权益兜底：套餐没配差异化权益就如实说明，并把用户引到真实清单 -->
+      <p v-else class="member-card__empty">
+        该类型暂无差异化权益，会员免费听的范围见上方「会员免费听」
+      </p>
     </section>
 
     <!-- 还没开通的类型：给入口，不混在已开通卡片里 -->
@@ -107,7 +143,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onMounted, ref} from 'vue'
+import {computed, onMounted, reactive, ref} from 'vue'
 import {useRouter} from 'vue-router'
 import {showToast} from 'vant'
 import {format} from 'date-fns'
@@ -119,10 +155,16 @@ import {useProfileStore} from '@/stores/member_store.ts'
 import {useMemberVipCurrent, useMemberVipList} from '@/api/member/member_api.ts'
 import type {MemberVipCurrent} from '@/models/member_vip.ts'
 import type {MemberPlanCategory} from '@/models/member_plan_category.ts'
+import {
+  useListBenefitAlbums,
+  type BenefitAlbumScope,
+} from '@/api/creation/benefit_album_api.ts'
 
 interface BenefitItem {
   name: string
   desc?: string
+  /** 有值时这一项可以点开明细清单（会员免费听的专辑） */
+  albumScope?: BenefitAlbumScope
 }
 
 const router = useRouter()
@@ -187,6 +229,10 @@ const badgeClassOf = (item: MemberVipCurrent) => {
  * 解析订阅的权益快照。
  * 后端已统一返回对象数组 [{"benefitCode","benefitName","benefitDesc"}]；
  * 老结构（{"books":120}）解析失败时返回空数组，页面走"权益维护中"文案，不再用假数据填充。
+ *
+ * 「书籍 / 独家内容」两项改写成真实可点开的清单：套餐里手填的"60 本 / 12 部"与系统实际
+ * 可听范围无关（真实是后台按收费配置算的，且各档套餐的可听范围其实相同），
+ * 与其给一串对不上的数字，不如显示实时统计并让用户点进去看具体是哪几部。
  */
 const benefitsOf = (item: MemberVipCurrent): BenefitItem[] => {
   if (!item?.benefitsJson) return []
@@ -194,14 +240,53 @@ const benefitsOf = (item: MemberVipCurrent): BenefitItem[] => {
     const arr = JSON.parse(item.benefitsJson)
     if (!Array.isArray(arr)) return []
     return arr
-        .map((b: any) => ({
-          name: b?.benefitName || b?.name || b?.benefitCode || '',
-          desc: typeof b?.benefitDesc === 'string' ? b.benefitDesc : '',
-        }))
-        .filter((b: BenefitItem) => !!b.name)
+        .map((b: any) => {
+          const code = String(b?.benefitCode || b?.code || '')
+          const name = b?.benefitName || b?.name || code
+          const desc = typeof b?.benefitDesc === 'string' ? b.benefitDesc : ''
+          // 「书籍 / 独家内容」已上移到顶部统一的「会员免费听」：各类会员的可听范围其实相同，
+          // 在每张卡里重复一遍只会让用户以为每类会员各送一批书，这里直接剔除。
+          if (code === 'books' || code === 'exclusive_content') {
+            return null
+          }
+          return {name, desc}
+        })
+        .filter((b: BenefitItem | null): b is BenefitItem => !!b && !!b.name)
   } catch (e) {
     return []
   }
+}
+
+/** 会员可听统计：页头与权益项共用，来源是后台按收费配置实时聚合 */
+const listenStats = reactive({memberTotal: 0, vipTotal: 0, paidTotal: 0, exclusiveTotal: 0, loaded: false})
+
+/** 我持有的会员分类（VIP/SVIP/…），用于按档位算"我能听多少"，而不是笼统的"会员能听多少" */
+const myCategories = ref<string[]>([])
+
+const fetchListenStats = async () => {
+  try {
+    const {data} = await useListBenefitAlbums({
+      scope: 'all',
+      pageNum: 1,
+      pageSize: 1,
+      categoryCodes: myCategories.value.join(','),
+    })
+    listenStats.memberTotal = Number(data?.memberTotal ?? 0)
+    listenStats.vipTotal = Number(data?.vipTotal ?? 0)
+    listenStats.paidTotal = Number(data?.paidTotal ?? 0)
+    listenStats.exclusiveTotal = Number(data?.exclusiveTotal ?? 0)
+    listenStats.loaded = true
+  } catch (e) {
+    // 统计失败不影响订阅信息展示，页面上就只保留套餐原有文案
+    listenStats.loaded = false
+  }
+}
+
+const openAlbums = (scope: BenefitAlbumScope) => {
+  router.push({
+    name: Pages.benefitAlbums,
+    query: {scope, categoryCodes: myCategories.value.join(',') || undefined},
+  })
 }
 
 const fetchSubscriptions = async () => {
@@ -209,6 +294,14 @@ const fetchSubscriptions = async () => {
   try {
     const {data} = await useMemberVipList()
     subscriptions.value = Array.isArray(data) ? data : []
+    // 分类去重后交给统计接口：多类型叠加时用户能听的是并集
+    myCategories.value = Array.from(
+        new Set(
+            subscriptions.value
+                .map((s) => (s.categoryCode || '').toUpperCase())
+                .filter((code) => !!code),
+        ),
+    )
   } catch (e) {
     // 后端未部署列表接口时退回单条，至少能展示一个身份
     console.warn('获取会员订阅列表失败，回退单条接口', e)
@@ -247,7 +340,10 @@ const goPlans = async (categoryCode?: string | null) => {
 }
 
 onMounted(async () => {
-  await Promise.all([fetchSubscriptions(), fetchCategories()])
+  // 先拿订阅（决定档位），再算"我能听多少部"：顺序反了会先按游客口径算一遍、数字闪一下
+  await fetchSubscriptions()
+  await fetchListenStats()
+  await fetchCategories()
 })
 </script>
 
@@ -481,6 +577,108 @@ onMounted(async () => {
     font-size: 0.52rem;
     color: $ink-400;
     line-height: 1.4;
+  }
+
+  /* 可点开的权益（会员免费专辑 / 原创独家）给一个视觉提示，避免用户不知道能点 */
+  &.is-link {
+    cursor: pointer;
+
+    &:active {
+      background: rgba(238, 91, 63, 0.06);
+    }
+  }
+
+  &__arrow {
+    flex: none;
+    margin-top: 0.1rem;
+    color: $ink-300;
+  }
+}
+
+/* 会员能听什么：整块不依赖订阅状态，未开通用户也能先看清单 */
+.listen-card {
+  margin: 0.5rem 0.6rem 0;
+  padding: 0.6rem 0.7rem;
+  border-radius: 0.8rem;
+  background: $surface;
+  box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+  }
+
+  &__title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.2rem;
+    margin: 0;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: $ink-900;
+
+    b {
+      font-size: 1rem;
+      font-weight: 700;
+      color: $brand-500;
+    }
+
+    span {
+      font-size: 0.58rem;
+      font-weight: 500;
+      color: $ink-500;
+    }
+  }
+
+  &__all {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1rem;
+    padding: 0.18rem 0.4rem;
+    border: 1px solid rgba(238, 91, 63, 0.4);
+    border-radius: 0.5rem;
+    background: rgba(238, 91, 63, 0.06);
+    color: $brand-600;
+    font-size: 0.54rem;
+  }
+
+  &__sub {
+    margin: 0.2rem 0 0.4rem;
+    font-size: 0.5rem;
+    line-height: 1.5;
+    color: $ink-400;
+  }
+
+  &__scopes {
+    display: flex;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+  }
+}
+
+.scope-chip {
+  padding: 0.22rem 0.42rem;
+  border: none;
+  border-radius: 0.4rem;
+  background: $surface-sunken;
+  color: $ink-600;
+  font-size: 0.54rem;
+
+  b {
+    margin-left: 0.12rem;
+    color: $ink-900;
+    font-size: 0.58rem;
+  }
+
+  &:active {
+    background: rgba(238, 91, 63, 0.1);
+    color: $brand-600;
+
+    b {
+      color: $brand-600;
+    }
   }
 }
 

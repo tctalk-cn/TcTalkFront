@@ -6,6 +6,9 @@
         <van-badge :content="teamPendingCount" :show-zero="false">
           <van-icon class="action-button" name="friends-o" @click="goTeamInvitations"/>
         </van-badge>
+        <!-- 回收站入口收敛到这一处：它是跨类型容器（作品/专辑/笔记/漫画/动态），
+             挂在某个 Tab 里会让人以为只有那类内容能删，也让各页入口时有时无 -->
+        <van-icon class="action-button" name="delete-o" @click="goRecycleBin"/>
         <van-icon class="action-button" name="newspaper-o"/>
       </template>
     </HeaderTop>
@@ -123,13 +126,15 @@ const profileTabs: CenterTab[] = [
   {id: 6, label: '笔记', name: 'notes', routeName: Pages.myNotes},
   {id: 7, label: '成片', name: 'template', routeName: Pages.myTemplate},
   {id: 8, label: '漫画', name: 'comic', routeName: Pages.myComic},
-  {id: 9, label: '更多', name: 'more', icon: 'more-o'},
 ];
 const showUpload = ref(false);
 
 // 团队邀请待处理数（角标）
 const teamPendingCount = ref(0);
 const goTeamInvitations = () => router.push('/teamInvitations');
+
+/** 去回收站：作品/专辑/笔记/漫画/动态的已删内容都在这一页 */
+const goRecycleBin = () => router.push('/creativeRecycle');
 const loadTeamPending = async () => {
   try {
     const {data} = await useTeamInvitePendingCount();

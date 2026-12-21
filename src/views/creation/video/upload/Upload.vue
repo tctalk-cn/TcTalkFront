@@ -135,9 +135,13 @@
     </section>
     <loading v-if="showLoading"></loading>
     <alert-tip v-if="showAlert" @closeTip="showAlert = false" :alertText="alertText"></alert-tip>
-    <transition name="router-slid" mode="out-in">
-      <router-view></router-view>
-    </transition>
+    <!-- 子路由（作品标题/简介）的过渡容器：Vue Router 4 起 router-view 不能直接放进 transition，
+         必须用 v-slot 取到 Component 再交给 transition 包裹，否则控制台会报 "can no longer be used directly" -->
+    <router-view v-slot="{ Component }">
+      <transition name="router-slid" mode="out-in">
+        <component :is="Component"/>
+      </transition>
+    </router-view>
     <!--权限选择-->
     <section class="permission-info">
       <van-popup v-model:show="showPermissions" round position="bottom" :style="{height:'25%'}"

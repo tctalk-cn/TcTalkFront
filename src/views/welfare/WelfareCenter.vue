@@ -47,6 +47,45 @@
       </button>
     </section>
 
+    <!-- 领券中心：平台券墙入口。券的实际领取在券墙页完成，这里只做入口，避免两处逻辑 -->
+    <section class="coupon-entry" @click="router.push('/welfare/coupons')">
+      <span class="coupon-entry__icon"><van-icon name="coupon-o" size="17"/></span>
+      <div class="coupon-entry__main">
+        <p class="coupon-entry__title">领券中心</p>
+        <p class="coupon-entry__desc">新人券 · 通用券 · 品类券，领了直接进券包</p>
+      </div>
+      <span class="coupon-entry__btn">去领券</span>
+    </section>
+
+    <!-- 新人见面礼：注册窗口内一次性领取（积分 + 会员天数），可领状态全部由服务端判定 -->
+    <section v-if="newcomerVisible" class="newcomer">
+      <div class="newcomer__head">
+        <span class="newcomer__badge">新人专享</span>
+        <span v-if="registerDays" class="newcomer__days">注册第 {{ registerDays }} 天</span>
+      </div>
+      <div
+          v-for="gift in newcomerGifts"
+          :key="gift.giftId"
+          class="newcomer__gift"
+          :class="{'is-claimed': gift.claimed}"
+      >
+        <span class="newcomer__emoji">{{ gift.emoji || '🎁' }}</span>
+        <div class="newcomer__main">
+          <p class="newcomer__name">{{ gift.name }}</p>
+          <p class="newcomer__desc">{{ gift.description }}</p>
+        </div>
+        <button
+            type="button"
+            class="newcomer__btn"
+            :class="{'is-done': gift.claimed || !gift.canClaim}"
+            :disabled="gift.claimed || !gift.canClaim || claiming === gift.giftId"
+            @click="onClaim(gift)"
+        >
+          {{ gift.claimed ? '已领取' : claiming === gift.giftId ? '领取中…' : gift.canClaim ? '立即领取' : '暂不可领' }}
+        </button>
+      </div>
+    </section>
+
     <!-- 会员限时特惠：套餐里的促销价 + 促销结束时间都来自后端，不是前端编的文案 -->
     <section v-if="planDeals.length" class="block">
       <div class="block__head">
@@ -166,6 +205,11 @@ import {useMemberPointsSummary, usePointsSignIn} from "@/api/member/asset_api.ts
 import {useListEnabledPlanCategory, useListEnabledPlans} from "@/api/member/member_plan_api.ts";
 import {useHottestFreeReviewsRecommendAlbums, usePersonalRecommendAlbums} from "@/api/recommend/recommend_api.ts";
 import {useListPointsGoods, type PointsGoodsItem} from "@/api/member/points_goods_api.ts";
+import {
+  useClaimNewcomerGift,
+  useNewcomerOverview,
+  type NewcomerGiftItem,
+} from "@/api/member/newcomer_api.ts";
 import {pointsGoodsCover} from "@/constants/points_mall.ts";
 import type {Album} from "@/models/album.ts";
 
@@ -202,6 +246,56 @@ const onSignIn = async () => {
     showToast(e?.message || "签到失败，请稍后重试");
   } finally {
     signing.value = false;
+  }
+};
+
+/* ---------------- 新人见面礼 ---------------- */
+const newcomerGifts = ref<NewcomerGiftItem[]>([]);
+const registerDays = ref<number | null>(null);
+const claiming = ref<string | number | null>(null);
+
+/**
+ * 区块是否展示：只有"能领"或"已领"时才出现。
+ * 老用户看到"仅注册后 7 天内可领"的灰按钮只会觉得被骗，不如整块隐藏。
+ */
+const newcomerVisible = computed(() =>
+    newcomerGifts.value.some((gift) => gift.canClaim || gift.claimed),
+);
+
+const loadNewcomer = async () => {
+  try {
+    const {data} = await useNewcomerOverview();
+    newcomerGifts.value = (data?.gifts ?? []).filter((gift) => gift.canClaim || gift.claimed);
+    registerDays.value = data?.registerDays == null ? null : Number(data.registerDays);
+    // 总览里带的是最新积分，顺手同步，避免首屏两次请求后数字不一致
+    if (data?.points) points.value = Number(data.points.points ?? points.value);
+  } catch (e) {
+    newcomerGifts.value = [];
+  }
+};
+
+const onClaim = async (gift: NewcomerGiftItem) => {
+  if (claiming.value || !gift.canClaim) return;
+  claiming.value = gift.giftId;
+  try {
+    const res = await useClaimNewcomerGift(gift.giftId);
+    if (String(res.code) !== "200") {
+      // "已经领过 / 超出新人窗口"都是服务端更准的判定，原样提示
+      showToast(res.message || "领取失败，请稍后重试");
+      await loadNewcomer();
+      return;
+    }
+    const data = res.data;
+    if (data?.points) points.value = Number(data.points.points ?? points.value);
+    // 领到会员天数时必须说到哪天，否则用户只看到"领取成功"却不知道权益在哪
+    const grant = data?.vipGrant;
+    const grantText = grant?.endTime ? ` + ${grant.days} 天${grant.categoryCode || "会员"}（至 ${String(grant.endTime).slice(0, 10)}）` : "";
+    showToast(`领取成功：${data?.giftPoints || 0} 积分${grantText}`);
+    await Promise.all([loadNewcomer(), loadPoints()]);
+  } catch (e: any) {
+    showToast(e?.message || "领取失败，请稍后重试");
+  } finally {
+    claiming.value = null;
   }
 };
 
@@ -357,37 +451,60 @@ const loadGoods = async () => {
 };
 
 /* ---------------- 更多福利 ---------------- */
-const moreLinks = [
-  {
-    icon: "gift-o",
-    text: "新人专享",
-    desc: "直播新人礼包与首充优惠",
-    go: () => router.push("/live/newperson"),
-  },
-  {
-    icon: "shop-collect-o",
-    text: "积分商城",
-    desc: "会员卡、优惠券、实物好礼",
-    go: () => router.push("/shop"),
-  },
-  {
-    icon: "balance-o",
-    text: "我的权益",
-    desc: "查看已生效的会员权益与到期时间",
-    go: () => router.push("/benefit"),
-  },
-  {
-    icon: "hot-sale-o",
-    text: "漫画免费看",
-    desc: "漫画库前几话免费试读",
-    go: () => router.push("/comic"),
-  },
-];
+const scrollToNewcomer = () => {
+  const el = document.querySelector(".newcomer");
+  if (el) {
+    el.scrollIntoView({behavior: "smooth", block: "center"});
+  } else {
+    // 区块在非新人时整块隐藏，这里给一句解释，比点了没反应强
+    showToast("新人礼包限注册后 7 天内领取");
+  }
+};
+
+// 「新人专享」从原来的直播新人页改成站内真实可领的新人见面礼，且只有存在可领/已领礼包时才出现
+const moreLinks = computed(() => {
+  const links = [
+    {
+      icon: "coupon-o",
+      text: "领券中心",
+      desc: "新人券、品类券、活动券自助领取",
+      go: () => router.push("/welfare/coupons"),
+    },
+    {
+      icon: "balance-o",
+      text: "我的权益",
+      desc: "查看已生效的会员权益与到期时间",
+      go: () => router.push("/benefit"),
+    },
+    {
+      icon: "shop-collect-o",
+      text: "积分商城",
+      desc: "会员卡、优惠券、实物好礼",
+      go: () => router.push("/shop"),
+    },
+    {
+      icon: "hot-sale-o",
+      text: "漫画免费看",
+      desc: "漫画库前几话免费试读",
+      go: () => router.push("/comic"),
+    },
+  ];
+  if (newcomerGifts.value.length) {
+    links.unshift({
+      icon: "gift-o",
+      text: "新人专享",
+      desc: "新人见面礼：积分 + 会员天数",
+      go: scrollToNewcomer,
+    });
+  }
+  return links;
+});
 
 onMounted(() => {
   tickCountdown();
   timer = window.setInterval(tickCountdown, 1000);
   loadPoints();
+  loadNewcomer();
   loadPlanDeals();
   loadFreeAlbums();
   loadGoods();
@@ -589,6 +706,158 @@ onBeforeUnmount(() => {
       background: #dcdfe6;
       color: #fff;
       box-shadow: none;
+    }
+  }
+}
+
+/* ---------- 领券中心入口 ---------- */
+/* 浅紫底 + 券图标：和上面的签到卡（暖色）、下面的新人礼（描边）区分开，一眼能找到 */
+.coupon-entry {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.4rem 0.5rem 0;
+  padding: 0.5rem 0.6rem;
+  border-radius: 0.6rem;
+  background: linear-gradient(120deg, #f2f0ff 0%, #fdf1ff 100%);
+  box-shadow: 0 0.1rem 0.3rem rgba(107, 90, 220, 0.08);
+  cursor: pointer;
+
+  &__icon {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.1rem;
+    height: 1.1rem;
+    border-radius: 0.34rem;
+    color: #fff;
+    background: linear-gradient(135deg, #6b7cff 0%, #b16bff 100%);
+  }
+
+  &__main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__title {
+    margin: 0;
+    color: #2a2f3a;
+    font-size: 0.58rem;
+    font-weight: 700;
+  }
+
+  &__desc {
+    margin: 0.08rem 0 0;
+    overflow: hidden;
+    color: #8a8f9c;
+    font-size: 0.46rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__btn {
+    flex: none;
+    padding: 0.14rem 0.4rem;
+    border-radius: 1rem;
+    color: #5b4bff;
+    background: #e9e5ff;
+    font-size: 0.5rem;
+    font-weight: 600;
+  }
+}
+
+/* ---------- 新人见面礼 ---------- */
+/* 品牌色描边而不是大色块：它和签到卡同屏，两块都铺满色会打架 */
+.newcomer {
+  margin: 0.4rem 0.5rem 0;
+  padding: 0.55rem 0.6rem 0.6rem;
+  border-radius: 0.6rem;
+  background: $surface;
+  border: 1px solid rgba(238, 91, 63, 0.28);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-bottom: 0.4rem;
+  }
+
+  &__badge {
+    padding: 0.04rem 0.26rem;
+    border-radius: 0.2rem;
+    background: $brand-500;
+    color: #fff;
+    font-size: 0.52rem;
+    font-weight: 700;
+  }
+
+  &__days {
+    color: $ink-500;
+    font-size: 0.54rem;
+  }
+
+  &__gift {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+
+    & + & {
+      margin-top: 0.4rem;
+      padding-top: 0.4rem;
+      border-top: 1px dashed $line;
+    }
+
+    &.is-claimed {
+      opacity: 0.66;
+    }
+  }
+
+  &__emoji {
+    flex: 0 0 auto;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 0.35rem;
+    background: rgba(238, 91, 63, 0.1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+  }
+
+  &__main {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  &__name {
+    margin: 0;
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: $ink-900;
+  }
+
+  &__desc {
+    margin: 0.1rem 0 0;
+    font-size: 0.54rem;
+    line-height: 1.45;
+    color: $ink-500;
+  }
+
+  &__btn {
+    flex: 0 0 auto;
+    padding: 0.26rem 0.5rem;
+    border: none;
+    border-radius: 0.5rem;
+    background: $brand-500;
+    color: #fff;
+    font-size: 0.56rem;
+    font-weight: 600;
+
+    &.is-done,
+    &:disabled {
+      background: $surface-sunken;
+      color: $ink-400;
     }
   }
 }

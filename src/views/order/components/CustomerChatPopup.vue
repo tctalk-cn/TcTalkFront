@@ -98,7 +98,7 @@
           <div
               v-if="message.senderType === 'SYSTEM'"
               class="system-message"
-              :class="{ 'system-message--card': message.msgType === 'ORDER', 'system-message--notice': message.msgType !== 'ORDER' && isNotice(message.content) }"
+              :class="{ 'system-message--card': message.msgType === 'ORDER' || isEvalCard(message), 'system-message--notice': message.msgType !== 'ORDER' && !isEvalCard(message) && isNotice(message.content) }"
           >
             <CustomerOrderCard
                 v-if="message.msgType === 'ORDER'"
@@ -114,7 +114,15 @@
                 :pay-amount="payAmount"
                 @navigate="handleVisibleChange(false)"
             />
+            <!-- 会话结束下发的评价卡：可点，评过则回显星级 -->
+            <CustomerEvalCard
+                v-else-if="isEvalCard(message)"
+                :session-id="String(session?.id || '')"
+                :content="message.content"
+                :ext-json="message.extJson"
+            />
             <span v-else>{{ message.content }}</span>
+
             <div v-if="message.quickReplies?.length" class="quick-replies">
               <span
                   v-for="question in message.quickReplies"
@@ -218,6 +226,13 @@
         </div>
       </div>
 
+      <!-- 评价邀请：会话刚结束、窗口还开着时引导一次，错过就只剩消息中心入口 -->
+      <div v-if="evalInvite" class="eval-invite">
+        <span class="eval-invite__text">本次服务还满意吗？1 分钟给个评价</span>
+        <button class="eval-invite__btn" @click="goEval">去评价</button>
+        <van-icon name="cross" class="eval-invite__close" @click="evalInvite = null"/>
+      </div>
+
       <!-- 上滑看历史时，新消息用浮标提示，点一下回到底部 -->
       <transition name="jump-fade">
         <div v-if="showJumpBottom" class="jump-bottom" @click="jumpToBottom">
@@ -314,6 +329,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { closeToast, showImagePreview, showLoadingToast, showToast } from 'vant'
 import { useProfileStore } from '@/stores/member_store.ts'
 import { useUploadChatImage } from '@/api/member/member_api.ts'
@@ -328,6 +344,7 @@ import type { CsMessage, CsSession, CustomerSessionDetail } from '@/models/custo
 import { CustomerWsClient, type CustomerWsStatus } from '@/utils/customer_ws.ts'
 import CustomerOrderCard from '@/views/order/components/CustomerOrderCard.vue'
 import CustomerAlbumCard from '@/views/order/components/CustomerAlbumCard.vue'
+import CustomerEvalCard from '@/views/order/components/CustomerEvalCard.vue'
 
 const props = defineProps<{
   show: boolean
@@ -472,6 +489,23 @@ let wsClient: CustomerWsClient | null = null
 let typingTimer: number | undefined
 let pollTimer: number | undefined
 let fallbackTimer: number | undefined
+
+const router = useRouter()
+/**
+ * 会话结束后服务端会推 EVAL 卡（WS 通道）：窗口还开着时直接给个入口，
+ * 关掉窗口也不丢——同一条邀请还会落消息中心，可从站内信回来评价
+ */
+const evalInvite = ref<{ sessionId: string } | null>(null)
+
+/** 去评价：同一会话只能评一次，服务端按 sessionId+evalType 去重 */
+function goEval() {
+  const sid = evalInvite.value?.sessionId
+  if (!sid) {
+    return
+  }
+  evalInvite.value = null
+  router.push(`/serviceEval?sessionId=${encodeURIComponent(sid)}`)
+}
 
 const sessionClosed = computed(() => session.value?.status === 2)
 const canClose = computed(() => !!session.value && session.value.status !== 2)
@@ -674,6 +708,14 @@ function handleWsMessage(payload: any) {
     case 'STREAM':
       onStreamDelta(payload.data)
       break
+    // 会话结束的满意度评价卡（服务端 pushCard 的 WS 通道），只在窗口还开着时有用
+    case 'EVAL': {
+      const sid = payload.data?.sessionId ?? payload.data?.id ?? session.value?.id
+      if (sid) {
+        evalInvite.value = { sessionId: String(sid) }
+      }
+      break
+    }
     case 'ERROR':
       showToast(payload.message || '消息发送失败')
       markSendingFailed()
@@ -1371,6 +1413,22 @@ function isNotice(content?: string) {
 }
 
 /**
+ * 评价卡识别：会话关闭时客服服务会写一条带 evalCard 标记的系统消息，
+ * 关掉 WS 弹窗后再进来也能看到入口，所以卡片按 extJson 判断而不是按文案匹配
+ */
+function isEvalCard(message: CsMessage) {
+  const raw = (message.extJson || '').trim()
+  if (message.senderType !== 'SYSTEM' || !raw.startsWith('{')) {
+    return false
+  }
+  try {
+    return JSON.parse(raw)?.evalCard === true
+  } catch (e) {
+    return false
+  }
+}
+
+/**
  * 气泡内容渲染：坐席侧富文本按白名单渲染，会员自己的纯文本一律转义后保留换行
  */
 function renderMessage(message: CsMessage) {
@@ -1627,11 +1685,16 @@ function generateClientMsgId() {
       text-align: center;
       margin: 8px 0;
 
-      // 系统下发的订单卡片：整行展示，不再套灰色气泡
+      // 系统下发的订单卡片 / 评价卡：整行展示，不再套灰色气泡
       &.system-message--card {
         margin: 10px 0 6px;
 
         :deep(.customer-order-card) {
+          margin: 0 auto;
+          text-align: left;
+        }
+
+        :deep(.eval-card) {
           margin: 0 auto;
           text-align: left;
         }
@@ -1822,6 +1885,44 @@ function generateClientMsgId() {
       font-size: 12px;
       color: #969799;
       margin: 4px 0 8px 40px;
+    }
+  }
+
+  /* 评价邀请条：压在输入区上方，会话结束后才出现，点「去评价」跳问卷页 */
+  .eval-invite {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 12px 8px;
+    padding: 8px 12px;
+    background: #fff5f3;
+    border: 1px solid rgba(238, 10, 36, 0.18);
+    border-radius: 10px;
+
+    &__text {
+      flex: 1;
+      font-size: 12px;
+      color: #a8471f;
+      line-height: 1.4;
+    }
+
+    &__btn {
+      flex: none;
+      padding: 4px 12px;
+      font-size: 12px;
+      color: #fff;
+      background: #d9432c;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+
+    &__close {
+      flex: none;
+      font-size: 13px;
+      color: #c8a49a;
+      cursor: pointer;
     }
   }
 

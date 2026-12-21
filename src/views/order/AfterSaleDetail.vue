@@ -201,6 +201,10 @@ const fallbackStatus = computed(() => {
 
 const refundStatus = computed(() => record.value?.refundStatus ?? fallbackStatus.value);
 
+/** 是否会员订单：会员没有"商家"，退款由平台客服处理，且通过后订阅立即终止 */
+const isVipOrder = computed(() => ['VIP', 'MEMBERSHIP_OPEN', 'MEMBERSHIP_RENEW']
+    .includes(String(record.value?.orderType || '').toUpperCase()));
+
 const STATUS_TEXT: Record<number, string> = {
   0: '未申请退款',
   1: '退款处理中',
@@ -210,7 +214,7 @@ const STATUS_TEXT: Record<number, string> = {
 
 const STATUS_DESC: Record<number, string> = {
   0: '暂未查询到退款申请记录',
-  1: '商家正在处理退款申请，请耐心等待',
+  1: '平台客服正在处理退款申请，请耐心等待',
   2: '退款已按原支付渠道退回，请注意查收',
   3: '退款处理失败，请联系客服协助处理',
 };
@@ -241,6 +245,11 @@ const statusDesc = computed(() => {
   if (!record.value && afterSale.value) {
     if (afterSale.value.status === 0) return '已提交申诉，等待平台人工审核，审核通过后才发起退款'
     return afterSale.value.statusDesc || ''
+  }
+  // 会员单：退款成功即终止订阅，必须直说后果，避免用户以为"钱退了、会员还能用"
+  if (isVipOrder.value) {
+    if (refundStatus.value === 1) return '平台客服正在审核，通过后会员权益立即失效，请确认后再等待处理'
+    if (refundStatus.value === 2) return '退款已原路退回，本次会员权益已同步终止（部分退款按剩余时长折算）'
   }
   return STATUS_DESC[refundStatus.value] || ''
 })
@@ -294,7 +303,7 @@ const steps = computed(() => {
       error: false,
     },
     {
-      title: '商家审核处理',
+      title: '平台客服审核处理',
       time: code === 1 ? '处理中' : (code === 2 || code === 3 ? finishTimeText.value || '已处理' : '待处理'),
       done: code === 2 || code === 3,
       active: code === 1,

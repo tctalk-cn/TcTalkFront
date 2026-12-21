@@ -184,6 +184,27 @@ export interface CsOrderCardExt {
 }
 
 /**
+ * 评价卡消息扩展信息，msgType=SYSTEM 且 extJson.evalCard=true 时渲染为评价卡
+ * （会话关闭时由客服服务写入 cs_message.ext_json）
+ */
+export interface CsEvalCardExt {
+    /**
+     * 是否评价卡：前端据此决定渲染卡片还是普通系统文本
+     */
+    evalCard?: boolean;
+
+    /**
+     * 评价类型：MEMBER 会员评价 / QA 质检
+     */
+    evalType?: string;
+
+    /**
+     * 建议标签，逗号分隔（当前卡片只做提示，不直接使用）
+     */
+    tags?: string;
+}
+
+/**
  * 专辑卡片消息扩展信息，msgType=ALBUM 时写入 extJson
  */
 export interface CsAlbumCardExt {

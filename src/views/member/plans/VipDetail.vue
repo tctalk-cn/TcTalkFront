@@ -5,6 +5,21 @@
     </div>
 
     <template v-else-if="memberPlans.length">
+      <!-- 已开通提示：权益可叠加，只拦"同一方案重复购买" -->
+      <section v-if="ownedCount" class="owned-tip">
+        <div class="owned-tip__main">
+          <p class="owned-tip__title">
+            <van-icon name="passed" size="13"/>
+            {{ ownedTipTitle }}
+          </p>
+          <p class="owned-tip__desc">{{ ownedTipDesc }}</p>
+        </div>
+        <button type="button" class="owned-tip__link" @click="goMyVip">
+          我的会员
+          <van-icon name="arrow" size="10"/>
+        </button>
+      </section>
+
       <!-- 方案卡片：手机端左右滑动 -->
       <swiper
           class="plan-swiper"
@@ -28,6 +43,8 @@
           >
             <div class="card-meta">
               <span v-if="shouldShowType(plan.memberPlan)" class="plan-type">{{ plan.memberPlan.planType }}</span>
+              <!-- 已开通的方案直接标注，避免用户对着同一档再买一次 -->
+              <span v-if="isPlanOwned(plan)" class="card-owned">已开通</span>
               <span v-if="index === activeIndex" class="card-flag">已选</span>
             </div>
 
@@ -64,10 +81,10 @@
             type="primary"
             block
             round
-            :disabled="!checkedAgreement"
+            :disabled="!checkedAgreement || !!selectedOwned"
             @click="onSubscribe"
         >
-          立即开通
+          {{ subscribeText }}
         </van-button>
       </div>
 
@@ -91,10 +108,14 @@ import {useRoute, useRouter} from 'vue-router';
 import {Swiper, SwiperSlide} from 'swiper/vue';
 import 'swiper/css';
 import {showToast, Toast} from 'vant';
+import {format as formatDate} from 'date-fns';
 import MemberBenefitsCompare from "@/views/member/plans/MemberBenefitsCompare.vue";
 import HelpCenter from "@/views/member/plans/HelpCenter.vue";
 import {useOrderStore} from "@/stores/order_store.ts";
 import {isOk} from "@/utils/result.ts";
+import {useMemberVipList} from "@/api/member/member_api.ts";
+import type {MemberVipCurrent} from "@/models/member_vip.ts";
+import {Pages} from "@/router/pages.ts";
 
 const route = useRoute();
 const router = useRouter();
@@ -106,6 +127,8 @@ const activeIndex = ref(0);
 const loading = ref(false);
 const memberPlans = ref<any[]>([]);
 const checkedAgreement = ref(false);
+// 当前账号全部生效中的会员订阅（VIP / SVIP / 儿童…）
+const currentVips = ref<MemberVipCurrent[]>([]);
 
 const categoryCode = computed(() => (route.query.categoryCode as string) || '');
 
@@ -122,6 +145,90 @@ const categoryTheme = computed(() => {
 });
 
 const selectedPlan = computed(() => memberPlans.value[activeIndex.value]);
+
+/** 分类码 → 展示名。后端分类表拿不到时用这张兜底表，保证提示文案不出现英文编码 */
+const CATEGORY_NAME: Record<string, string> = {
+  VIP: 'VIP 会员',
+  SVIP: '超级会员',
+  PLATINUM: '白金会员',
+  KIDS: '儿童会员',
+  COURSE: '课程会员',
+  FAMILY: '家庭会员',
+};
+
+const categoryNameOf = (item?: MemberVipCurrent | null) => {
+  const code = String(item?.categoryCode || '').toUpperCase();
+  if (code && CATEGORY_NAME[code]) return CATEGORY_NAME[code];
+  return item?.planName || '会员';
+};
+
+const toDate = (value?: string | number | null) => {
+  if (value === null || value === undefined || value === '') return null;
+  const d = new Date(value as any);
+  return isNaN(d.getTime()) ? null : d;
+};
+
+/**
+ * 已开通方案：planId → 订阅。
+ * 判重必须落到「方案」这一层：不同类型会员可以叠加，但同一个方案重复买就是白付一次钱。
+ */
+const ownedPlanMap = computed<Record<string, MemberVipCurrent>>(() => {
+  const map: Record<string, MemberVipCurrent> = {};
+  currentVips.value.forEach((item) => {
+    if (item?.planId !== null && item?.planId !== undefined) {
+      map[String(item.planId)] = item;
+    }
+  });
+  return map;
+});
+
+const ownedCount = computed(() => currentVips.value.length);
+
+/** 已开通身份的展示名列表，去重后拼一行 */
+const ownedSummary = computed(() => Array.from(new Set(currentVips.value.map((item) => categoryNameOf(item)))));
+
+const endDateText = (item?: MemberVipCurrent | null) => {
+  const d = toDate(item?.endTime);
+  return d ? formatDate(d, 'yyyy-MM-dd') : '';
+};
+
+/** 当前选中的方案是否已经开通（决定按钮状态） */
+const selectedOwned = computed<MemberVipCurrent | null>(() => {
+  const planId = selectedPlan.value?.memberPlan?.id;
+  return planId ? ownedPlanMap.value[String(planId)] || null : null;
+});
+
+/** 卡片角标：该方案已开通 */
+const isPlanOwned = (plan: any) => {
+  const planId = plan?.memberPlan?.id;
+  return !!planId && !!ownedPlanMap.value[String(planId)];
+};
+
+const ownedTipTitle = computed(() => `已开通 ${ownedCount.value} 项会员权益`);
+
+const ownedTipDesc = computed(() => {
+  if (selectedOwned.value) {
+    const end = endDateText(selectedOwned.value);
+    return `当前方案${end ? `已开通至 ${end}` : '已开通'}，同一方案不能重复购买，可直接选其他方案叠加权益`;
+  }
+  return `${ownedSummary.value.join(' · ')}｜权益可叠加，同一方案不能重复购买`;
+});
+
+const subscribeText = computed(() => (selectedOwned.value ? '当前方案已开通' : '立即开通'));
+
+const goMyVip = () => {
+  router.push({name: Pages.member});
+};
+
+/** 拉取当前生效订阅；失败不打断购买流程，只是少了互斥提示，下单时后端仍会校验 */
+const loadCurrentVips = async () => {
+  try {
+    const {data} = await useMemberVipList();
+    currentVips.value = Array.isArray(data) ? data.filter((item) => item && item.vip !== false) : [];
+  } catch (e) {
+    currentVips.value = [];
+  }
+};
 
 const loadPlans = async () => {
   if (!categoryCode.value) {
@@ -174,6 +281,12 @@ const onSubscribe = async () => {
     showToast('请先阅读并同意会员服务协议');
     return;
   }
+  // 重复购买兜底：按钮已置灰，这里再拦一次，防止接口直调造成重复扣费
+  if (selectedOwned.value) {
+    const end = endDateText(selectedOwned.value);
+    showToast(`该方案${end ? `已开通至 ${end}` : '已开通'}，请选择其他方案或到期后续费`);
+    return;
+  }
   if (!selectedPlan.value?.memberPlan?.id) {
     Toast.fail("请选择会员方案");
     return;
@@ -209,7 +322,10 @@ watch(categoryCode, () => {
   loadPlans();
 });
 
-onMounted(loadPlans);
+onMounted(() => {
+  loadPlans();
+  loadCurrentVips();
+});
 </script>
 
 <style scoped lang="scss">
@@ -256,6 +372,58 @@ onMounted(loadPlans);
     align-items: center;
     justify-content: center;
     height: 200px;
+  }
+
+  /* 已开通提示：权益可叠加，只提示"同一方案不要重复买" */
+  .owned-tip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 9px 11px;
+    border-radius: 10px;
+    background: #fff7f4;
+    border: 1px solid rgba(238, 91, 63, 0.16);
+
+    &__main {
+      flex: 1;
+      min-width: 0;
+    }
+
+    &__title {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin: 0;
+      color: #1f2329;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    &__desc {
+      margin: 3px 0 0;
+      color: #8b9199;
+      font-size: 11px;
+      line-height: 1.45;
+    }
+
+    &__link {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 4px 8px;
+      border: none;
+      border-radius: 999px;
+      background: #fff;
+      color: #b93a24;
+      font-size: 11px;
+      line-height: 1;
+
+      &:active {
+        opacity: 0.75;
+      }
+    }
   }
 
   .plan-swiper {
@@ -335,6 +503,21 @@ onMounted(loadPlans);
         color: #ffffff;
         background: $brand-gradient;
         box-shadow: 0 2px 5px rgba(238, 91, 63, 0.24);
+      }
+
+      /* 已开通：低饱和绿，刻意比"已选"弱一档，不抢主按钮的注意力 */
+      .card-owned {
+        font-size: 10px;
+        line-height: 1.4;
+        padding: 2px 8px;
+        border-radius: 8px;
+        white-space: nowrap;
+        color: #3f9c3f;
+        background: rgba(92, 184, 92, 0.12);
+      }
+
+      .card-owned + .card-flag {
+        margin-left: auto;
       }
     }
 

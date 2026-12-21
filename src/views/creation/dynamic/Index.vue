@@ -305,8 +305,9 @@ const goPlay = (item: MemberDynamic) => {  if (!item.mediaId) return
 const onDelete = async (item: MemberDynamic) => {
   try {
     await showConfirmDialog({
-      title: '删除动态',
-      message: '确定删除这条动态吗？删除后不可恢复。',
+      title: '移入回收站',
+      message: '这条动态将移入回收站，7 天内可恢复，到期后自动彻底删除。',
+      confirmButtonText: '移入回收站',
       confirmButtonColor: '#ee5b3f',
     })
   } catch (e) {
@@ -314,7 +315,7 @@ const onDelete = async (item: MemberDynamic) => {
   }
   try {
     await useDeleteDynamic(item.id)
-    showToast('已删除')
+    showToast('已移入回收站')
     list.value = list.value.filter((row) => row.id !== item.id)
   } catch (e) {
     showToast('删除失败，请稍后重试')

@@ -35,6 +35,11 @@
               听友 {{ creatorMember.nickname || '匿名听友' }}<template v-if="creatorMember.uid">({{ creatorMember.uid }})</template>
             </p>
             <p class="description_promotion ellipsis">{{ albumInfo.sellPoint }}</p>
+            <!-- 标签在详情页全量展示：作者要能核对"我选的标签是什么"，
+                 卡片上只铺 3 个是为了高度，详情页没有这个限制 -->
+            <div v-if="tagList.length" class="description_tags">
+              <span v-for="tag in tagList" :key="tag" class="description_tag">{{ tag }}</span>
+            </div>
           </section>
         </div>
         <div class="description_statistics">
@@ -165,6 +170,11 @@ const showAlbumShare = ref(false);
 // 专辑客服对话：创作中心进线，默认由专辑运营专席接待
 const showCustomerChat = ref(false);
 const {albumInfo, isSubscribed} = toRefs(useAlbumStore());
+/** 专辑标签（tag_names，逗号分隔），详情页全量展示供作者核对 */
+const tagList = computed(() => String(albumInfo.value?.tagNames || '')
+    .split(',')
+    .map(name => name.trim())
+    .filter(name => name));
 const {queryMemberById} = useProfileStore();
 const {
   queryAlbum,
@@ -547,6 +557,25 @@ const onAlbumShareSelect = (option) => {
           .description_promotion {
             @include sc(.66rem, $ink-400);
             line-height: 1.4;
+          }
+
+          // 标签行：中性浅底胶囊，弱于标题和卖点文字，但要和下方属性标签(橙)区分开
+          .description_tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.24rem;
+            margin-top: 0.34rem;
+          }
+
+          .description_tag {
+            padding: 0 0.44rem;
+            height: 1.04rem;
+            line-height: 1.04rem;
+            border-radius: 0.28rem;
+            background-color: rgba(17, 24, 39, 0.045);
+            color: $ink-600;
+            font-size: .62rem;
+            white-space: nowrap;
           }
         }
 

@@ -21,3 +21,12 @@ export async function useListByCategory(categoryId: string) {
         data: CategoryTagRelation[]
     }>("/category_api/tag/listByCategory/" + categoryId);
 }
+
+/**
+ * 按频道查询推荐标签（用户只选了频道、还没选一级分类时使用）
+ */
+export async function useListByChannel(channelId: string, limit = 8) {
+    return await http.get<{
+        data: Tag[]
+    }>("/category_api/tag/listByChannel/" + channelId, {limit: limit});
+}

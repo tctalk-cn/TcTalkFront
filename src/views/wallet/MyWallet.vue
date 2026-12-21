@@ -49,15 +49,12 @@
         </div>
         <van-icon name="arrow" size="12" class="account-item__arrow"/>
       </div>
-      <!-- 优惠券后端还没有券账户与领券接口，这里明确标注未开放，不做假数据 -->
-      <div class="account-item is-disabled" @click="onCouponTap">
+      <!-- 优惠券：券墙已上线（talk-order /coupon/center/claimable），券包明细页待做，先跳领券中心 -->
+      <div class="account-item" @click="go('/welfare/coupons')">
         <span class="account-item__icon is-coupon"><van-icon name="coupon-o" size="16"/></span>
         <div class="account-item__main">
-          <p class="account-item__name">
-            优惠券
-            <span class="account-item__tag">即将开放</span>
-          </p>
-          <p class="account-item__desc">券账户与领券功能建设中</p>
+          <p class="account-item__name">优惠券</p>
+          <p class="account-item__desc">领券中心 · 新人券 / 品类券 / 活动券</p>
         </div>
         <van-icon name="arrow" size="12" class="account-item__arrow"/>
       </div>
@@ -217,10 +214,6 @@ const onSign = async () => {
   } finally {
     signing.value = false
   }
-}
-
-const onCouponTap = () => {
-  showToast('优惠券功能建设中，敬请期待')
 }
 
 onMounted(() => {

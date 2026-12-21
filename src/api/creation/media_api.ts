@@ -68,6 +68,12 @@ export const MANUSCRIPT_STATUS = {
     published: 1,
     draft: 2,
     uploading: 3,
+    /**
+     * 审核中：虚拟态，稿表不落库（发布即写 1）。
+     * 后端按"已发布 + 作品 crms_media.audit_status 仍是审核中/待人工复审"折算，
+     * 只用于筛选；卡片标签由前端根据作品审核态派生，不读这个值。
+     */
+    auditing: 4,
 } as const
 
 /**
@@ -87,7 +93,7 @@ export type ManuscriptSort = 'new' | 'old' | 'play' | 'praise'
  * @param keyword 标题关键词，空串不过滤
  * @param sort 排序口径
  * @param offset 偏移量：仅 play/praise 排序使用，首屏传 0
- * @param status 状态：1-已发布；2-草稿；3-上传中；不传表示不限（只排除已删除）
+ * @param status 状态：1-已发布（不含仍在审核的）；2-草稿；3-上传中；4-审核中（虚拟态，按作品机审状态折算）；不传表示不限（只排除已删除）
  */
 export async function useLoadMemberManuscript(mediaType: number,
                                               beginMediaId: number | string,
@@ -133,6 +139,26 @@ export interface MemberManuscriptStat {
     totalComment: number
     /** 累计点赞数 */
     totalPraised: number
+}
+
+/**
+ * 批量查自己作品的机审状态（稿件列表用来区分"已发布"和"审核中"）。
+ *
+ * 稿件表只有 1/2/3 三态，真正的审核进度在创作中心作品 crms_media.audit_status：
+ * 发布后作品先进入"审核中"，机审通过才算真正上架，机审驳回转人工复审。
+ * 一次只查当前列表里已发布稿件的作品ID，别逐条打接口。
+ *
+ * @param mediaIds 作品ID（创作中心作品ID，即稿件上的 mediaId）
+ * @returns data 为 { 作品ID: 机审状态 }，查不到的作品不会出现在结果里
+ */
+export async function useMediaAuditStatusByIds(mediaIds: Array<string | number>) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: Record<string, number>,
+    }>("/creation_api/media/creation/auditStatus", {
+        mediaIds: mediaIds.join(","),
+    });
 }
 
 export async function useQueryMemberManuscriptStat(status?: number) {

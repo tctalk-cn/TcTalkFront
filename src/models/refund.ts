@@ -200,4 +200,10 @@ export class RefundRecordDTO {
      * 是否打赏订单
      */
     rewardOrder?: boolean;
+
+    /**
+     * 订单业务类型（VIP / MEMBERSHIP_OPEN / MEMBERSHIP_RENEW / CONTENT_BUY ...）
+     * 会员单退款成功即终止会员权益，售后详情要按这个字段切换解释口径
+     */
+    orderType?: string;
 }

@@ -39,6 +39,7 @@
           <div class="goods-card__body">
             <h3 class="goods-card__name">{{ item.name }}</h3>
             <p class="goods-card__desc">{{ item.desc }}</p>
+            <p v-if="item.grantText" class="goods-card__grant">{{ item.grantText }}</p>
             <div class="goods-card__footer">
               <span class="goods-card__price">
                 <b>{{ item.points }}</b> 积分
@@ -158,6 +159,10 @@ const visibleGoods = computed(() => {
     emoji: item.emoji || '🎁',
     tag: item.tag || '',
     category: item.category,
+    // 会员天数类商品必须把"兑换后送什么"写在卡面上，否则用户以为 300 分只换个名字
+    grantText: item.grantType === 'vip_days' && Number(item.grantDays) > 0
+        ? `兑换得 ${item.grantDays} 天${item.grantVipCategory || 'VIP'}`
+        : '',
   }))
 })
 
@@ -233,11 +238,17 @@ const onExchange = async (item: { id: string; name: string; points: number; stoc
       await loadGoods()
       return
     }
-    points.value = Number(res.data?.points) ?? points.value - item.points
+    points.value = Number(res.data?.summary?.points ?? points.value - item.points)
     syncPoints()
     // 库存与积分都以服务端为准，成功后重新拉一次清单和记录
     await Promise.all([loadGoods(), loadRecords()])
-    showToast('兑换成功，可在兑换记录中查看')
+    const grant = res.data?.vipGrant
+    if (grant?.endTime) {
+      // 会员天数类商品要说清"到哪天"，否则用户只会看到积分少了、权益没感觉
+      showToast(`兑换成功，${grant.categoryCode || '会员'} 有效期至 ${String(grant.endTime).slice(0, 10)}`)
+    } else {
+      showToast('兑换成功，可在兑换记录中查看')
+    }
   } catch (e) {
     showToast('兑换失败，请稍后重试')
   }
@@ -437,6 +448,19 @@ onMounted(() => {
     gap: 0.3rem;
     margin-top: auto;
     padding-top: 0.45rem;
+  }
+
+  /* 「兑换得 7 天VIP」比描述更重要：用品牌色小胶囊，避免和灰色描述混在一起被忽略 */
+  &__grant {
+    display: inline-block;
+    margin: 0.22rem 0 0;
+    padding: 0.06rem 0.28rem;
+    border-radius: 0.2rem;
+    background: rgba(238, 91, 63, 0.1);
+    color: $brand-600;
+    font-size: 0.54rem;
+    font-weight: 600;
+    line-height: 1.4;
   }
 
   &__price {

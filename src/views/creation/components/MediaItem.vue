@@ -39,14 +39,28 @@
       <div class="media-card__actions">
         <button type="button" class="media-card__action media-card__action--primary" @click="emit('play')">播放</button>
         <button type="button" class="media-card__action" @click="emit('share')">分享</button>
-        <button type="button" class="media-card__action media-card__action--danger" @click="emit('delete')">删除</button>
+        <!-- 删除收进「更多」：作品卡片上直接摆删除按钮太容易误触，误删后只能去回收站找回 -->
+        <button
+            type="button"
+            class="media-card__action media-card__action--more"
+            aria-label="更多操作"
+            @click="showMore = true"
+        >···</button>
       </div>
     </div>
+
+    <van-action-sheet
+        v-model:show="showMore"
+        :actions="moreActions"
+        cancel-text="取消"
+        close-on-click-action
+        @select="onMoreSelect"
+    />
   </article>
 </template>
 
 <script setup lang="ts">
-import {computed} from 'vue'
+import {computed, ref} from 'vue'
 import {Book, Comment, Like, Play} from '@icon-park/vue-next'
 import IconPark from '@/components/common/IconPark.vue'
 import {useNumberFormat} from '@/utils/number.ts'
@@ -74,6 +88,22 @@ const emit = defineEmits<{
 }>()
 
 const isVideo = computed(() => props.mediaType === 0)
+
+/**
+ * 更多操作面板：目前只放删除，后续要加"编辑""数据"直接往数组里加即可。
+ * 用红色文案提示是破坏性操作，和普通动作区分开。
+ */
+const showMore = ref(false)
+const moreActions = [{name: '删除作品', color: '#ee5b3f'}]
+
+const onMoreSelect = (action: { name: string }) => {
+  if (action.name === '删除作品') {
+    // 必须先收起动作面板再弹确认框：两者是同级的浮层，面板还在开着时，
+    // 确认框会被压在面板下面（用户只能看到半截弹窗），等面板退场动画结束再弹
+    showMore.value = false
+    window.setTimeout(() => emit('delete'), 300)
+  }
+}
 
 const durationText = computed(() => {
   const ms = props.durationInMs
@@ -282,6 +312,15 @@ const formatTime = (time?: string) => {
 
     &--danger {
       color: #ee5b3f;
+    }
+
+    /* 「更多」压窄，视觉上退到次要位置，不跟播放抢注意力 */
+    &--more {
+      flex: 0 0 2.2rem;
+      padding: 0;
+      color: var(--text-secondary, #999);
+      font-weight: 700;
+      letter-spacing: 0.02rem;
     }
   }
 }

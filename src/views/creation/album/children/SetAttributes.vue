@@ -21,31 +21,6 @@
         </div>
         <p class="selected-empty" v-else>还没选标签，先从下面的「内容分类」选起</p>
       </section>
-      <!--自定义标签-->
-      <section class="album-tags__card album-tags__custom">
-        <div class="custom-tag-row">
-          <van-field v-model="customerTag"
-                     clearable
-                     maxlength="15"
-                     spellcheck
-                     class="custom-tag-field"
-                     placeholder="输入自定义标签，最多15个字"
-                     @keyup.enter="addCustomerTag"/>
-          <button type="button"
-                  class="custom-tag-btn"
-                  :disabled="!customerTag || !customerTag.trim()"
-                  @click="addCustomerTag">添加
-          </button>
-        </div>
-        <div class="custom-tag-list" v-if="customTags.length">
-          <span class="custom-tag-chip"
-                v-for="(tg, index) in customTags"
-                :key="tg"
-                @click="removeCustomerTag(index)">
-            {{ tg }}<van-icon name="cross"/>
-          </span>
-        </div>
-      </section>
       <!--一级分类-->
       <section class="album-category-container">
         <div class="album-category-title">
@@ -55,7 +30,12 @@
           </div>
         </div>
         <section>
-          <van-grid :column-num="4" :border="false" class="w-full">
+          <!-- 分类字典兜底：某些频道（如教育、商业财经）ct_category 里还没有配置分类，
+               直接空白会让作者以为是页面坏了；这里说明"可以先不选"，后台配好会自动出现 -->
+          <p v-if="categoryLevel1.length === 0" class="album-category-empty">
+            该频道暂未配置内容分类，可先不选分类直接创建；后台配置后这里会自动出现。
+          </p>
+          <van-grid v-else :column-num="4" :border="false" class="w-full">
             <van-grid-item v-for="(category) in categoryLevel1" :key="category.id"
                            style="--van-grid-item-content-background: transparent; --van-grid-item-content-padding: 0.2rem;">
               <van-button
@@ -79,7 +59,11 @@
           </div>
         </div>
         <section>
-          <van-grid :column-num="4" :border="false">
+          <!-- 一级有分类但没铺子分类时同样给说明，避免点完一级后一片空白 -->
+          <p v-if="categoryLevel2.length === 0" class="album-category-empty">
+            该分类暂未配置下一级，使用上一级分类即可。
+          </p>
+          <van-grid v-else :column-num="4" :border="false">
             <van-grid-item v-for="(category) in categoryLevel2" :key="category.id"
                            style="--van-grid-item-content-background: transparent; --van-grid-item-content-padding: 0.2rem;">
               <van-button
@@ -141,6 +125,50 @@
             </van-grid-item>
           </van-grid>
         </section>
+      </section>
+      <!--标签：推荐标签 + 自定义标签合并成一张卡，并上移到分类之后、属性之前。
+          原来标签压在最底部，用户要滚过四级分类加四组属性才看得到，等于藏起来了-->
+      <section class="album-tags__card album-tags__tagcard">
+        <div class="selected-head">
+          <span class="selected-head__title">标签</span>
+          <span class="selected-head__tip">已选 {{ selectedTagIds.length + customTags.length }}/6，用户搜索时主要看这些词</span>
+        </div>
+        <div class="recommend-tags" v-if="recommendList.length">
+          <span
+              v-for="tg in recommendList"
+              :key="tg.name"
+              class="recommend-chip"
+              :class="{'recommend-chip--on': isSelected(tg.id, tg.name)}"
+              @click="selectTag(tg.id, tg.name)"
+          >{{ tg.name }}</span>
+        </div>
+        <!-- 候选为空有两种原因：满 6 个（去掉才有的选）或这个频道确实没词了（让用户自己写），文案要分开 -->
+        <p class="recommend-empty" v-else>
+          {{ selectedTagIds.length + customTags.length >= 6 ? '6 个标签都选满了，点上面的 × 可以去掉' : '暂时没有更多推荐词，直接在下面自己写一个' }}
+        </p>
+        <p class="recommend-source" v-if="!recommendFromOps">通用建议词，运营给该频道配置标签后会替换成更贴合的词</p>
+        <div class="custom-tag-row">
+          <van-field v-model="customerTag"
+                     clearable
+                     maxlength="15"
+                     spellcheck
+                     class="custom-tag-field"
+                     placeholder="没合适的？自己写一个，最多15字"
+                     @keyup.enter="addCustomerTag"/>
+          <button type="button"
+                  class="custom-tag-btn"
+                  :disabled="!customerTag || !customerTag.trim()"
+                  @click="addCustomerTag">添加
+          </button>
+        </div>
+        <div class="custom-tag-list" v-if="customTags.length">
+          <span class="custom-tag-chip"
+                v-for="(tg, index) in customTags"
+                :key="tg"
+                @click="removeCustomerTag(index)">
+            {{ tg }}<van-icon name="cross"/>
+          </span>
+        </div>
       </section>
       <!--四级属性名称-->
       <section class="album-attribute-container" v-for="(attribute) in categoryLevel4AttributeWithValues">
@@ -238,29 +266,6 @@
           </van-grid>
         </section>
       </section>
-      <!--tag名称-->
-      <section class="album-tag-container" v-if="showTags">
-        <div class="album-tag-title">
-          <span>推荐</span>
-          <div class="album-tag-more">
-            <span>已选 {{ selectedTagIds.length + customTags.length }}/6 个</span>
-          </div>
-        </div>
-        <section>
-          <van-grid :column-num="4" :border="false">
-            <van-grid-item v-for="(tg,index) in tags" :key="index">
-              <van-button
-                  :type="isSelected(tg.id) ? 'danger' : 'default'"
-                  plain
-                  class="w-full"
-                  size="mini"
-                  @click="selectTag(tg.id,tg.tagName)">
-                {{ tg.tagName }}
-              </van-button>
-            </van-grid-item>
-          </van-grid>
-        </section>
-      </section>
       <div class="album-tags__footer">
         <van-button type="primary" round block @click="confirm" :disabled="!canConfirm">确认
         </van-button>
@@ -288,6 +293,7 @@ const showLoading = ref(true);
 const {
   getCategoryByChannel,
   getTagsByCategory,
+  getTagsByChannel,
   getChildrenCategoryByChannel,
   getCategoryAttributesWithValueByCategoryId
 } = useAlbumStore();
@@ -354,6 +360,8 @@ const categoryLevel4 = ref([]);
 const selectedLevel4CategoryId = ref(null);
 // 标签相关
 const tags = ref([]);
+// 频道级推荐标签（还没选一级分类时用，字段是 ct_tag.name）
+const channelTags = ref([]);
 const showTags = ref(false);
 const showAlert = ref(false);
 const alertText = ref("");
@@ -391,6 +399,10 @@ const isSameCategory = (current: any, next: any) => String(current ?? '') === St
 onMounted(async () => {
   showLoading.value = false;
   categoryLevel1.value = await getCategoryByChannel(route.query.channelId as string, "0");
+  // 频道级推荐标签：用户还没点一级分类时也要有词可选，不能只靠通用词库
+  if (route.query.channelId) {
+    channelTags.value = await getTagsByChannel(String(route.query.channelId), 8);
+  }
   await restoreSelections();
 })
 
@@ -436,9 +448,11 @@ const restoreSelectedTagsAndAttrs = () => {
   customTags.value = [];
   const ids = tagIds.value || [];
   (tagNames.value || []).forEach((name: string, index: number) => {
-    // confirm 里标签名是「推荐标签 + 自定义标签」拼接的，前 ids.length 个能对上 id，其余按自定义处理
-    if (index < ids.length && ids[index]) {
-      selectedTagIds.value.push(ids[index]);
+    // id 串与名称串严格按位置对齐，自定义标签的 id 位是空串：
+    // 这样判断"是不是自定义标签"只看当前位有没有 id，不依赖 ids 长度前缀
+    const id = (ids[index] || "").trim();
+    if (id) {
+      selectedTagIds.value.push(id);
       selectedTagNames.value.push(name);
     } else {
       customTags.value.push(name);
@@ -572,19 +586,50 @@ const selectCategoryLevel4 = async (chooseCategoryLevel4Id: string, chooseCatego
   categoryLevel4AttributeWithValues.value = await getCategoryAttributesWithValueByCategoryId(chooseCategoryLevel4Id);
 }
 
-const isSelected = (tagId: string) => {
-  // 判断 tagId 是否在 selectedTags 中
-  return selectedTagIds.value.includes(tagId);
+// 运营还没给该分类配推荐标签时的兜底词库：
+// 标签库(ct_tag)目前是空的，直接显示空卡会让「标签」看起来像坏掉了
+const COMMON_TAGS = ['睡前', '通勤', '亲子', '放松', '助眠', '涨知识', '零基础', '经典'];
+
+/**
+ * 推荐标签列表，三级兜底：
+ * 1. 一级分类配置的运营标签（最贴合，ct_category_tag_relation）；
+ * 2. 该频道所有一级分类的标签聚合（用户常在一级分类就收手，不能因此看不到推荐词）；
+ * 3. 前端通用词库（运营完全没配时的最后兜底）。
+ * 通用词没有 id（id 为空），选中后按名称参与判重，和自定义标签走同一套逻辑。
+ */
+const recommendList = computed(() => {
+  // 已选词不再留在候选里：留着的话点它只是取消选中，用户会以为标签没生效
+  const pickedNames = new Set([...selectedTagNames.value, ...customTags.value]);
+  if (tags.value.length) {
+    return tags.value
+        .filter((tg: any) => !pickedNames.has(tg.tagName))
+        .map((tg: any) => ({id: String(tg.id), name: tg.tagName}));
+  }
+  if (channelTags.value.length) {
+    return channelTags.value
+        .filter((tg: any) => !pickedNames.has(tg.name))
+        .map((tg: any) => ({id: String(tg.id), name: tg.name}));
+  }
+  return COMMON_TAGS.filter(name => !pickedNames.has(name)).map(name => ({id: '', name}));
+});
+
+// 展示的是运营配置的标签（分类级或频道级）还是纯前端兜底词，文案要说清，不然像在怪运营没配
+const recommendFromOps = computed(() => Boolean(tags.value.length || channelTags.value.length));
+
+const isSelected = (tagId: string, tagName?: string) => {
+  // 通用标签没有 id，用名称判重；有 id 的按 id 判重
+  return tagId ? selectedTagIds.value.includes(tagId) : selectedTagNames.value.includes(tagName || '');
 }
 
 const selectTag = (tagId: string, tagName: string) => {
-  // 检查 tagId 是否已经在 selectedTags 中
-  const index = selectedTagIds.value.indexOf(tagId);
+  const index = tagId
+      ? selectedTagIds.value.indexOf(tagId)
+      : selectedTagNames.value.indexOf(tagName);
   if (index > -1) {
     // 如果存在则取消选择
     selectedTagIds.value.splice(index, 1);
     selectedTagNames.value.splice(index, 1);
-  } else if (selectedTagIds.value.length >= 6) {
+  } else if (selectedTagIds.value.length + customTags.value.length >= 6) {
     showAlert.value = true;
     alertText.value = '最多选择6个标签';
     return;
@@ -667,7 +712,8 @@ const selectedChips = computed<SelectedChip[]>(() => {
   });
   selectedTagIds.value.forEach((id: string, index: number) => {
     chips.push({
-      key: `tag-${id}`,
+      // 通用标签的 id 是空串，key 里带上位置才不会撞 key
+      key: `tag-${index}-${id}`,
       label: selectedTagNames.value[index] || String(id),
       kind: 'tag',
       value: String(id),
@@ -705,9 +751,9 @@ const removeChip = (chip: SelectedChip) => {
 };
 
 const confirm = () => {
-  // 推荐标签 + 自定义标签一起回填
+  // 推荐标签 + 自定义标签一起回填；自定义标签没有 id，补空串占位保证两个数组等长
   tagNames.value = [...selectedTagNames.value, ...customTags.value];
-  tagIds.value = selectedTagIds.value;
+  tagIds.value = [...selectedTagIds.value, ...customTags.value.map(() => "")];
   // 先清空旧数据
   attrWithVals.value = [];
   // 重新构建
@@ -844,6 +890,17 @@ const confirm = () => {
     color: var(--ac-text-placeholder);
   }
 
+  // 分类字典为空时的说明文案（频道没配分类 / 一级没配子分类）
+  .album-category-empty {
+    margin: 0.2rem 0;
+    padding: 0.55rem 0.7rem;
+    font-size: 0.6rem;
+    line-height: 1.5;
+    color: var(--ac-text-secondary, #8a94a6);
+    background: var(--ac-inset-bg, #f6f8fb);
+    border-radius: 0.4rem;
+  }
+
   // 分组标题行
   .album-category-title,
   .album-attribute-title,
@@ -906,6 +963,48 @@ const confirm = () => {
     display: flex;
     align-items: center;
     gap: 0.55rem;
+  }
+
+  // 推荐标签：横排胶囊，选中态用主色描边+浅底，和下面的分类/属性按钮区分开
+  .recommend-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0.45rem 0 0.15rem;
+  }
+
+  .recommend-chip {
+    display: inline-flex;
+    align-items: center;
+    height: 1.8rem;
+    padding: 0 0.75rem;
+    border: 1px solid #e8edf4;
+    border-radius: 999px;
+    background-color: var(--ac-inset-bg);
+    font-size: 0.65rem;
+    color: #5b6472;
+    transition: all $transition-time-fast;
+
+    &--on {
+      color: var(--ac-primary);
+      background-color: rgba(247, 91, 82, 0.09);
+      border-color: rgba(247, 91, 82, 0.45);
+      font-weight: 500;
+    }
+  }
+
+  .recommend-empty {
+    margin: 0.4rem 0 0.15rem;
+    font-size: 0.62rem;
+    line-height: 1.5;
+    color: var(--ac-text-placeholder);
+  }
+
+  .recommend-source {
+    margin: 0.1rem 0 0.25rem;
+    font-size: 0.58rem;
+    line-height: 1.5;
+    color: var(--ac-text-placeholder);
   }
 
   :deep(.custom-tag-field.van-cell) {

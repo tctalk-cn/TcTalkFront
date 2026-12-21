@@ -9,6 +9,23 @@
     </div>
 
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
+      <!-- 招商招募入口：入驻申请 / 达人专区都在这里进，关掉后 7 天内不再打扰 -->
+      <div v-if="showRecruitBanner" class="recruit-banner">
+        <div class="recruit-banner__main" @click="goRecruitApply">
+          <div class="recruit-banner__badge">招募中</div>
+          <div class="recruit-banner__text">
+            <h4>成为入驻创作者</h4>
+            <p>专属分成 · 搜推加权 · 达人标识</p>
+          </div>
+          <van-icon name="arrow" class="recruit-banner__arrow"/>
+        </div>
+        <div class="recruit-banner__actions">
+          <button type="button" class="recruit-banner__link" @click="goCreators">看看达人专区</button>
+          <button type="button" class="recruit-banner__close" aria-label="关闭招募入口" @click="closeRecruitBanner">
+            <van-icon name="cross"/>
+          </button>
+        </div>
+      </div>
       <!-- 广告位：发现页卡片 -->
       <AdSlot slot-code="home_discover_card" layout="card"/>
       <!-- 为你推荐 -->
@@ -63,10 +80,12 @@
 
 <script setup lang="ts">
 import {onMounted, ref} from "vue";
+import {useRouter} from "vue-router";
 import {showToast} from "vant";
 import AlbumCard from "@/components/common/AlbumCard.vue";
 import AdSlot from "@/components/ad/AdSlot.vue";
 import Title from "@/components/common/Title.vue";
+import {Pages} from "@/router/pages.ts";
 import type {Album, AlbumForRecallResp} from "@/models/album.ts";
 import {
   useGuessYouLikeRecommendAlbums,
@@ -77,6 +96,22 @@ import {
 import {useAudioPlayerStore} from "@/stores/audio_player_store.ts";
 
 const player = useAudioPlayerStore();
+const router = useRouter();
+
+/** 招募 banner：用户手动关闭后按 localStorage 记住，7 天内不再出现（避免每次进首页都弹） */
+const RECRUIT_BANNER_KEY = 'recruit_banner_closed_at';
+const RECRUIT_BANNER_QUIET_MS = 7 * 24 * 60 * 60 * 1000;
+const showRecruitBanner = ref(false);
+const checkRecruitBanner = () => {
+  const closedAt = Number(localStorage.getItem(RECRUIT_BANNER_KEY) || 0);
+  showRecruitBanner.value = !closedAt || Date.now() - closedAt > RECRUIT_BANNER_QUIET_MS;
+};
+const closeRecruitBanner = () => {
+  showRecruitBanner.value = false;
+  localStorage.setItem(RECRUIT_BANNER_KEY, String(Date.now()));
+};
+const goRecruitApply = () => router.push({name: Pages.recruitApply});
+const goCreators = () => router.push({name: Pages.recruitCreators});
 
 const personal = ref<AlbumForRecallResp[]>([]);
 const weekly = ref<AlbumForRecallResp[]>([]);
@@ -160,6 +195,7 @@ const onPlay = (album: AlbumForRecallResp) => {
 };
 
 onMounted(() => {
+  checkRecruitBanner();
   void loadSections();
 });
 </script>
@@ -200,6 +236,78 @@ onMounted(() => {
   &__banner-icon {
     font-size: 2rem;
     opacity: 0.35;
+  }
+
+  /* 招募 banner：与上面"发现好声音"区分开，用深色卡片，避免两个橙色块糊成一片 */
+  .recruit-banner {
+    margin-bottom: 0.6rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 0.8rem;
+    background: linear-gradient(135deg, #2f3542 0%, #4b5468 100%);
+    color: #fff;
+    box-shadow: 0 0.12rem 0.4rem rgba(47, 53, 66, 0.22);
+
+    &__main {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      cursor: pointer;
+    }
+
+    &__badge {
+      flex-shrink: 0;
+      padding: 0.1rem 0.35rem;
+      font-size: 0.6rem;
+      color: #4a2d00;
+      background: #ffb020;
+      border-radius: 0.25rem;
+    }
+
+    &__text {
+      flex: 1;
+      min-width: 0;
+
+      h4 {
+        margin: 0;
+        font-size: 0.82rem;
+        font-weight: 600;
+      }
+
+      p {
+        margin: 0.12rem 0 0;
+        font-size: 0.64rem;
+        opacity: 0.75;
+      }
+    }
+
+    &__arrow {
+      opacity: 0.6;
+    }
+
+    &__actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 0.35rem;
+    }
+
+    &__link {
+      padding: 0;
+      font-size: 0.64rem;
+      color: #ffb020;
+      background: transparent;
+      border: 0;
+      cursor: pointer;
+    }
+
+    &__close {
+      padding: 0.1rem;
+      font-size: 0.7rem;
+      color: rgba(255, 255, 255, 0.55);
+      background: transparent;
+      border: 0;
+      cursor: pointer;
+    }
   }
 
   &__section {

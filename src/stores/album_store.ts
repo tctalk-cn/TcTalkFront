@@ -44,7 +44,7 @@ import {
     useGetCategoryByChannel, useGetChildrenCategoryByChannel,
     useGetListByAttribute
 } from "@/api/category/category_api.ts";
-import {useListByCategory} from "@/api/category/tag_api.ts";
+import {useListByCategory, useListByChannel} from "@/api/category/tag_api.ts";
 import {useAlbumSimilarRecommend} from "@/api/recall/recall_for_album_api.ts";
 import {
     useChargeConfig,
@@ -121,8 +121,8 @@ export const useAlbumStore = defineStore(
         {
             state: () => ({
                 defaultAvatar: defaultAvatar,
-                tagIds: [],
-                tagNames: [],
+                tagIds: [] as string[],
+                tagNames: [] as string[],
                 attrWithVals: [] as AlbumAlbumAttributeValueCreator[],
                 albumInfo: createEmptyAlbum(),
                 draftAlbumInfo: createEmptyAlbum(),
@@ -139,6 +139,9 @@ export const useAlbumStore = defineStore(
                 resetDraftAlbum() {
                     this.draftAlbumInfo = createEmptyAlbum();
                     this.attrWithVals = [];
+                    // 标签是"按位置对齐"的两个数组，草稿重置时不清会带到下一个新建专辑
+                    this.tagIds = [];
+                    this.tagNames = [];
                 },
 
                 // 加载专辑数据
@@ -364,6 +367,11 @@ export const useAlbumStore = defineStore(
                 async getTagsByCategory(categoryId: string) {
                     const {data} = await useListByCategory(categoryId);
                     return data;
+                },
+                // 按频道聚合推荐标签：只选了频道、还没选一级分类时的兜底建议
+                async getTagsByChannel(channelId: string, limit = 8) {
+                    const {data} = await useListByChannel(channelId, limit);
+                    return data || [];
                 },
                 async getChildrenCategoryByChannel(channelId: string, parentCategoryId: string) {
                     const {data} = await useGetChildrenCategoryByChannel(channelId, parentCategoryId, 10000);

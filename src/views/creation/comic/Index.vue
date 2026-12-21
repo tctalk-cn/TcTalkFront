@@ -300,16 +300,16 @@ async function onToggleShelf(book: ComicAuthorBook) {
 async function onDelete(book: ComicAuthorBook) {
   try {
     await showConfirmDialog({
-      title: '删除作品',
-      message: `确认删除《${book.title}》？已购读者的权益会保留，但书架不再展示。`,
-      confirmButtonText: '删除',
+      title: '移入回收站',
+      message: `「${book.title}」将移入回收站，7 天内可恢复，到期后自动彻底删除。读者已购权益会保留。`,
+      confirmButtonText: '移入回收站',
     });
   } catch {
     return;
   }
   try {
     await deleteAuthorComicBook(book.id);
-    showToast('已删除');
+    showToast('已移入回收站');
     await load();
   } catch (e: any) {
     showToast(e?.message || '删除失败');

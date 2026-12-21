@@ -44,21 +44,41 @@
         <van-icon name="arrow" class="form-row__arrow"/>
       </header>
 
-      <!-- 未选分类时进标签页是空列表，先拦住并提示，别让用户对着空白页点 -->
-      <div class="form-block" @click="goTagEditor">
-        <header class="form-row">
+      <!-- 标签：搜索场景下比分类更能决定"能不能被找到"，所以单独成块，选中态直接可删 -->
+      <div class="form-block tag-block" @click="goTagEditor">
+        <header class="form-row tag-block__head">
           <span class="form-row__label">标签</span>
-          <span class="form-row__value ellipsis placeholder">
-            {{ attrWithVals && attrWithVals.length ? '' : (draftAlbumInfo.channelId ? '选择标签，让作品更易被找到' : '请先选择上方分类') }}
+          <span v-if="selectedTags.length" class="tag-block__count">已选 {{ selectedTags.length }}/6</span>
+          <span v-else class="form-row__value ellipsis placeholder">
+            选几个标签，让作品更容易被搜到
           </span>
           <van-icon name="arrow" class="form-row__arrow"/>
         </header>
-        <div class="tag-list" v-if="attrWithVals && attrWithVals.length">
-          <span class="tag-item" v-for="(attrWithVal, index) in attrWithVals" :key="index">
-            {{ attrWithVal.attributeValueName }}
+
+        <!-- 有标签：胶囊 + 就地删除，不用为了删一个标签再进一次编辑页 -->
+        <div v-if="selectedTags.length" class="tag-list">
+          <span class="tag-item" v-for="(tag, index) in selectedTags" :key="tag.key">
+            {{ tag.name }}
+            <van-icon name="cross" class="tag-item__del" @click.stop="removeTag(index)"/>
+          </span>
+          <span
+              v-if="selectedTags.length < 6"
+              class="tag-item tag-item--add"
+              @click.stop="goTagEditor"
+          >
+            <van-icon name="plus"/>添加
           </span>
         </div>
+        <p v-else class="tag-block__tip">最多 6 个，建议选「题材 + 人群 + 收听场景」这类用户真的会搜的词</p>
       </div>
+
+      <!-- 内容属性：分类带出的结构化字段（题材/流派/语言等），只读展示，点击进同一个编辑页调整 -->
+      <header v-if="selectedAttributes.length" class="form-row"
+              @click="goTagEditor">
+        <span class="form-row__label">属性</span>
+        <span class="form-row__value ellipsis">{{ selectedAttributes.join(' · ') }}</span>
+        <van-icon name="arrow" class="form-row__arrow"/>
+      </header>
 
       <header class="form-row">
         <span class="form-row__label">专辑卖点</span>
@@ -94,8 +114,11 @@
       <router-link :to='{path: "/creative/albumCreate/albumSetRemark"}' class="form-block">
         <header class="form-row">
           <span class="form-row__label">简介</span>
-          <span class="form-row__value ellipsis placeholder"
-                v-if="!draftAlbumInfo.description">前150字为外显简介部分，建议将重要信息前置</span>
+          <!-- 值区必须常驻：有内容时原来用 v-if 整块移除，flex 里没有可撑开的元素，
+               箭头就被挤到标题右边（截图里「简介 >」贴在一起），看起来像排版坏了 -->
+          <span class="form-row__value ellipsis" :class="{placeholder: !draftAlbumInfo.description}">
+            {{ draftAlbumInfo.description ? `已填写 ${draftAlbumInfo.description.length} 字` : '前150字为外显简介部分，建议将重要信息前置' }}
+          </span>
           <van-icon name="arrow" class="form-row__arrow"/>
         </header>
         <p class="remark-preview" v-if="draftAlbumInfo.description" v-html="formattedDescription"></p>
@@ -216,11 +239,16 @@
     </section>
     <loading v-if="showLoading"></loading>
     <alert-tip v-if="showAlert" @closeTip="showAlert = false" :alertText="alertText"></alert-tip>
-    <transition name="router-slid" mode="out-in">
-      <router-view></router-view>
-    </transition>
+    <!-- 子路由（专辑标题/简介/属性）的过渡容器：Vue Router 4 起 router-view 不能直接放进 transition，
+         必须用 v-slot 取到 Component 再交给 transition 包裹，否则控制台会报 "can no longer be used directly" -->
+    <router-view v-slot="{ Component }">
+      <transition name="router-slid" mode="out-in">
+        <component :is="Component"/>
+      </transition>
+    </router-view>
     <!--选择分类-->
     <van-popup v-model:show="showCategoryDialog" round position="bottom" class="category-popup"
+               close-on-click-overlay
                :style="{height:'50%'}">
       <div class="popup-header">
         <span>选择专辑分类</span>
@@ -547,8 +575,37 @@ const {
 const {
   draftAlbumInfo,
   attrWithVals,
-  albumInfo
+  albumInfo,
+  tagIds,
+  tagNames
 } = storeToRefs(useAlbumStore());
+
+// ---------------- 标签 ----------------
+// 标签在 store 里用两个「按位置对齐」的数组维护：tagIds[i] 与 tagNames[i] 是同一个标签，
+// 自定义标签没有 id，用空串占位。删除时必须同步 splice，否则后面的标签会整体错位，
+// 保存出去就变成 A 的名称配 B 的 id。
+const selectedTags = computed(() => (tagNames.value || []).map((name: string, index: number) => ({
+  key: `${index}-${name}`,
+  name,
+  id: (tagIds.value || [])[index] || '',
+})));
+
+/**
+ * 就地删除第 index 个标签（创建页直接点胶囊上的 ×，不用再进一次标签编辑页）
+ */
+const removeTag = (index: number) => {
+  if (index < 0 || index >= (tagNames.value || []).length) {
+    return;
+  }
+  tagNames.value.splice(index, 1);
+  if (index < (tagIds.value || []).length) {
+    tagIds.value.splice(index, 1);
+  }
+};
+
+// 内容属性（题材/流派/语言等）是从分类带出来的结构化字段，和自由标签不是一回事：
+// 之前把属性值塞进「标签」行展示，用户会以为标签没保存成功，这里单独一行只读展示
+const selectedAttributes = computed(() => (attrWithVals.value || []).map(item => item.attributeValueName));
 
 const route = useRoute();
 // 携带 albumId 进入即为编辑模式，复用创建页的表单
@@ -1023,8 +1080,7 @@ const selectFeeType = (option: { value: string; disabled?: boolean }) => {
   syncTrialStrategyToDraft();
   showFeePicker.value = false;
 };
-// 专辑描述的HTML文本
-const descriptionHtml = ref("");
+// 专辑描述的 HTML 预览由 formattedDescription 纯计算得出，不再单独维护一份 ref
 const router = useRouter();
 const selectChannel = (chooseChannelId: string, chooseChannelName: string) => {
   selectedChannelId.value = chooseChannelId;
@@ -1052,14 +1108,16 @@ const goTagEditor = () => {
     query: {channelId: draftAlbumInfo.value.channelId},
   });
 };
-const formattedDescription = computed(() => {
-  if (draftAlbumInfo.value.description == "") {
-    descriptionHtml.value = "编辑30字以上有机会获得新品流量扶持哦";
-  }
-  const descriptionVal = draftAlbumInfo.value.description;
-  descriptionHtml.value = descriptionVal.replace(/\n/g, '<br>');
-  return descriptionHtml.value;
-});
+/**
+ * 简介预览 HTML：换行转 <br>，供 v-html 渲染。
+ * <p>
+ * 只做纯计算，不再往外写 descriptionHtml——原来在 computed 里给 ref 赋值属于副作用，
+ * 同一个 ref 又被模板和子页面共读，取值时机不同步时会闪，且空串分支写进去的提示语
+ * 紧接着就被下一行覆盖，等于没生效。空描述由模板的 v-if 控制不渲染。
+ */
+const formattedDescription = computed(() =>
+  (draftAlbumInfo.value.description || '').replace(/\n/g, '<br>'),
+);
 // ---------------- 专辑卖点 ----------------
 /**
  * 卖点快捷短语：多数创作者卡在「不知道写什么」，
@@ -1222,6 +1280,9 @@ const create = async () => {
   albumCreate.original = draftAlbumInfo.value.original;
   albumCreate.intellectualPromise = draftAlbumInfo.value.intellectualPromise;
   albumCreate.attributeValues = attrWithVals.value;
+  // 标签按位置对齐后拼成逗号串提交，后端会再归一化一次（去重/限 6 个/单名 15 字）
+  albumCreate.tagIds = (tagIds.value || []).join(',');
+  albumCreate.tagNames = (tagNames.value || []).join(',');
   // 团队邀请制下，accepted 成员已由弹窗同步到 draftAlbumInfo.creatorTeamMemberIds
   syncTeamToDraft();
   albumCreate.creatorTeamMemberIds = draftAlbumInfo.value.creatorTeamMemberIds;
@@ -1261,6 +1322,8 @@ const create = async () => {
       trialSeconds: 0,
       trialRule: draft.trialRule,
       attributeValues: attrWithVals.value,
+      tagIds: (tagIds.value || []).join(','),
+      tagNames: (tagNames.value || []).join(','),
       creatorTeamMemberIds: draft.creatorTeamMemberIds,
     } as Album;
     try {
@@ -1270,7 +1333,9 @@ const create = async () => {
       showToast(e?.message || "保存失败，请稍后重试");
       return;
     }
-    showToast("保存成功");
+    // 驳回后修改重提：后端会把它重新放回待审，文案要说清"已送审"，否则作者以为只是改了资料
+    const resubmitted = Number(albumInfo.value?.auditStatus) === 2;
+    showToast(resubmitted ? "已重新提交审核" : "保存成功");
     await router.push({name: Pages.myAlbum, replace: true});
     return;
   }
@@ -1348,6 +1413,11 @@ const loadAlbumForEdit = async () => {
     }
     attrWithVals.value = info.attributeValues ?? [];
     draftAlbumInfo.value.attributeValues = attrWithVals.value;
+    // 标签回填：后端的 id 串允许留空位（自定义标签），这里按名称个数重建对齐关系
+    const tagNameList = (info.tagNames || "").split(",").map(name => name.trim()).filter(name => name);
+    const tagIdParts = (info.tagIds || "").split(",");
+    tagNames.value = tagNameList;
+    tagIds.value = tagNameList.map((_, index) => (tagIdParts[index] || "").trim());
     // 创作团队走独立实体 + 邀请制，打开「创作团队」弹窗时再 ensureTeam 懒加载，这里不预取
     if (info.coverUrl) {
       fileList.value = [{
@@ -1606,8 +1676,13 @@ const onChange = (val: boolean) => {
     min-height: 2.4rem;
     padding: 0.55rem 0;
 
-    &:not(:last-child) {
-      border-bottom: 1px solid var(--hairline);
+    // 分隔线只在相邻两行之间出现。原来写 :not(:last-child) 会给「最后一个 form-row」
+    // 也画下边框——而「简介」「专辑卖点」「标签」这类卡片里，标题行下面是预览/输入块
+    // 而不是另一行，于是标题底下多出一条贯穿全卡的线，把标题和内容割开（截图里那条线）
+    // 注意：这里必须写 `+ .form-row` 而不是 `& + &`，后者会展开成
+    // `.album-create .form-row + .album-create .form-row`（多插一层祖先），永远匹配不上
+    + .form-row {
+      border-top: 1px solid var(--hairline);
     }
 
     &__label {
@@ -1636,6 +1711,9 @@ const onChange = (val: boolean) => {
 
     &__arrow {
       flex-shrink: 0;
+      // 兜底把箭头钉在行末：历史上「简介」行有内容时把值区整块移除了，
+      // 没有 flex:1 的元素撑开，箭头就贴到标题右边。这里不依赖值区是否存在
+      margin-left: auto;
       color: #c2c9d4;
 
       &--plus {
@@ -1662,12 +1740,50 @@ const onChange = (val: boolean) => {
   }
 
   .tag-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
     padding: 0.22rem 0.6rem;
     border-radius: 999px;
     font-size: $font-size-xs;
     color: var(--ac-primary);
     background-color: rgba(247, 91, 82, 0.08);
     border: 1px solid rgba(247, 91, 82, 0.22);
+
+    // 胶囊上的 × ：点一下就地删除，命中区放大到 0.9rem 才好点
+    &__del {
+      font-size: 0.6rem;
+      color: rgba(247, 91, 82, 0.75);
+      padding: 0.05rem;
+    }
+
+    // 「+ 添加」用虚线弱化，避免和已选标签抢注意力
+    &--add {
+      color: #7c8492;
+      background-color: transparent;
+      border-style: dashed;
+      border-color: #d9e0ea;
+    }
+  }
+
+  .tag-block {
+    &__head {
+      align-items: center;
+    }
+
+    &__count {
+      margin-left: auto;
+      font-size: $font-size-xs;
+      color: var(--ac-primary);
+    }
+
+    &__tip {
+      margin: 0;
+      padding: 0 0 0.6rem;
+      font-size: 0.62rem;
+      line-height: 1.5;
+      color: var(--ac-text-placeholder, #b0b7c3);
+    }
   }
 
   .remark-preview {

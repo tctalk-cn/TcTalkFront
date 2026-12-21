@@ -121,7 +121,7 @@
             round
             class="refund-btn"
             @click="$emit('refund', order)"
-        >申请退款
+        >{{ isVipOrder ? '退款 / 取消会员' : '申请退款' }}
         </van-button>
         <van-button
             v-if="showAfterSaleBtn"
@@ -425,7 +425,12 @@ const showRefundTip = computed(() => [
 const statusTimeText = computed(() => {
   const {orderStatus, paymentStatus, paymentTime, updateTime} = props.order;
 
-  if (refundStatus.value === REFUND_STATUS_REFUNDING) return "退款申请已提交，等待商家处理";
+  // 会员退款由平台客服处理（没有商家），且退款成功会立即收回权益，文案要和普通商品区分
+  if (refundStatus.value === REFUND_STATUS_REFUNDING) {
+    return isVipOrder.value
+        ? "退款申请已提交，平台客服处理中（通过后会员权益立即失效）"
+        : "退款申请已提交，平台客服处理中";
+  }
   if (refundStatus.value === REFUND_STATUS_FAILED) return "退款处理失败，请联系客服";
   if (refundStatus.value === REFUND_STATUS_REFUNDED) return "退款已按原路退回";
 
@@ -489,6 +494,14 @@ const showDetailBtn = computed(() => true);
  * 按钮文案和后续弹层要与这个口径一致，避免让用户以为自己能一键退。
  */
 const isRewardOrder = computed(() => props.order.orderType === 'CONTENT_REWARD');
+
+/**
+ * 会员类订单（购买会员 / 会员续费）。
+ * 存量数据里 order_type 有 VIP、MEMBERSHIP_OPEN、MEMBERSHIP_RENEW 三种写法，统一识别。
+ * 会员没有"商家"，退款由平台客服处理，且退款成功会立即终止权益，所以按钮与提示都要单独措辞。
+ */
+const isVipOrder = computed(() => ['VIP', 'MEMBERSHIP_OPEN', 'MEMBERSHIP_RENEW']
+    .includes(String(props.order.orderType || '').toUpperCase()));
 
 // 申请退款：已支付成功、且没有进行中/已完成的退款
 const showRefundBtn = computed(() => {

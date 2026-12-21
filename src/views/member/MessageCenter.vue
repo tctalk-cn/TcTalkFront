@@ -65,6 +65,7 @@ const PAGE_SIZE = 20;
 const iconOf = (type: string) => {
   if (type === MESSAGE_TYPE.TEAM_INVITE) return "friends-o";
   if (type === MESSAGE_TYPE.CONTENT_AUDIT) return "certificate";
+  if (type === MESSAGE_TYPE.CS_EVAL) return "comment-o";
   return "volume-o";
 };
 

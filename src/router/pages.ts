@@ -132,8 +132,12 @@ export const Pages = {
     myVotes:'myVotes',
     messageCenter:'messageCenter',
     messageDetail:'messageDetail',
+    // 客服服务评价（从消息中心「评价问卷」进入，参数 sessionId）
+    serviceEval:'serviceEval',
     teamInvitations:'teamInvitations',
     welfareCenter:'welfareCenter',
+    // 领券中心（平台券墙：新人券/通用券/品类券/活动券，自助领取）
+    couponCenter:'couponCenter',
     // 会员中心运营板块：能力加油站 / 同辰公益 / 社区中心
     capabilityStation:'capabilityStation',
     charityCenter:'charityCenter',
@@ -153,6 +157,7 @@ export const Pages = {
     watchLater:'watchLater',
     points:'points',
     benefit:'benefit',
+    benefitAlbums:'benefitAlbums',
     balance:'balance',
     // 我的-钱包（余额 + 积分聚合入口，下钻到 /balance、/points）
     wallet:'wallet',
@@ -165,4 +170,10 @@ export const Pages = {
     myLikesDetail:'myLikesDetail',
     myFollowingList:'myFollowingList',
     myFansList:'myFansList',
+    // 创作中心-回收站（已删除的作品 / 专辑，7 天内可恢复）
+    recycleBin:'recycleBin',
+    // 招商入驻-我的入驻申请（未申请表单 / 审核中时间轴 / 已入驻权益卡）
+    recruitApply:'recruitApply',
+    // 招商入驻-达人专区（入驻创作者列表）
+    recruitCreators:'recruitCreators',
 }

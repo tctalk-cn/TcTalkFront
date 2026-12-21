@@ -40,9 +40,11 @@
 
         <!-- 未解锁：盖住播放器并给出去开通的入口，避免出现一个"点了没反应"的黑屏 -->
         <div v-if="isLocked" class="locked-mask">
-          <van-icon name="lock" size="26"/>
+          <van-icon :name="lockPayable ? 'lock' : 'warning-o'" size="26"/>
           <p class="locked-mask__text">{{ lockedText }}</p>
-          <button type="button" class="locked-mask__btn" @click="showPaywall = true">去开通</button>
+          <button v-if="lockPayable" type="button" class="locked-mask__btn" @click="showPaywall = true">去开通</button>
+          <!-- 不是付费原因（专辑已删除/地址不可用）时不给开通入口，避免把作者引到付费流程 -->
+          <button v-else type="button" class="locked-mask__btn" @click="goBackToAlbum">返回专辑</button>
         </div>
 
         <!-- 详情态：播放器上常驻「评论」按钮，点开直接写评论，不用滑到底部 -->
@@ -328,9 +330,19 @@ const immersive = ref(true);
 const playAuth = ref<AlbumPlayAuth | null>(null)
 const showPaywall = ref(false)
 const isLocked = computed(() => playAuth.value?.authType === 'DENY')
-const lockedText = computed(() => (playAuth.value?.feeType === 'PAID'
+/**
+ * 是否真的"要付费才能听"。
+ * DENY 也可能来自内容本身不可播（所属专辑已删除、地址不可用），那种情况给"去开通"就是误导，
+ * 作者会以为自己的作品被收费墙拦了，所以用后端 payable 明确区分。
+ */
+const lockPayable = computed(() => playAuth.value?.payable !== false)
+const lockedText = computed(() => {
+  // 非付费原因：直接用后端给的真实原因，不再套"会员专享"的话术
+  if (!lockPayable.value) return playAuth.value?.reason || '内容暂不可播放'
+  return playAuth.value?.feeType === 'PAID'
     ? '本视频为付费内容，开通会员或购买本专辑后可观看'
-    : '本视频为会员专享内容，开通会员后可观看'))
+    : '本视频为会员专享内容，开通会员后可观看'
+})
 
 const loadPlayAuth = async (id: string) => {
   playAuth.value = null
@@ -426,6 +438,22 @@ const loadDetail = async () => {
     mediaUnavailable.value = true;
     // 退回普通态，否则沉浸全屏会把顶栏和空态一起藏掉
     immersive.value = false;
+    return;
+  }
+
+  // 类型纠偏：本页只服务视频作品。入口（历史/分享/老快照）可能把音频跳到这里，
+  // 那会用一个没有画面的视频元素去播 mp3，作者看到的就是"音频变成了视频"。
+  // 这里拿到真实类型后立刻换到音频详情，并把真实作者ID补进 query，刷新/转发都不再缺参。
+  if (Number(mediaData.value.mediaType) === 1) {
+    router.replace({
+      path: '/sound/audioDetail',
+      query: {
+        mediaId: mediaId.value,
+        albumId: String(mediaData.value.albumId || albumId.value || ''),
+        creatorMemberId: String(mediaData.value.creatorMemberId || routeCreatorMemberId.value || ''),
+      },
+    });
+    loading.value = false;
     return;
   }
 

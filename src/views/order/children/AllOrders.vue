@@ -424,6 +424,9 @@ const handleRefundSubmit = async (payload: {
     return;
   }
   const isReward = refundOrder.value.orderType === "CONTENT_REWARD";
+  // 会员单没有商家，退款由平台客服处理，且审核通过后会员权益立即失效
+  const isVip = ['VIP', 'MEMBERSHIP_OPEN', 'MEMBERSHIP_RENEW']
+      .includes(String(refundOrder.value.orderType || "").toUpperCase());
   refundLoading.value = true;
   try {
     const res = await applyRefund(refundOrder.value.id, refundOrder.value.orderNo, payload);
@@ -432,7 +435,12 @@ const handleRefundSubmit = async (payload: {
       return;
     }
     // 打赏申诉只是提交材料，审核结论以售后详情为准，文案不能承诺"等待商家处理"
-    showToast(isReward ? "申诉已提交，平台将在 1-3 个工作日内审核" : "退款申请已提交，等待商家处理");
+    // 会员同样没有商家：平台客服审核通过后订阅立即终止，提示要说清后果
+    showToast(isReward
+        ? "申诉已提交，平台将在 1-3 个工作日内审核"
+        : isVip
+            ? "退款申请已提交，平台客服审核通过后会员权益立即失效"
+            : "退款申请已提交，平台客服处理中");
     // 打赏申诉：记一笔，单笔不允许重复申诉，同时占用月度额度（规则见 utils/reward_appeal.ts）
     if (isReward) {
       markAppealed(refundOrder.value.orderNo);

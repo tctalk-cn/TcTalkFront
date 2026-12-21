@@ -78,6 +78,51 @@ export async function useDeleteAlbum(albumId: string) {
     }>("/creation_api/album/delete", {albumId: albumId});
 }
 
+/**
+ * 删除专辑前的预览：专辑标题 + 专辑下作品数。
+ * 用于二次确认里讲清「删专辑会连带作品一起进回收站」，避免用户以为只删了壳子。
+ */
+export async function useAlbumDeletePreview(albumId: string | number) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: { title?: string, worksCount?: number | string },
+    }>("/creation_api/album/delete/preview", {albumId: albumId});
+}
+
+/**
+ * 专辑回收站列表（作者本人已删除的专辑，含 deleteTime）
+ */
+export async function useAlbumRecycleList(pageNum = 1, pageSize = 20) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: Album[],
+    }>("/creation_api/album/recycle/list", {pageNum: pageNum, pageSize: pageSize});
+}
+
+/**
+ * 从回收站恢复专辑（连带恢复专辑下的作品）
+ */
+export async function useRestoreRecycleAlbum(albumId: string | number) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: boolean,
+    }>("/creation_api/album/recycle/restore?albumId=" + albumId);
+}
+
+/**
+ * 在回收站里立即彻底删除专辑（不可恢复）
+ */
+export async function usePurgeRecycleAlbum(albumId: string | number) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: Record<string, unknown>,
+    }>("/creation_api/album/recycle/purge?albumId=" + albumId);
+}
+
 export async function useApplyCompleted(albumId: string) {
     return await http.get<{
         code: number,

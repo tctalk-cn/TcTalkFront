@@ -153,8 +153,9 @@ const onShare = async (item: MediaData) => {
 const onDelete = async (item: MediaData) => {
   try {
     await showConfirmDialog({
-      title: '删除作品',
-      message: `确定删除「${item.title || '未命名作品'}」吗？删除后不可恢复。`,
+      title: '移入回收站',
+      message: `「${item.title || '未命名作品'}」将移入回收站，7 天内可恢复，到期后自动彻底删除。`,
+      confirmButtonText: '移入回收站',
       confirmButtonColor: '#ee5b3f',
     })
   } catch (e) {
@@ -162,7 +163,8 @@ const onDelete = async (item: MediaData) => {
   }
   try {
     await useDeleteMediaById(String(item.id))
-    showToast('已删除')
+    showToast('已移入回收站')
+    // 先本地移除：作者看到的列表应立刻少一条，不必等重新拉分页
     list.value = list.value.filter((row) => row.id !== item.id)
   } catch (e) {
     showToast('删除失败，请稍后重试')

@@ -74,6 +74,7 @@ const typeText = computed(() => {
   const t = message.value?.type;
   if (t === MESSAGE_TYPE.TEAM_INVITE) return "团队邀请";
   if (t === MESSAGE_TYPE.CONTENT_AUDIT) return "审核结果";
+  if (t === MESSAGE_TYPE.CS_EVAL) return "服务评价";
   return "系统通知";
 });
 
@@ -81,6 +82,7 @@ const tagClass = computed(() => {
   const t = message.value?.type;
   if (t === MESSAGE_TYPE.TEAM_INVITE) return "invite";
   if (t === MESSAGE_TYPE.CONTENT_AUDIT) return "audit";
+  if (t === MESSAGE_TYPE.CS_EVAL) return "eval";
   return "system";
 });
 
@@ -159,10 +161,20 @@ const actionPath = computed(() => {
       ? `/creative/center/myAlbum?focusAlbumId=${auditAlbumId.value}`
       : "/creative/center/myAlbum";
   }
+  // 客服评价问卷：extJson.sessionId 是评价的唯一凭据，缺了就没法评（bizId 同值，兜底用）
+  if (t === MESSAGE_TYPE.CS_EVAL) {
+    const sid = ext.value?.sessionId || message.value?.bizId;
+    return sid ? `/serviceEval?sessionId=${encodeURIComponent(String(sid))}` : "";
+  }
   return "";
 });
 
-const actionText = computed(() => (message.value?.type === MESSAGE_TYPE.TEAM_INVITE ? "去处理邀请" : "去我的专辑处理"));
+const actionText = computed(() => {
+  const t = message.value?.type;
+  if (t === MESSAGE_TYPE.TEAM_INVITE) return "去处理邀请";
+  if (t === MESSAGE_TYPE.CS_EVAL) return "去评价本次服务";
+  return "去我的专辑处理";
+});
 
 // 消息解析出来后立刻回查专辑状态；直接贴链接进入、缓存命中两种情况都能覆盖
 watch(auditAlbumId, (id) => {
@@ -290,6 +302,12 @@ if (!id) {
     &--audit {
       color: #1f7ae0;
       background: #e9f2ff;
+    }
+
+    /* 服务评价：用暖色区分「要你做一件事」的消息，与纯通知区分开 */
+    &--eval {
+      color: #d9432c;
+      background: #ffede8;
     }
 
     &--system {

@@ -10,7 +10,7 @@
         <span>¥</span>{{ money(summary.balance) }}
       </p>
       <p class="balance-hero__hint">
-        累计充值 ¥{{ money(summary.totalRecharge) }} · 累计消费 ¥{{ money(summary.totalConsume) }}
+        累计充值 ¥{{ money(summary.totalRecharge) }} · 余额支出 ¥{{ money(summary.totalConsume) }}
       </p>
       <div class="balance-hero__actions">
         <button type="button" class="is-primary" @click="openRecharge">立即充值</button>
@@ -22,7 +22,7 @@
     <section class="stat-card">
       <div class="stat-card__head">
         <h3>交易概览</h3>
-        <span>{{ hasStatData ? '数据来自会员交易统计' : '暂无统计数据' }}</span>
+        <span>{{ hasStatData ? '含余额与第三方渠道实付，充值不计入消费' : '暂无统计数据' }}</span>
       </div>
       <div class="stat-grid">
         <div class="stat-item">
@@ -430,8 +430,12 @@ const onRecharge = async () => {
 onMounted(async () => {
   await Promise.all([fetchSummary(), fetchStats()])
   reloadFlows()
-  // 钱包页的「立即充值」带 ?recharge=1 过来，直接展开充值弹层，省去用户二次点击
+  // 钱包页的「立即充值」带 ?recharge=1 过来，直接展开充值弹层，省去用户二次点击。
+  // 这个参数是一次性指令：打开弹层后立刻从地址栏抹掉，否则用户刷新或从历史回退进来会一直被弹充值窗。
   if (String(route.query.recharge || '') === '1') {
+    const rest = {...route.query}
+    delete rest.recharge
+    router.replace({path: route.path, query: rest})
     openRecharge()
   }
 })

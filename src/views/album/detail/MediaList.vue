@@ -3,8 +3,8 @@
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
       <div class="media-list-header">
         <div class="media-list-header__left">
-          <span class="media-list-header__title">视频列表</span>
-          <span class="media-list-header__count">共 {{ totalCount }} 个视频</span>
+          <span class="media-list-header__title">作品列表</span>
+          <span class="media-list-header__count">共 {{ totalCount }} 集</span>
         </div>
         <button type="button" class="media-list-header__sort" @click="toggleSortOrder">
           <van-icon :name="isAscending ? 'ascending' : 'descending'"/>
@@ -89,7 +89,9 @@ const loadMediaData = async (type = 'refresh') => {
     loading.value = false;
   }
 
-  const medias = await listMediaByAlbum(route.query.albumId as string, searchParam.beginMediaId, searchParam.pageSize, 0);
+  // 传 null 表示不过滤媒体类型：专辑里既有视频也有音频（有声专辑全是音频），
+  // 之前写死 0（视频）会让音频专辑一直显示"共 0 集"、列表空白
+  const medias = await listMediaByAlbum(route.query.albumId as string, searchParam.beginMediaId, searchParam.pageSize, null as any);
   const list = medias?.list || [];
   if (list.length > 0) {
     if (type === 'refresh') {

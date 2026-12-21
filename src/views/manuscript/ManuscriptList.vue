@@ -2,8 +2,9 @@
   <div class="manuscript-page" :class="{'is-managing': managing}">
     <HeaderTop go-back="true" head-title="稿件管理" go-back-url="/member">
       <template #actions>
-        <!-- 管理态：切换批量选择；退出管理态时清空已选，避免残留选中项误删 -->
-        <button type="button" class="header-action" @click="toggleManage">
+        <!-- 管理态：切换批量选择；退出管理态时清空已选，避免残留选中项误删。
+             文字按钮走 header-pill，和右侧圆形「+」保持同高同底，否则一高一低很不协调 -->
+        <button type="button" class="header-pill" @click="toggleManage">
           {{ managing ? '完成' : '管理' }}
         </button>
         <van-icon name="add-o" @click="goPublish"/>
@@ -104,8 +105,13 @@
                   <h3 class="manuscript-card__title" @click.stop="openItem(item)">{{ item.title || '未命名稿件' }}</h3>
                   <span
                       class="manuscript-card__status"
-                      :class="statusClass(item.status)"
-                  >{{ statusText(item.status) }}</span>
+                      :class="statusClass(item)"
+                  >{{ statusText(item) }}</span>
+                  <!-- 删除这类不可恢复操作收进「…」，卡片上只留高频动作，避免滑列表时误触 -->
+                  <button v-if="!managing" type="button" class="manuscript-card__more"
+                          aria-label="更多操作" @click.stop="openMore(item)">
+                    <IconPark :icon="More" :size="15"/>
+                  </button>
                 </div>
 
                 <div class="manuscript-card__meta">
@@ -132,23 +138,21 @@
                   </span>
                 </div>
 
-                <!-- 管理态隐藏单条操作，避免和批量删除混在一起误触 -->
+                <!-- 管理态隐藏单条操作，避免和批量删除混在一起误触。
+                     已发布作品不再给「继续编辑」：内容一改就要重审，作者在列表里通常只想看数据、
+                     调可见性或者下线，编辑入口回到发布页反而容易误触 -->
                 <div v-if="!managing" class="manuscript-card__actions">
                   <button v-if="isPublished(item)" type="button"
                           class="manuscript-card__action manuscript-card__action--primary"
                           @click.stop="goPlay(item)">查看
                   </button>
-                  <!-- 三态统一继续编辑：带 manuscriptId 回上传页，发布时更新同一条数据 -->
-                  <button type="button"
-                          class="manuscript-card__action"
-                          :class="{'manuscript-card__action--primary': !isPublished(item)}"
-                          @click.stop="goEdit(item)">继续编辑
-                  </button>
                   <button v-if="isPublished(item)" type="button" class="manuscript-card__action"
                           @click.stop="onShare(item)">分享
                   </button>
-                  <button type="button" class="manuscript-card__action manuscript-card__action--danger"
-                          @click.stop="onDelete(item)">删除
+                  <!-- 三态未发布（草稿/上传中）继续编辑：带 manuscriptId 回上传页，发布时更新同一条数据 -->
+                  <button v-else type="button"
+                          class="manuscript-card__action manuscript-card__action--primary"
+                          @click.stop="goEdit(item)">继续编辑
                   </button>
                 </div>
               </div>
@@ -187,6 +191,42 @@
         close-on-click-action
         @select="onPublishSelect"
     />
+
+    <!-- 单条「…」菜单：已发布的收「可见性 / 下线 / 删除」，未发布的只有删除 -->
+    <van-action-sheet
+        v-model:show="showMore"
+        :title="moreItem?.title || '稿件操作'"
+        :actions="moreActions"
+        cancel-text="取消"
+        close-on-click-action
+        @select="onMoreSelect"
+    />
+
+    <!-- 可见范围面板：公开 / 仅自己 / 仅好友；下线就是这里的「仅自己可见」 -->
+    <van-action-sheet
+        v-model:show="showVisibility"
+        :title="visibilityItem?.title || '修改可见性'"
+        cancel-text="取消"
+        close-on-click-action
+    >
+      <div class="visibility-panel">
+        <button
+            v-for="opt in VISIBILITY_OPTIONS"
+            :key="opt.value"
+            type="button"
+            class="visibility-item"
+            :class="{'is-active': currentPermissions === opt.value}"
+            @click="onVisibilitySelect(opt.value)"
+        >
+          <span class="visibility-item__text">
+            <b>{{ opt.label }}</b>
+            <i>{{ opt.desc }}</i>
+          </span>
+          <van-icon v-if="currentPermissions === opt.value" name="success" class="visibility-item__check"/>
+        </button>
+        <p v-if="visibilityLoading" class="visibility-hint">正在读取当前可见范围…</p>
+      </div>
+    </van-action-sheet>
   </div>
 </template>
 
@@ -194,17 +234,19 @@
 import {computed, onMounted, onUnmounted, reactive, ref, watch} from 'vue'
 import {showConfirmDialog, showToast} from 'vant'
 import {useRoute, useRouter} from 'vue-router'
-import {Comment, Like, Play} from '@icon-park/vue-next'
+import {Comment, Like, More, Play} from '@icon-park/vue-next'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import IconPark from '@/components/common/IconPark.vue'
 import {
   useBatchDeleteMemberManuscript,
   useDeleteMemberManuscript,
   useLoadMemberManuscript,
+  useMediaAuditStatusByIds,
   useQueryMemberManuscriptStat,
   MANUSCRIPT_STATUS,
 } from '@/api/creation/media_api.ts'
 import type {ManuscriptSort, MemberManuscript, MemberManuscriptStat} from '@/api/creation/media_api.ts'
+import {useQueryMediaById, useUpdateMediaVisibility} from '@/api/creation/video_api.ts'
 import {useNumberFormat} from '@/utils/number.ts'
 import {formatDate} from '@/utils/date.ts'
 
@@ -265,10 +307,11 @@ const sortOptions: Array<{ label: string; value: ManuscriptSort }> = [
     {label: '点赞最多', value: 'praise'},
 ]
 
-/** 状态筛选口径与后端一致；未发布的两态也要能进列表继续编辑 */
+/** 状态筛选口径与后端一致；未发布的两态也要能进列表继续编辑，"审核中"由后端按作品审核态折算 */
 const statusOptions: Array<{ label: string; value: 'all' | number }> = [
     {label: '全部', value: 'all'},
     {label: '已发布', value: MANUSCRIPT_STATUS.published},
+    {label: '审核中', value: MANUSCRIPT_STATUS.auditing},
     {label: '草稿', value: MANUSCRIPT_STATUS.draft},
     {label: '上传中', value: MANUSCRIPT_STATUS.uploading},
 ]
@@ -324,17 +367,150 @@ let reqSeq = 0
 
 const isPublished = (item: MemberManuscript) => Number(item.status) === MANUSCRIPT_STATUS.published
 
-/** 三态文案：未发布的两态给明确提示，避免用户以为数据丢了 */
-const statusText = (status?: number) => {
-    if (Number(status) === MANUSCRIPT_STATUS.draft) return '草稿'
-    if (Number(status) === MANUSCRIPT_STATUS.uploading) return '上传中'
-    return '已发布'
+/**
+ * 作品ID -> 可见范围（0-公开 / 1-仅自己可见 / 2-仅好友可见）。
+ *
+ * 稿件列表接口只回发布态、不回 permissions，这里只缓存"进过面板或改过的"那几条；
+ * 没缓存过的按公开展示，需要精确值时才按作品ID补查（见 syncCurrentPermissions）。
+ */
+const permissionMap = ref<Record<string, number>>({})
+
+/** 已发布但被设为仅自己可见 = 下线；草稿/上传中本来就不对外，不算下线 */
+const isOffline = (item: MemberManuscript) => isPublished(item)
+    && permissionMap.value[String(item.mediaId ?? '')] === 1
+
+/** 作品机审状态，对应 crms_media.audit_status（0-未审；1-机审通过；2-驳回转人工复审；3-审核中） */
+const MEDIA_AUDIT_STATUS = {
+    pass: 1,
+    pendingManual: 2,
+    auditing: 3,
+} as const
+
+// 作品ID -> 机审状态。稿件表只记发布/草稿/上传中，审核进度要以创作中心作品为准
+const auditStatusMap = ref<Record<string, number>>({})
+
+/**
+ * 审核态轮询：作品发布后要等机审（几十秒级）出结论，列表不能一直停在"审核中"让作者手动刷。
+ * 只有在列表里确实存在"审核中/复审中"的稿件时才轮询，全部出结果就自动停，避免空转打接口。
+ */
+const AUDIT_POLL_MS = 8000
+let auditTimer: ReturnType<typeof setInterval> | null = null
+
+/** 本页在等审核结果的稿件ID（只查已发布且还没定的） */
+const pendingAuditIds = () => {
+    const ids = visibleList.value
+        .map((item) => {
+            const state = manuscriptState(item)
+            if (state !== 'auditing' && state !== 'reviewing') return ''
+            return String(item.mediaId ?? '')
+        })
+        .filter((id) => id && id !== '0')
+    return Array.from(new Set(ids))
 }
 
+/** 强制重查审核态：先清缓存再请求，否则 syncAuditStatus 会认为"查过了"直接跳过 */
+const refreshPendingAudit = async () => {
+    const ids = pendingAuditIds()
+    if (!ids.length) {
+        stopAuditPolling()
+        return
+    }
+    const next = {...auditStatusMap.value}
+    ids.forEach((id) => {
+        delete next[id]
+    })
+    auditStatusMap.value = next
+    await syncAuditStatus(visibleList.value)
+    if (!pendingAuditIds().length) {
+        stopAuditPolling()
+    }
+}
+
+const startAuditPolling = () => {
+    if (auditTimer) return
+    auditTimer = setInterval(() => {
+        void refreshPendingAudit()
+    }, AUDIT_POLL_MS)
+}
+
+const stopAuditPolling = () => {
+    if (auditTimer) {
+        clearInterval(auditTimer)
+        auditTimer = null
+    }
+}
+
+// 列表里出现待审稿件就开始轮询，审完自动停
+watch(
+    () => pendingAuditIds().join(','),
+    (ids) => {
+        if (ids) {
+            startAuditPolling()
+        } else {
+            stopAuditPolling()
+        }
+    },
+)
+
+/**
+ * 批量补齐列表里已发布稿件的机审状态。
+ *
+ * 发布后作品先进入"审核中"，机审通过才算真正上架，机审驳回转人工复审，
+ * 所以稿件 status=1 时不能直接说"已发布"。只查还没查过的作品ID，翻页不会重复打接口。
+ * 失败不提示：审核态只影响标签文案，退回"已发布"展示即可，不能打断列表。
+ */
+const syncAuditStatus = async (rows: MemberManuscript[]) => {
+    const pendingIds = rows
+        .filter((item) => Number(item.status) === MANUSCRIPT_STATUS.published)
+        .map((item) => String(item.mediaId ?? ''))
+        .filter((id) => id && id !== '0' && auditStatusMap.value[id] === undefined)
+    const ids = Array.from(new Set(pendingIds))
+    if (!ids.length) return
+    try {
+        const res = await useMediaAuditStatusByIds(ids)
+        const data = res?.data ?? {}
+        const next = {...auditStatusMap.value}
+        Object.keys(data).forEach((id) => {
+            next[id] = Number(data[id])
+        })
+        auditStatusMap.value = next
+    } catch (e) {
+        // 静默兜底：拿不到审核态时仍按已发布展示
+    }
+}
+
+/** 稿件展示状态：草稿 / 上传中 / 审核中 / 复审中 / 已发布 */
+const manuscriptState = (item: MemberManuscript): 'draft' | 'uploading' | 'auditing' | 'reviewing' | 'published' => {
+    if (Number(item.status) === MANUSCRIPT_STATUS.draft) return 'draft'
+    if (Number(item.status) === MANUSCRIPT_STATUS.uploading) return 'uploading'
+    const mediaId = String(item.mediaId ?? '')
+    const auditStatus = mediaId ? auditStatusMap.value[mediaId] : undefined
+    if (auditStatus === MEDIA_AUDIT_STATUS.auditing) return 'auditing'
+    // 机审驳回待人工复审：内容还没放行，对作者同样是"等审核"，只是等的是人工
+    if (auditStatus === MEDIA_AUDIT_STATUS.pendingManual) return 'reviewing'
+    // auditStatus=0 是改造前的历史作品、查不到作品时都按已发布，避免老数据永远显示审核中
+    return 'published'
+}
+
+const STATE_TEXT: Record<ReturnType<typeof manuscriptState>, string> = {
+    draft: '草稿',
+    uploading: '上传中',
+    auditing: '审核中',
+    reviewing: '复审中',
+    published: '已发布',
+}
+
+/** 状态文案：已发布也要看作品机审进度，审完之前不能说已发布；被下线（仅自己可见）单独标一档 */
+const statusText = (item: MemberManuscript) => isOffline(item) ? '已下线' : STATE_TEXT[manuscriptState(item)]
+
 /** 给状态标签加样式类，颜色只做辅助区分，文字仍然可读 */
-const statusClass = (status?: number) => {
-    if (Number(status) === MANUSCRIPT_STATUS.draft) return 'is-draft'
-    if (Number(status) === MANUSCRIPT_STATUS.uploading) return 'is-uploading'
+const statusClass = (item: MemberManuscript) => {
+    if (isOffline(item)) return 'is-offline'
+    const state = manuscriptState(item)
+    if (state === 'draft') return 'is-draft'
+    if (state === 'uploading') return 'is-uploading'
+    if (state === 'auditing') return 'is-auditing'
+    if (state === 'reviewing') return 'is-reviewing'
     return ''
 }
 
@@ -383,6 +559,8 @@ const loadType = async (mediaType: number, reset = false, seq = reqSeq) => {
         }
         const rows = res?.data ?? []
         state.list = reset ? rows : state.list.concat(rows)
+        // 补查本页已发布作品的机审状态：审核没通过的稿件不能显示成"已发布"
+        void syncAuditStatus(rows)
         if (isRankSort.value) {
             state.offset = state.list.length
         } else if (rows.length) {
@@ -419,6 +597,8 @@ const reload = async () => {
     }
     reqSeq += 1
     selectedIds.value = []
+    // 审核态缓存一起清掉：下拉刷新的目的就是看最新进度，命中旧缓存等于没刷
+    auditStatusMap.value = {}
     listLoading.value = true
     try {
         await loadScope(true)
@@ -501,12 +681,13 @@ onMounted(async () => {
     await loadStat()
 })
 
-// 组件卸载时清掉防抖定时器，避免离开页面后仍发请求
+// 组件卸载时清掉防抖定时器与审核轮询，避免离开页面后仍发请求
 onUnmounted(() => {
     if (searchTimer) {
         clearTimeout(searchTimer)
         searchTimer = null
     }
+    stopAuditPolling()
 })
 
 // van-search 的 v-model 变化统一走防抖（clear 与逐字输入都覆盖）
@@ -566,10 +747,15 @@ const goPlay = (item: MemberManuscript) => {
     })
 }
 
-/** 继续编辑：带 manuscriptId 回上传页，发布时更新同一条稿件，不再新建数据 */
+/** 继续编辑：带 manuscriptId 回上传页，发布时更新同一条稿件，不再新建数据；已发布的作品不再走这条路 */
 const goEdit = (item: MemberManuscript) => {
     if (managing.value) {
         toggleSelect(item)
+        return
+    }
+    // 兜底：已发布内容改动必然触发重审，列表里不该出现编辑入口
+    if (isPublished(item)) {
+        showToast('已发布的作品不支持编辑')
         return
     }
     router.push({
@@ -629,7 +815,7 @@ const onDelete = async (item: MemberManuscript) => {
     try {
         await showConfirmDialog({
             title: '删除稿件',
-            message: `确定删除「${item.title || '未命名稿件'}」吗？删除后不可恢复。`,
+            message: `确定删除「${item.title || '未命名稿件'}」吗？稿件会移入回收站，7 天内可恢复。`,
             confirmButtonColor: '#ee5b3f',
         })
     } catch (e) {
@@ -638,11 +824,138 @@ const onDelete = async (item: MemberManuscript) => {
     try {
         await useDeleteMemberManuscript(String(item.id))
         removeFromList([String(item.id)])
-        showToast('稿件已删除')
+        showToast('已移入回收站')
         loadStat()
     } catch (e) {
         showToast('删除失败，请稍后重试')
     }
+}
+
+/** 「…」菜单当前操作的稿件：卡片上只画按钮，具体作用于哪条在这里记 */
+const showMore = ref(false)
+const moreItem = ref<MemberManuscript | null>(null)
+
+const openMore = (item: MemberManuscript) => {
+    moreItem.value = item
+    showMore.value = true
+}
+
+/**
+ * 菜单项按稿件状态给：已发布的作品只允许"改可见性 / 下线 / 删除"，
+ * 未发布的没什么可管，只剩删除；删除永远放最后且标红。
+ */
+const moreActions = computed(() => {
+    const list: { name: string; key: string; color?: string }[] = []
+    if (moreItem.value && isPublished(moreItem.value)) {
+        list.push({name: '修改可见性', key: 'visibility'})
+        // 下线不改审核态，只是把作品收回成仅自己可见，可随时再放开
+        list.push({name: '下线（仅自己可见）', key: 'offline'})
+    }
+    list.push({name: '删除稿件', key: 'delete', color: '#ee5b3f'})
+    return list
+})
+
+const onMoreSelect = (action: { key: string }) => {
+    const item = moreItem.value
+    if (!item) {
+        return
+    }
+    if (action.key === 'visibility') {
+        void openVisibility(item)
+    } else if (action.key === 'offline') {
+        void onOffline(item)
+    } else if (action.key === 'delete') {
+        // 删除仍是二次确认：菜单只负责收起来，避免误触直接删
+        void onDelete(item)
+    }
+}
+
+/** 可见范围三档，与后端 PermissionTypeConstants 对齐 */
+const VISIBILITY_OPTIONS: Array<{ value: number; label: string; desc: string }> = [
+    {value: 0, label: '公开', desc: '所有人可见，可被搜索和推荐'},
+    {value: 1, label: '仅自己可见', desc: '等同下线，只有你自己能看到'},
+    {value: 2, label: '仅好友可见', desc: '只对互相关注的好友可见'},
+]
+
+const showVisibility = ref(false)
+const visibilityItem = ref<MemberManuscript | null>(null)
+// 面板里正在选中的档位；进面板前后都要能对上，否则用户会以为没生效
+const currentPermissions = ref(0)
+const visibilityLoading = ref(false)
+// 连点两档时只认最后一次结果，避免慢回来的旧响应把新选择覆盖回去
+let visibilitySeq = 0
+
+/** 打开面板并按作品ID补查当前可见范围（列表接口不带 permissions） */
+const openVisibility = async (item: MemberManuscript) => {
+    visibilityItem.value = item
+    showVisibility.value = true
+    const mediaId = String(item.mediaId ?? '')
+    currentPermissions.value = permissionMap.value[mediaId] ?? 0
+    if (!mediaId || mediaId === '0') return
+    const seq = ++visibilitySeq
+    visibilityLoading.value = true
+    try {
+        const res = await useQueryMediaById(String(item.creatorMemberId ?? ''), mediaId)
+        const permissions = res?.data?.permissions
+        if (seq !== visibilitySeq) return
+        if (typeof permissions === 'number') {
+            currentPermissions.value = permissions
+            permissionMap.value = {...permissionMap.value, [mediaId]: permissions}
+        }
+    } catch (e) {
+        // 查不到就按公开展示，用户仍可主动选一档覆盖
+    } finally {
+        if (seq === visibilitySeq) visibilityLoading.value = false
+    }
+}
+
+/** 落库一次可见范围，成功后只改本地缓存，不整页重拉（滚动位置和筛选都不丢） */
+const persistPermissions = async (item: MemberManuscript, permissions: number, tip: string) => {
+    const mediaId = String(item.mediaId ?? '')
+    if (!mediaId || mediaId === '0') {
+        showToast('作品还没发布成功，暂时不能改可见范围')
+        return false
+    }
+    try {
+        const res = await useUpdateMediaVisibility(mediaId, permissions)
+        if (!res?.data) {
+            // 审核中的作品改回公开会被后端拒绝，这里给出明确口径而不是笼统的"失败"
+            showToast(permissions === 0 ? '作品还在审核中，审核通过后才能设为公开' : '修改失败，请稍后重试')
+            return false
+        }
+        permissionMap.value = {...permissionMap.value, [mediaId]: permissions}
+        currentPermissions.value = permissions
+        showToast(tip)
+        return true
+    } catch (e) {
+        showToast('修改失败，请稍后重试')
+        return false
+    }
+}
+
+const onVisibilitySelect = async (permissions: number) => {
+    const item = visibilityItem.value
+    if (!item || permissions === currentPermissions.value) {
+        showVisibility.value = false
+        return
+    }
+    const tip = permissions === 1 ? '已设为仅自己可见（下线）' : permissions === 0 ? '已设为公开' : '已设为仅好友可见'
+    const ok = await persistPermissions(item, permissions, tip)
+    if (ok) showVisibility.value = false
+}
+
+/** 下线 = 收回成仅自己可见：不删数据、不进回收站，随时可再放开 */
+const onOffline = async (item: MemberManuscript) => {
+    try {
+        await showConfirmDialog({
+            title: '下线作品',
+            message: `下线后「${item.title || '未命名稿件'}」只有你自己可见，可以随时在可见性里重新设为公开。`,
+            confirmButtonColor: '#ee5b3f',
+        })
+    } catch (e) {
+        return
+    }
+    await persistPermissions(item, 1, '作品已下线，仅自己可见')
 }
 
 const toggleManage = () => {
@@ -716,19 +1029,32 @@ const onBatchDelete = async () => {
     }
 }
 
-.header-action {
-    padding: 0 0.2rem;
+/* 顶栏右侧文字按钮：高度/圆角/底色都对齐圆形图标按钮，
+   否则纯文字「管理」和圆形「+」并排会一高一低、一深一浅 */
+.header-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 1.5rem;
+    padding: 0 0.6rem;
     border: none;
-    background: transparent;
-    color: var(--text, #333);
-    font-size: 0.72rem;
+    border-radius: 999px;
+    background: var(--hd-icon-bg, rgba(255, 255, 255, 0.15));
+    color: var(--hd-fg, #fff);
+    font-size: 0.62rem;
+    font-weight: 500;
     line-height: 1;
+
+    &:active {
+        background: var(--hd-icon-active, rgba(255, 255, 255, 0.28));
+    }
 }
 
 .overview {
     display: flex;
-    margin: 0.5rem 0.6rem 0;
-    padding: 0.75rem 0.2rem;
+    /* 顶栏 2.1rem 贴着页面顶部，概览卡片再拉开一点，避免数字顶到标题下沿 */
+    margin: 0.9rem 0.6rem 0;
+    padding: 0.85rem 0.2rem;
     border-radius: 0.8rem;
     background: var(--module-bg, #fff);
 
@@ -765,13 +1091,13 @@ const onBatchDelete = async () => {
 }
 
 .manuscript-body {
-    margin: 0.5rem 0.6rem 0;
-    padding: 0.1rem 0.5rem 0;
+    margin: 0.7rem 0.6rem 0;
+    padding: 0.25rem 0.5rem 0;
     border-radius: 0.8rem;
     background: var(--module-bg, #fff);
 
     :deep(.van-tabs__wrap) {
-        height: 2.1rem;
+        height: 2.2rem;
     }
 
     :deep(.van-tab) {
@@ -780,7 +1106,7 @@ const onBatchDelete = async () => {
 }
 
 .manuscript-search {
-    padding: 0.4rem 0 0;
+    padding: 0.55rem 0 0.15rem;
 
     :deep(.van-search__content) {
         background: var(--body-bg, #f5f5f5);
@@ -793,13 +1119,13 @@ const onBatchDelete = async () => {
 
 .sort-bar {
     display: flex;
-    gap: 0.4rem;
-    padding: 0.1rem 0 0.45rem;
+    gap: 0.45rem;
+    padding: 0.2rem 0 0.5rem;
     overflow-x: auto;
 
     &__item {
         flex: none;
-        padding: 0.18rem 0.55rem;
+        padding: 0.2rem 0.6rem;
         border: none;
         border-radius: 999px;
         background: var(--body-bg, #f0f0f0);
@@ -818,13 +1144,13 @@ const onBatchDelete = async () => {
 // 状态筛选与排序分开两行：状态是工作流口径，排序是展示口径，混在一起用户分不清
 .status-bar {
     display: flex;
-    gap: 0.4rem;
-    padding: 0 0 0.5rem;
+    gap: 0.45rem;
+    padding: 0 0 0.65rem;
     overflow-x: auto;
 
     &__item {
         flex: none;
-        padding: 0.16rem 0.6rem;
+        padding: 0.2rem 0.65rem;
         border: 1px solid var(--border, #e5e5e5);
         border-radius: 999px;
         background: transparent;
@@ -844,15 +1170,15 @@ const onBatchDelete = async () => {
 .manuscript-list {
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
-    padding: 0.5rem 0 1rem;
+    gap: 0.8rem;
+    padding: 0.7rem 0 1.1rem;
 }
 
 .manuscript-card {
     display: flex;
     align-items: flex-start;
-    gap: 0.55rem;
-    padding: 0.7rem;
+    gap: 0.65rem;
+    padding: 0.8rem;
     border: 1px solid rgba(0, 0, 0, 0.04);
     border-radius: 0.7rem;
     background: var(--module-bg, #fff);
@@ -952,13 +1278,51 @@ const onBatchDelete = async () => {
             background: rgba(250, 173, 20, 0.14);
             color: #d48806;
         }
+
+        /* 审核中：和上传中的橙区分开，用蓝色表示"已提交、等系统审核" */
+        &.is-auditing {
+            background: rgba(24, 144, 255, 0.12);
+            color: #1677ff;
+        }
+
+        /* 复审中：机审未过转人工，用琥珀色提示比普通审核更需要等待 */
+        &.is-reviewing {
+            background: rgba(250, 125, 20, 0.14);
+            color: #b45309;
+        }
+
+        /* 已下线：中性灰，和"已发布"的绿色拉开，避免误以为还在线 */
+        &.is-offline {
+            background: rgba(0, 0, 0, 0.06);
+            color: var(--text-secondary, #999);
+        }
+    }
+
+    /* 「…」热区比图标大一圈，手指容易点中，同时不挤占标题宽度 */
+    &__more {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 1.4rem;
+        height: 1.4rem;
+        margin: -0.28rem -0.2rem -0.28rem 0;
+        padding: 0;
+        border: none;
+        background: transparent;
+        color: var(--text-secondary, #999);
+        cursor: pointer;
+
+        &:active {
+            opacity: 0.6;
+        }
     }
 
     &__meta {
         display: flex;
         flex-wrap: wrap;
         gap: 0.4rem;
-        margin-top: 0.3rem;
+        margin-top: 0.35rem;
         color: var(--text-secondary, #999);
         font-size: 0.58rem;
     }
@@ -974,7 +1338,7 @@ const onBatchDelete = async () => {
         display: flex;
         flex-wrap: wrap;
         gap: 0.3rem;
-        margin-top: 0.35rem;
+        margin-top: 0.45rem;
     }
 
     &__stat {
@@ -999,15 +1363,15 @@ const onBatchDelete = async () => {
 
     &__actions {
         display: flex;
-        gap: 0.35rem;
+        gap: 0.4rem;
         margin-top: auto;
-        padding-top: 0.55rem;
+        padding-top: 0.7rem;
     }
 
     &__action {
         flex: 1;
         min-width: 0;
-        height: 1.6rem;
+        height: 1.75rem;
         border: 1px solid var(--border, #e5e5e5);
         border-radius: 999px;
         background: transparent;
@@ -1075,6 +1439,62 @@ const onBatchDelete = async () => {
         color: var(--text-secondary, #999);
         font-size: 0.64rem;
     }
+}
+
+/* 可见范围面板：三档整行可点，当前档位右侧打勾，避免用户猜"现在到底是哪一档" */
+.visibility-panel {
+    padding: 0.3rem 0.9rem calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+.visibility-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    width: 100%;
+    padding: 0.65rem 0.7rem;
+    margin-bottom: 0.5rem;
+    border: 1px solid var(--border, #e5e5e5);
+    border-radius: 0.6rem;
+    background: var(--module-bg, #fff);
+    text-align: left;
+
+    &__text {
+        display: flex;
+        flex-direction: column;
+        gap: 0.12rem;
+        min-width: 0;
+
+        b {
+            color: var(--text, #333);
+            font-size: 0.72rem;
+            font-weight: 600;
+        }
+
+        i {
+            color: var(--text-secondary, #999);
+            font-size: 0.58rem;
+            font-style: normal;
+        }
+    }
+
+    &__check {
+        flex: none;
+        color: #ee5b3f;
+        font-size: 0.85rem;
+    }
+
+    &.is-active {
+        border-color: rgba(238, 91, 63, 0.45);
+        background: rgba(238, 91, 63, 0.05);
+    }
+}
+
+.visibility-hint {
+    margin: 0.2rem 0 0;
+    color: var(--text-secondary, #999);
+    font-size: 0.58rem;
+    text-align: center;
 }
 
 :global(#root-body.dark) .manuscript-card {

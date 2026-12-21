@@ -17,6 +17,11 @@
           <p class="album-hero__author">
             <img :src="creatorMember.avatarUrl" alt=""/>
             <span>听友 {{ creatorMember.nickname }}({{ creatorMember.uid }})</span>
+            <!-- 入驻达人标识：来自搜推达人索引，未入驻不展示，避免每张专辑都占一个空位 -->
+            <span v-if="creatorTag" class="album-hero__creator-tag">
+              <van-icon name="medal-o"/>
+              {{ creatorTag.partnerLevel ? creatorTag.partnerLevel + '级入驻达人' : '入驻达人' }}
+            </span>
             <!-- 关注作者：看自己的专辑时不展示；乐观更新，失败回滚 -->
             <button
                 v-if="!isCreator"
@@ -150,6 +155,7 @@ import {useProfileStore} from "@/stores/member_store.ts";
 import {MemberListenHistory} from "@/models/member_listen_history.ts";
 import {getDescriptionFontFamily} from "@/constants/description_fonts.ts";
 import {useAlbumFinishStatus} from "@/api/creation/album_api.ts";
+import {useCreatorDetail, type CreatorCard} from "@/api/recruit/creator_api.ts";
 
 // 读者端简介字体：按作者选择的字体 key 还原
 const descriptionFontFamily = computed(() => getDescriptionFontFamily(albumInfo.value?.descriptionFont));
@@ -183,6 +189,24 @@ const anchors = [
 ];
 const height = ref(anchors[4]);
 const creatorMember = ref({} as UmsMember)
+/** 作者入驻达人档案（搜推索引）：用于专辑页展示"X级入驻达人"标识 */
+const creatorTag = ref<CreatorCard | null>(null)
+
+/**
+ * 拉取作者入驻身份。
+ * 失败一律当作"未入驻"：达人标识是锦上添花，不能因为搜推服务抖动让整个专辑页报错。
+ *
+ * @param memberId 作者会员ID
+ */
+const loadCreatorTag = async (memberId?: number | string) => {
+  if (!memberId) return null;
+  try {
+    const res = await useCreatorDetail(memberId);
+    return res?.data ?? null;
+  } catch (e) {
+    return null;
+  }
+}
 /**
  * 专辑参数必须跟着路由 query 走：从「找相似」点进另一张专辑时，父路由组件会被 Vue Router 复用，
  * onMounted 不会重跑；若把 albumId 存成常量，URL 变了页面却仍停留在原专辑。
@@ -286,6 +310,7 @@ const loadAlbumDetail = async () => {
   if (token !== loadToken) return;
   isSubscribed.value = await isSubscribedByMember(currentCreatorId, currentAlbumId);
   creatorMember.value = await queryMemberById(albumInfo.value.creatorMemberId);
+  creatorTag.value = await loadCreatorTag(albumInfo.value.creatorMemberId);
   latestListenHistory.value = await lastListenHistory(currentAlbumId);
   // 作者身份依赖专辑详情，放在 queryAlbum 之后再判断关注态
   await loadAuthorFollowState();
@@ -614,6 +639,23 @@ const onMoreAction = async (key: string) => {
       white-space: nowrap;
       text-overflow: ellipsis;
     }
+  }
+
+  // 入驻达人标识：比昵称高一级的视觉权重（金底），但要压过 `__author > span` 的省略样式
+  &__author > &__creator-tag {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 6px;
+    font-size: 10.5px;
+    line-height: 16px;
+    color: #8a5a00;
+    background: linear-gradient(135deg, #fff0c9 0%, #ffe0a1 100%);
+    border-radius: 8px;
+    overflow: visible;
+    white-space: nowrap;
+    text-overflow: clip;
   }
 
   // 关注按钮：小号描边胶囊，不抢标题层级

@@ -29,11 +29,14 @@
             <p class="ranking-category">{{ item.categoryLevel1Name || item.creatorNickname || '有声节目' }}</p>
           </div>
           <div class="ranking-actions">
-            <van-tag plain color="#f6f5f2" text-color="#7d766c" round class="mr-1">
+            <van-tag plain color="#f6f5f2" text-color="#7d766c" round class="ranking-actions__tag">
               {{ index < 3 ? '神仙作品' : '好评如潮' }}
             </van-tag>
-            <span class="icon-play"/>
-            <span class="play-count">{{ item.viewsCount || 0 }}</span>
+            <!-- 播放量单独成组：图标和数字要贴在一起，但整组要跟前面的标签拉开距离 -->
+            <span class="ranking-plays">
+              <span class="icon-play"/>
+              <span class="play-count">{{ formatCount(item.viewsCount) }}</span>
+            </span>
           </div>
         </div>
       </router-link>
@@ -44,6 +47,7 @@
 import Title from "@/components/common/Title.vue";
 import {Album} from "@/models/album.ts";
 import {useRouter} from "vue-router";
+import {formatCount} from "@/utils/number.ts";
 
 const props = defineProps<{
   title: string,
@@ -137,8 +141,8 @@ const openBoard = () => {
 
 
       p {
-        height: 1.1rem;
-        line-height: 1.1rem;
+        height: 1.15rem;
+        line-height: 1.15rem;
         overflow: hidden;
         font-size: 0.9rem;
         font-weight: 400;
@@ -148,51 +152,71 @@ const openBoard = () => {
         justify-content: space-between;
         word-break: break-all;
         width: 100%;
+        margin: 0;
       }
 
 
       .ranking-category {
-        height: 1.4rem;
-        line-height: 1.4rem;
+        height: 1.25rem;
+        line-height: 1.25rem;
         font-size: 0.8rem;
         color: #999999;
         vertical-align: middle;
       }
 
+      /* 第三行：标签 + 播放量，横向用 flex + gap 排布，避免标签边缘贴住播放图标 */
       .ranking-actions {
-        margin-top: 0.125rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-top: 0.18rem;
         color: #999999;
+        min-width: 0;
 
-        .ranking-tags {
-          font-size: 0.75rem;
-          font-weight: bold;
-          margin-right: 0.2rem;
+        &__tag {
+          flex: none;
+          padding: 0.1rem 0.3rem;
+          font-size: 0.62rem;
+          line-height: 1.1;
         }
+      }
 
-        .icon-play {
-          width: 0.875rem; // Converted 14px to rem
-          height: 0.75rem; // Converted 12px to rem
-          background-size: 100% 100%;
-          background-position: left center;
-          background-image: url("@/assets/images/ico-play.png");
+      .ranking-plays {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.2rem;
+        flex: none;
+        color: #8a8a8a;
+      }
 
-          // 全局 iconfont.css 中的 .icon-play::before 会注入一个 content 字形，
-          // 该字形在正文字体里是缺失字形（灰色方块），叠加在背景图标右侧形成“阴影”，此处清除
-          &::before {
-            content: none;
-            display: none;
-          }
+      .ranking-tags {
+        font-size: 0.75rem;
+        font-weight: bold;
+        margin-right: 0.2rem;
+      }
+
+      .icon-play {
+        flex: none;
+        width: 0.8rem;
+        height: 0.7rem;
+        background-size: 100% 100%;
+        background-position: left center;
+        background-repeat: no-repeat;
+        background-image: url("@/assets/images/ico-play.png");
+
+        // 全局 iconfont.css 中的 .icon-play::before 会注入一个 content 字形，
+        // 该字形在正文字体里是缺失字形（灰色方块），叠加在背景图标右侧形成“阴影”，此处清除
+        &::before {
+          content: none;
+          display: none;
         }
+      }
 
-        .play-count {
-          margin-left: 0.375rem; // Converted 6px to rem
-          font-size: 0.6875rem; // Converted 11px to rem
-        }
-
-        span {
-          display: inline-block;
-          vertical-align: middle;
-        }
+      .play-count {
+        font-size: 0.68rem;
+        line-height: 1;
+        color: #8a8a8a;
+        white-space: nowrap;
       }
     }
   }

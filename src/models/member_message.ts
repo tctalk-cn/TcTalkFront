@@ -20,4 +20,6 @@ export const MESSAGE_TYPE = {
     TEAM_INVITE: "TEAM_INVITE",
     /** 内容审核结果（专辑/作品审核通过或被驳回） */
     CONTENT_AUDIT: "CONTENT_AUDIT",
+    /** 客服评价问卷（会话结束后推送，点击进入评价页；bizId=sessionId） */
+    CS_EVAL: "CS_EVAL",
 } as const;

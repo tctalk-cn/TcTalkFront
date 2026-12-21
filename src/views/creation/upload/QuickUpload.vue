@@ -137,7 +137,7 @@
         />
       </section>
 
-      <!-- 字幕：上传后自动调用后端识别，用户可以逐句修改 -->
+      <!-- 字幕：默认关闭，用户主动打开后才调后端识别，避免每次上传都白烧一遍 ASR -->
       <section v-if="isAudio" class="qu-card">
         <div class="qu-card__row">
           <div class="qu-bgm__head">
@@ -146,6 +146,10 @@
           </div>
           <van-switch v-model="subtitleEnabled" size="18px" active-color="#ee5b3f" @change="onSubtitleSwitch"/>
         </div>
+
+        <p v-if="!subtitleEnabled" class="qu-sub__tip">
+          字幕默认关闭，打开开关后会识别音频生成字幕（也可以手动添加）。
+        </p>
 
         <template v-if="subtitleEnabled">
           <div v-if="subtitleGenerating" class="qu-sub__state">
@@ -160,7 +164,7 @@
           </div>
           <template v-else>
             <p v-if="!subtitleLines.length" class="qu-sub__tip">
-              {{ playUrl ? '还没有字幕，可以点「重新识别」或手动添加' : '音频上传完成后会自动识别并生成字幕' }}
+              {{ playUrl ? '还没有字幕，可以点「生成字幕」或手动添加' : '上传完成后点「生成字幕」即可识别' }}
             </p>
             <div v-if="subtitleLines.length" class="qu-sub__list">
               <div v-for="(line, index) in subtitleLines" :key="index" class="qu-sub__item">
@@ -516,9 +520,9 @@
           <div class="qu-card__value">
             <template v-if="coverUrl">
               <img class="qu-card__cover" :src="coverUrl" alt=""/>
-              <span class="qu-cover__meta">{{ coverSource === "video" ? `视频第 ${coverFromSec.toFixed(1)} 秒` : "本地上传" }}</span>
+              <span class="qu-cover__meta">{{ coverSource === "video" ? `视频第 ${coverFromSec.toFixed(1)} 秒` : "已上传" }}</span>
             </template>
-            <span v-else class="qu-card__placeholder">自动截取视频画面，或用专辑封面</span>
+            <span v-else class="qu-card__placeholder">{{ isAudio ? '建议上传一张封面，不传则沿用专辑封面' : '自动截取视频画面，或用专辑封面' }}</span>
           </div>
         </div>
         <div class="qu-cover__actions">
@@ -880,7 +884,12 @@ interface SubtitleLine {
   text: string;
 }
 
-const subtitleEnabled = ref(true);
+/**
+ * 字幕开关：默认关闭。
+ * 原因：ASR 是重活（一段几十分钟的音频要跑几十秒），先上传封面再传音频的流程里
+ * 用户常常还没决定要不要字幕就先被自动识别一遍；默认关闭，想要的人自己打开。
+ */
+const subtitleEnabled = ref(false);
 const subtitleGenerating = ref(false);
 const subtitleFailed = ref(false);
 const subtitleError = ref("");
@@ -1427,12 +1436,15 @@ const afterRead = async (item: any) => {
   const file: File = item?.file;
   if (!file) return;
   sourceFile.value = file;
-  // 换文件就重来一遍封面：清掉旧封面，重新从新视频截帧
-  coverUrl.value = "";
-  coverSource.value = "";
-  coverFromSec.value = 0;
-  coverAutoTried.value = false;
-  coverList.value = [];
+  // 换文件时只作废"从旧视频截出来的帧"，用户自己上传的封面继续沿用：
+  // 音频场景根本截不了帧，之前先传封面再传音频会把封面刷成空。
+  if (coverSource.value === "video") {
+    coverUrl.value = "";
+    coverSource.value = "";
+    coverFromSec.value = 0;
+    coverAutoTried.value = false;
+    coverList.value = [];
+  }
   releaseVideoUrl();
   releaseAudioUrl();
   resetAudioPlayer();
@@ -1589,11 +1601,14 @@ const onRemoveFile = () => {
   resetSubtitles();
   resetExtras();
   videoOriginUrl.value = "";
-  coverUrl.value = "";
-  coverSource.value = "";
-  coverFromSec.value = 0;
-  coverAutoTried.value = false;
-  coverList.value = [];
+  // 封面是用户单独上传的资产，删掉媒体文件不该连带丢掉（重新选文件还要用它）
+  if (coverSource.value === "video") {
+    coverUrl.value = "";
+    coverSource.value = "";
+    coverFromSec.value = 0;
+    coverAutoTried.value = false;
+    coverList.value = [];
+  }
   return true;
 };
 
@@ -1887,9 +1902,9 @@ const onSubmit = async () => {
     // 统一走共用三态发布：建/复用草稿 → 创建或更新作品 → 回写已发布
     await publishWithManuscript(mediaPayload);
     localStorage.setItem(LAST_ALBUM_KEY, String(album.id));
-    // 文字/封面在发布接口里同步审过就立即可见；视频画面、音频字幕走后台异步审核，
-    // 所以这里提示"已发布"是准确的，但要提醒作者内容还在复核中
-    showToast(isAudio.value ? "音频已发布，音频内容审核中" : "视频已发布，视频画面审核中");
+    // 发布接口只做同步的文字/封面审核，画面与音频内容还要后台机审、必要时人审，
+    // 所以这里不能提示"已发布"：作品此刻还不可见，提示要与稿件页的"审核中"标签一致
+    showToast(isAudio.value ? "已提交，内容审核中，通过后自动发布" : "已提交，画面审核中，通过后自动发布");
     // 发布完回稿件页：三态都在同一处管理，submitting 保持 true 直到跳转完成
     await router.replace({name: "manuscripts"});
   } catch (e: any) {

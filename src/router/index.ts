@@ -120,6 +120,20 @@ const router = createRouter({
                         name: Pages.subscriber,
                         component: () => import("@/views/home/Subscriber.vue"),
                     },
+                    // 招商入驻（首页招募 banner 进入；一页承载 未申请/审核中/已入驻/被拒 四态）
+                    {
+                        path: '/recruit/apply',
+                        name: Pages.recruitApply,
+                        component: () => import("@/views/recruit/Apply.vue"),
+                        meta: {showTabBar: false},
+                    },
+                    // 招商达人专区（入驻创作者列表，供搜索/推荐页跳转）
+                    {
+                        path: '/recruit/creators',
+                        name: Pages.recruitCreators,
+                        component: () => import("@/views/recruit/Creators.vue"),
+                        meta: {showTabBar: false},
+                    },
                     // 快速上传（首页搜索框右侧「+」进入，支持视频/音频）
                     {
                         path: '/creative/quickUpload',
@@ -596,6 +610,12 @@ const router = createRouter({
                         name: Pages.messageDetail,
                         component: () => import("@/views/member/MessageDetail.vue"),
                     },
+                    // 客服服务评价（从消息中心评价问卷进入；参数 sessionId=会话ID）
+                    {
+                        path: '/serviceEval',
+                        name: Pages.serviceEval,
+                        component: () => import("@/views/member/ServiceEval.vue"),
+                    },
                     // 团队邀请（待处理/全部）
                     {
                         path: '/teamInvitations',
@@ -607,6 +627,12 @@ const router = createRouter({
                         path: '/welfare',
                         name: Pages.welfareCenter,
                         component: () => import("@/views/welfare/WelfareCenter.vue"),
+                    },
+                    // 领券中心（平台券墙，数据来自 talk-order /coupon/center/claimable）
+                    {
+                        path: '/welfare/coupons',
+                        name: Pages.couponCenter,
+                        component: () => import("@/views/welfare/CouponCenter.vue"),
                     },
                     // 能力加油站（课程学习 / 能力任务打卡 / 我的学习记录）
                     {
@@ -694,6 +720,13 @@ const router = createRouter({
                         component: () => import("@/views/benefit/MyBenefit.vue"),
                         meta: {showTabBar: false},
                     },
+                    // 我的-权益-会员免费听明细
+                    {
+                        path: '/benefit/albums',
+                        name: Pages.benefitAlbums,
+                        component: () => import("@/views/benefit/BenefitAlbums.vue"),
+                        meta: {showTabBar: false},
+                    },
                     // 我的-余额
                     {
                         path: '/balance',
@@ -720,6 +753,13 @@ const router = createRouter({
                         path: '/creativeWorks',
                         name: Pages.myWorksList,
                         component: () => import("@/views/creation/account/MyWorks.vue"),
+                        meta: {showTabBar: false},
+                    },
+                    // 创作中心-回收站（已删除的作品/专辑，7 天内可恢复）
+                    {
+                        path: '/creativeRecycle',
+                        name: Pages.recycleBin,
+                        component: () => import("@/views/creation/account/RecycleBin.vue"),
                         meta: {showTabBar: false},
                     },
                     // 创作中心-获赞明细（统计数字「获赞」入口）
