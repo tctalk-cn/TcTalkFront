@@ -4,7 +4,7 @@
       <div class="show-list-header">
         <div class="show-list-header__left">
           <span class="show-list-header__title">节目列表</span>
-          <span class="show-list-header__count">共 {{ visibleList.length }} 集</span>
+          <span class="show-list-header__count">共 {{ totalCount }} 集</span>
         </div>
         <button type="button" class="show-list-header__sort" @click="toggleSortOrder">
           <van-icon :name="isAscending ? 'ascending' : 'descending'"/>
@@ -69,6 +69,9 @@ const searchParam = {
   pageSize: 6,
 };
 
+/** 后端 media_type：0=视频，1=音频。本页只要音频 */
+const MEDIA_TYPE_AUDIO = 1;
+
 // 媒体数据列表
 const mediaList = ref([]);
 // 总数量
@@ -93,7 +96,9 @@ const loadMediaData = async (type = 'refresh') => {
   }
 
   try {
-    const medias = await listMediaByAlbum(route.query.albumId as string, searchParam.beginMediaId, searchParam.pageSize, null);
+    // 后端按媒体类型过滤：节目 Tab 只要音频（media_type=1），视频统一放到「视频」Tab。
+    // 交给后端过滤而不是取全部再前端筛，是为了「共 N 集」和翻页都算得准。
+    const medias = await listMediaByAlbum(route.query.albumId as string, searchParam.beginMediaId, searchParam.pageSize, MEDIA_TYPE_AUDIO);
     const list = medias?.list || [];
     if (list.length > 0) {
       if (type === 'refresh') {
@@ -149,8 +154,8 @@ const sortedList = computed(() => {
   });
 });
 
-// 节目只展示音频类，视频统一放到「视频」Tab
-const visibleList = computed(() => sortedList.value.filter((item: any) => item.mediaType !== 0));
+// 后端已按 media_type=1 过滤，这里只负责排序展示
+const visibleList = computed(() => sortedList.value);
 </script>
 
 <style lang="scss" scoped>

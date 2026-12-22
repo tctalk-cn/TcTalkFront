@@ -38,6 +38,26 @@
           <p class="album-hero__desc">{{ albumInfo.sellPoint }}</p>
         </div>
       </div>
+      <!-- 收费条：付费/会员专享专辑必须在这里说清楚"要钱"，否则用户点进来看不出是付费内容 -->
+      <div v-if="showChargeBar" class="album-charge">
+        <div class="album-charge__main">
+          <span class="album-charge__badge">{{ isVipAlbum ? 'VIP 专享' : '付费专辑' }}</span>
+          <span v-if="priceText" class="album-charge__price">{{ priceText }}</span>
+          <span v-if="albumAccess?.trialHint" class="album-charge__trial">{{ albumAccess.trialHint }}</span>
+        </div>
+        <button
+            v-if="!chargeEntitled && chargePayable"
+            type="button"
+            class="album-charge__cta"
+            @click="showPaywall = true"
+        >
+          {{ canBuyAlbum ? '购买整张' : '开通会员' }}
+        </button>
+        <span v-else-if="chargeEntitled" class="album-charge__owned">
+          <van-icon name="passed"/>
+          {{ albumAccess?.entitledReason || '已解锁' }}
+        </span>
+      </div>
       <div class="album-hero__stats">
         <p><b>{{ albumInfo.commentCount }}</b><span>评论数</span></p>
         <p><b>{{ albumInfo.shareCount }}</b><span>分享数</span></p>
@@ -104,12 +124,27 @@
             </button>
           </div>
           <div class="media-container__content">
-            <!-- 子路由组件也把 albumId 存成常量，换专辑时必须整体重建，否则 Tab 内容仍是上一张专辑 -->
-            <RouterView :key="albumId"/>
+            <!-- 子路由组件也把 albumId 存成常量，换专辑时必须整体重建，否则 Tab 内容仍是上一张专辑；
+                 mediaKey 在购买成功后自增，用来让作品列表重新拉一次鉴权态 -->
+            <RouterView :key="albumId + '-' + mediaKey"/>
           </div>
         </div>
       </div>
     </van-floating-panel>
+
+    <!-- 付费墙：复用统一的购买/开通弹层，避免详情页再写一套下单逻辑 -->
+    <AlbumPaywallSheet
+        v-model:show="showPaywall"
+        :album-name="albumInfo.name"
+        :cover-url="albumInfo.coverUrl"
+        :fee-type="albumAccess?.feeType || albumInfo.feeType"
+        :price="Number(albumAccess?.price || 0)"
+        :album-id="albumId"
+        :creator-member-id="albumInfo.creatorMemberId"
+        :episode-label="albumAccess?.trialHint ? '整张专辑 · ' + albumAccess.trialHint : '整张专辑'"
+        reason="购买后长期可听，会员期内无需重复购买"
+        @purchased="onPurchased"
+    />
 
     <van-share-sheet
         v-model:show="showAlbumShare"
@@ -156,6 +191,9 @@ import {MemberListenHistory} from "@/models/member_listen_history.ts";
 import {getDescriptionFontFamily} from "@/constants/description_fonts.ts";
 import {useAlbumFinishStatus} from "@/api/creation/album_api.ts";
 import {useCreatorDetail, type CreatorCard} from "@/api/recruit/creator_api.ts";
+import AlbumPaywallSheet from "@/components/paywall/AlbumPaywallSheet.vue";
+import {useAlbumAccess} from "@/api/creation/charge_api.ts";
+import type {AlbumAccess} from "@/models/charge.ts";
 
 // 读者端简介字体：按作者选择的字体 key 还原
 const descriptionFontFamily = computed(() => getDescriptionFontFamily(albumInfo.value?.descriptionFont));
@@ -191,6 +229,71 @@ const height = ref(anchors[4]);
 const creatorMember = ref({} as UmsMember)
 /** 作者入驻达人档案（搜推索引）：用于专辑页展示"X级入驻达人"标识 */
 const creatorTag = ref<CreatorCard | null>(null)
+
+// ---- 专辑收费（付费/会员专享）：详情页必须让用户一眼看出"这是付费内容" ----
+/** 收费概览：非付费专辑为 null 或不展示 */
+const albumAccess = ref<AlbumAccess | null>(null);
+/** 付费墙弹层开关 */
+const showPaywall = ref(false);
+/** 购买成功后自增，让作品列表重新拉鉴权（锁态变可听） */
+const mediaKey = ref(0);
+
+/** 是不是会员专享专辑 */
+const isVipAlbum = computed(() => String(effectiveFeeType.value).toUpperCase() === 'VIP');
+/** 免费专辑不展示收费条 */
+const isFreeAlbum = computed(() => String(effectiveFeeType.value || 'FREE').toUpperCase() === 'FREE');
+/**
+ * 收费方式：优先用收费概览，取不到时退回专辑详情自带的 feeType/paid。
+ *
+ * <p>为什么要兜底：收费接口走网关鉴权，未登录/登录过期时会 401，
+ * 而"这是付费专辑"是公开信息（album/query 本来就返回），不该因为没登录就整条不显示。</p>
+ */
+const effectiveFeeType = computed(() => {
+  const fromAccess = String(albumAccess.value?.feeType || '').toUpperCase();
+  if (fromAccess) return fromAccess;
+  const fromAlbum = String(albumInfo.value?.feeType || '').toUpperCase();
+  // 历史数据里存在 paid=1 但 feeType 仍写着 FREE 的脏组合，以 paid 为准
+  if (fromAlbum === 'FREE' && albumInfo.value?.paid) return 'PAID';
+  if (fromAlbum) return fromAlbum;
+  return albumInfo.value?.paid ? 'PAID' : 'FREE';
+});
+/** 收费条是否展示：FREE 时不展示，避免空壳条 */
+const showChargeBar = computed(() => !isFreeAlbum.value);
+/** 拿不到收费概览时按"未解锁且值得引导"处理：至少给出开通会员入口 */
+const chargeEntitled = computed(() => !!albumAccess.value?.entitled);
+const chargePayable = computed(() => (albumAccess.value ? !!albumAccess.value.payable : true));
+/** 有价格才谈"购买整张"，否则只引导开通会员 */
+const canBuyAlbum = computed(() => !isVipAlbum.value && Number(albumAccess.value?.price || 0) > 0);
+
+/** 价格文案：整张 ¥12 / 单集 ¥2；未配价时留空，由按钮文案兜住 */
+const priceText = computed(() => {
+  const price = Number(albumAccess.value?.price || 0);
+  if (!canBuyAlbum.value || price <= 0) return '';
+  const unit = albumAccess.value?.priceUnit === 'EPISODE' ? '单集' : '整张';
+  return `¥${price.toFixed(2).replace(/\.00$/, '')} / ${unit}`;
+});
+
+/**
+ * 拉取专辑收费概览。
+ * 收费信息是"锦上添花"，失败按免费处理（不展示收费条），不能因为收费服务抖动让整页报错。
+ *
+ * @param currentAlbumId 当前专辑ID
+ */
+const loadAlbumAccess = async (currentAlbumId: string) => {
+  try {
+    const {data} = await useAlbumAccess(currentAlbumId);
+    return data ?? null;
+  } catch (e) {
+    return null;
+  }
+};
+
+/** 购买成功：刷新收费态（已解锁）并重建作品列表，让锁标消失 */
+const onPurchased = async () => {
+  albumAccess.value = await loadAlbumAccess(albumId.value);
+  mediaKey.value += 1;
+};
+
 
 /**
  * 拉取作者入驻身份。
@@ -307,6 +410,8 @@ const loadAlbumDetail = async () => {
   if (!currentAlbumId) return;
   await queryAlbum(currentCreatorId, currentAlbumId);
   // queryAlbum 直接写 store，若期间又切了专辑，这里之后的本地状态一律不落
+  if (token !== loadToken) return;
+  albumAccess.value = await loadAlbumAccess(currentAlbumId);
   if (token !== loadToken) return;
   isSubscribed.value = await isSubscribedByMember(currentCreatorId, currentAlbumId);
   creatorMember.value = await queryMemberById(albumInfo.value.creatorMemberId);
@@ -752,6 +857,91 @@ const onMoreAction = async (key: string) => {
       font-size: 11px;
       padding: 2px 8px;
       border-radius: 6px;
+    }
+  }
+}
+
+/* ①-2 收费条：付费/会员专享专辑的身份说明 + 购买入口，压在统计区上方 */
+.album-charge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fff7e8 0%, #fffdf8 100%);
+  border: 1px solid #f3e2c4;
+
+  &__main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  &__badge {
+    flex: none;
+    padding: 1px 7px;
+    border-radius: 6px;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 16px;
+    color: #8a5a00;
+    background: linear-gradient(135deg, #ffe9bd 0%, #ffd08a 100%);
+  }
+
+  &__price {
+    flex: none;
+    font-size: 13px;
+    font-weight: 700;
+    color: #d9432c;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__trial {
+    flex: 1 1 100%;
+    min-width: 0;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: #93989f;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* 主 CTA：品牌色小胶囊，只占右侧一窄条，不盖过标题 */
+  &__cta {
+    flex: none;
+    height: 27px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fff;
+    background: linear-gradient(135deg, #ff8a4c 0%, #ee5b3f 100%);
+    box-shadow: 0 3px 10px rgba(238, 91, 63, 0.24);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+
+    &:active {
+      transform: scale(0.96);
+    }
+  }
+
+  /* 已解锁：弱化成灰绿文字，不抢 CTA 的位置 */
+  &__owned {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11.5px;
+    color: #3f9a63;
+
+    .van-icon {
+      font-size: 12px;
     }
   }
 }

@@ -150,13 +150,44 @@
     <SexPopup v-model:visible="showGenderPopup" @confirm="changeGender"/>
     <BirthdayPopup v-model:visible="showBirthdayPopup" :birthday="birthdayValue" @confirm="setBirthday"/>
     <TextEditPopup
+        ref="textEditRef"
         v-model:visible="showEditPopup"
         :title="editConfig.title"
         :value="editConfig.value"
         :placeholder="editConfig.placeholder"
         :maxlength="editConfig.maxlength"
         @confirm="onEditConfirm"
-    />
+        @change="editDraft = $event"
+    >
+      <!-- 所在地：先自动定位给一个城市底座，用户再往后补区/街道 -->
+      <template v-if="editKey === 'city'" #footer>
+        <div class="city-locate">
+          <van-icon name="location" class="city-locate__icon"/>
+          <div class="city-locate__text">
+            <template v-if="cityLocating">正在获取定位…</template>
+            <template v-else-if="locatedCity">
+              定位到 <b>{{ locatedCity }}</b>
+              <span class="city-locate__sub">· 可继续补充区/街道</span>
+            </template>
+            <template v-else>未获取到定位，可直接填写</template>
+          </div>
+          <button
+              v-if="canFillLocated"
+              type="button"
+              class="city-locate__btn"
+              @click="fillLocatedCity"
+          >填入
+          </button>
+          <button
+              type="button"
+              class="city-locate__btn city-locate__btn--ghost"
+              :disabled="cityLocating"
+              @click="locateCityForEdit"
+          >{{ cityLocating ? '定位中' : '重新定位' }}
+          </button>
+        </div>
+      </template>
+    </TextEditPopup>
     <ProfileDictPopup
         v-model:visible="showSchoolPopup"
         :value="memberInfo?.school || ''"
@@ -202,6 +233,7 @@ import ExitConfirmDialog from "@/views/member/children/components/ExitConfirmDia
 import TextEditPopup from "@/views/member/children/components/TextEditPopup.vue";
 import ProfileDictPopup from "@/views/member/children/components/ProfileDictPopup.vue";
 import {useMemberVipCurrent} from "@/api/member/member_api.ts";
+import {findNearestCity} from "@/constants/city_location.ts";
 import type {MemberVipCurrent} from "@/models/member_vip.ts";
 
 const router = useRouter();
@@ -328,9 +360,79 @@ const editConfig = computed(() => {
   const cfg = editConfigMap[editKey.value];
   return {title: cfg.title, placeholder: cfg.placeholder, maxlength: cfg.maxlength, value: cfg.raw()};
 });
+
+// ---- 所在地：优先定位，允许继续补全 ----
+// 浏览器定位只能到「城市」这一个粒度（反向地理编码要地图 key，成本不值），
+// 所以定位只负责给一个准确的城市底座，区/街道交给用户自己往后补，例如「深圳市 南山区」。
+const textEditRef = ref<InstanceType<typeof TextEditPopup> | null>(null);
+const cityLocating = ref(false);
+const locatedCity = ref('');
+/** 弹层里当前的输入内容（由 TextEditPopup 回抛），用来判断定位结果是否已经填进去了 */
+const editDraft = ref('');
+
+/** 定位结果和输入框内容不同才需要「填入」，否则按钮点了没反应 */
+const canFillLocated = computed(() => !!locatedCity.value && !cityLocating.value && editDraft.value.trim() !== locatedCity.value);
+
+/** 取一次浏览器定位并就近匹配城市；失败/超时/拒绝都返回空串，由用户手填兜底 */
+const resolveCityByGps = (timeout = 8000): Promise<string> => {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve('');
+  return new Promise((resolve) => {
+    let settled = false;
+    // 浏览器 geolocation 没有 Promise 版本，禁用/异常时回调可能永不触发，必须自带超时
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve('');
+    }, timeout);
+    const finish = (value: string) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(value);
+    };
+    navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const matched = findNearestCity(pos.coords.latitude, pos.coords.longitude);
+          finish(matched?.city.name || '');
+        },
+        () => finish(''),
+        {enableHighAccuracy: false, timeout, maximumAge: 5 * 60 * 1000},
+    );
+  });
+};
+
+/**
+ * 打开「所在地」时自动定位。
+ * 只在用户没填过所在地时把定位结果回填，避免覆盖用户已经补充好的详细地址；
+ * 已填过的场景只展示「定位到 xx + 填入」按钮，由用户决定是否替换。
+ */
+const locateCityForEdit = async () => {
+  if (cityLocating.value) return;
+  cityLocating.value = true;
+  try {
+    const city = await resolveCityByGps();
+    locatedCity.value = city;
+    if (city && !editConfigMap.city.raw().trim()) {
+      textEditRef.value?.setValue(city);
+    }
+  } finally {
+    cityLocating.value = false;
+  }
+};
+
+/** 用定位到的城市覆盖输入框（用户主动点，覆盖是预期行为） */
+const fillLocatedCity = () => {
+  if (!locatedCity.value) return;
+  textEditRef.value?.setValue(locatedCity.value);
+};
+
 const openEdit = (key: EditKey) => {
   editKey.value = key;
+  // 打开瞬间的输入内容：定位结果要跟它比，才知道「填入」是否有意义
+  editDraft.value = editConfig.value;
+  locatedCity.value = '';
   showEditPopup.value = true;
+  if (key === 'city') locateCityForEdit();
 };
 const onEditConfirm = async (value: string) => {
   try {
@@ -669,5 +771,59 @@ onMounted(() => {
 
 .profile__upload {
   display: none;
+}
+
+/* 所在地弹层里的定位条：定位结果 + 一键填入 + 重新定位 */
+.city-locate {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 0.35rem;
+  background: #f7f8fa;
+
+  &__icon {
+    flex: none;
+    font-size: 0.66rem;
+    color: $blue;
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    @include sc(0.62rem, #6b7280);
+    line-height: 1.5;
+
+    b {
+      font-weight: 600;
+      color: #333;
+    }
+  }
+
+  &__sub {
+    color: #a3aab6;
+  }
+
+  &__btn {
+    flex: none;
+    height: 0.9rem;
+    padding: 0 0.36rem;
+    border: none;
+    border-radius: 999px;
+    background: $blue;
+    color: #fff;
+    @include sc(0.6rem, #fff);
+    font-weight: 600;
+
+    &:disabled {
+      opacity: 0.5;
+    }
+
+    &--ghost {
+      background: #fff;
+      color: #6b7280;
+      border: 1px solid #e6e8ec;
+    }
+  }
 }
 </style>

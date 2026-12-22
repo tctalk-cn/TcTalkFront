@@ -1,5 +1,21 @@
 import http from "@/utils/http.ts";
 
+/**
+ * 统一收敛响应体。
+ *
+ * 后端 CommonResult 的 code 序列化后是字符串（`"code":"200"`），而页面里普遍按
+ * `res.code === 200` 判断，直接用会全部落空——推广套餐、可选作品、推广记录、
+ * 在投快照都拿不到数据，表现为「页面空白但不报错」。这里一次性转成数字，
+ * 调用方不必再各自写 Number()，也避免有人漏写。
+ */
+function normalize<T>(body: any) {
+    return {
+        code: Number(body?.code),
+        message: (body?.message ?? '') as string,
+        data: body?.data as T,
+    };
+}
+
 /** 推广套餐 */
 export interface PromotionPlan {
     id: string;
@@ -38,47 +54,61 @@ export interface PromotionRecord {
     planName: string;
     price: number;
     days?: number;
+    /** 投放权重快照（0~100），决定精排上浮幅度 */
+    weight?: number;
+    /** 目标曝光量；0 表示只按天数到期 */
+    targetExposure?: number;
+    /** 已消耗曝光量 */
+    usedExposure?: number;
+    startTime?: string;
+    endTime?: string;
+    /** 结束原因：expired-到期，exposure_reached-曝光达标 */
+    stopReason?: string;
     createTime: string;
     status: 'running' | 'done';
 }
 
+/** 在投专辑（albumId -> 投放权重） */
+export interface ActivePromotion {
+    albumId: string;
+    promotionWeight: number;
+}
+
 /** 获取推广套餐列表 */
 export async function useListPromotionPlans() {
-    return await http.get<{
-        code: number;
-        message: string;
-        data: PromotionPlan[];
-    }>('/creation_api/promotion/plans');
+    return normalize<PromotionPlan[]>(await http.get('/creation_api/promotion/plans'));
 }
 
 /** 获取我的专辑（可作为推广作品） */
 export async function useListMyPromotionAlbums() {
-    return await http.get<{
-        code: number;
-        message: string;
-        data: Array<{
-            id: string;
-            name: string;
-            coverUrl: string;
-            viewsCount: number;
-        }>;
-    }>('/creation_api/promotion/albums');
+    return normalize<Array<{
+        id: string;
+        name: string;
+        coverUrl: string;
+        viewsCount: number;
+    }>>(await http.get('/creation_api/promotion/albums'));
 }
 
 /** 获取我的推广记录 */
 export async function useListPromotionRecords() {
-    return await http.get<{
-        code: number;
-        message: string;
-        data: PromotionRecord[];
-    }>('/creation_api/promotion/records');
+    return normalize<PromotionRecord[]>(await http.get('/creation_api/promotion/records'));
 }
 
 /** 提交推广下单 */
 export async function useCreatePromotionOrder(albumId: string, planId: string) {
-    return await http.post<{
-        code: number;
-        message: string;
-        data: string;
-    }>('/creation_api/promotion/order', {albumId, planId});
+    return normalize<string>(await http.post('/creation_api/promotion/order', {albumId, planId}));
 }
+
+/** 当前在投的专辑（用于「推广中」角标，也用于召回侧精排加权） */
+export async function useListActivePromotions() {
+    return normalize<ActivePromotion[]>(await http.get('/creation_api/promotion/active'));
+}
+
+/**
+ * 曝光上报：卡片进入视口时批量上报。
+ * 后端只对「在投推广」的专辑计数，非推广专辑直接忽略，所以前端不需要先判断谁在投放。
+ */
+export async function useReportPromotionExposure(traceId: string, albumIds: string[]) {
+    return normalize<number>(await http.post('/creation_api/promotion/exposure', {traceId, albumIds}));
+}
+

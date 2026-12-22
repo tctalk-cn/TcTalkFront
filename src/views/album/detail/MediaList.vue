@@ -3,8 +3,8 @@
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
       <div class="media-list-header">
         <div class="media-list-header__left">
-          <span class="media-list-header__title">作品列表</span>
-          <span class="media-list-header__count">共 {{ totalCount }} 集</span>
+          <span class="media-list-header__title">视频列表</span>
+          <span class="media-list-header__count">共 {{ totalCount }} 个视频</span>
         </div>
         <button type="button" class="media-list-header__sort" @click="toggleSortOrder">
           <van-icon :name="isAscending ? 'ascending' : 'descending'"/>
@@ -31,7 +31,7 @@
                   show-comment-count
                   readonly
                   layout="card"
-                  :on-play="() => router.push({path: item.mediaType === 0 ? '/sound/soundDetail' : '/sound/audioDetail',query:{albumId:route.query.albumId as string,mediaId:item.id,creatorMemberId:item.creatorMemberId}})"
+                  :on-play="() => router.push({path: '/sound/soundDetail', query:{albumId:route.query.albumId as string,mediaId:item.id,creatorMemberId:item.creatorMemberId}})"
             />
             <!-- 广告位：列表第二位后插入整行广告卡片 -->
             <AdSlot v-if="index === adIndex"
@@ -40,6 +40,10 @@
                     class="video-grid__ad"/>
           </template>
         </div>
+        <!-- 音频专辑没有视频是正常情况，说明去「节目」看，而不是留一片空白 -->
+        <p v-if="finished && !sortedList.length" class="video-list-empty">
+          本专辑还没有视频，音频作品在「节目」里
+        </p>
       </van-list>
     </van-pull-refresh>
   </div>
@@ -67,6 +71,9 @@ const searchParam = {
   pageSize: 6,
 };
 
+/** 后端 media_type：0=视频，1=音频。本页只要视频 */
+const MEDIA_TYPE_VIDEO = 0;
+
 // 媒体数据列表
 const mediaList = ref([]);
 // 总数量
@@ -89,9 +96,9 @@ const loadMediaData = async (type = 'refresh') => {
     loading.value = false;
   }
 
-  // 传 null 表示不过滤媒体类型：专辑里既有视频也有音频（有声专辑全是音频），
-  // 之前写死 0（视频）会让音频专辑一直显示"共 0 集"、列表空白
-  const medias = await listMediaByAlbum(route.query.albumId as string, searchParam.beginMediaId, searchParam.pageSize, null as any);
+  // 本页只负责视频：音频归「节目」Tab（ShowList 里过滤 mediaType !== 0）。
+  // 之前这里传 null 拿全部作品，音频（如「千千阙歌」）就混进了「视频」列表，看着像被识别成了视频。
+  const medias = await listMediaByAlbum(route.query.albumId as string, searchParam.beginMediaId, searchParam.pageSize, MEDIA_TYPE_VIDEO);
   const list = medias?.list || [];
   if (list.length > 0) {
     if (type === 'refresh') {
@@ -177,6 +184,14 @@ const updateSortedList = () => {
     .video-grid__ad {
       grid-column: 1 / -1;
     }
+  }
+
+  .video-list-empty {
+    padding: 40px 0 56px;
+    margin: 0;
+    text-align: center;
+    font-size: 13px;
+    color: #9aa0aa;
   }
 
   .media-list-header {

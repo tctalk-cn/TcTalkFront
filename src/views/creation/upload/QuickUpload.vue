@@ -29,7 +29,9 @@
       <!-- 媒体文件 -->
       <section class="qu-card">
         <div class="qu-card__title">媒体文件</div>
+        <!-- 还没选文件（或刚清空）：给选文件入口 -->
         <van-uploader
+            v-if="!uploading && !playUrl"
             v-model="fileList"
             :accept="isAudio ? 'audio/*' : 'video/*'"
             :max-count="1"
@@ -44,17 +46,43 @@
             <span class="qu-uploader__tip">单个文件不超过 {{ MAX_SIZE_MB }}MB</span>
           </div>
         </van-uploader>
-        <div v-if="uploading" class="qu-status">
-          <van-loading size="1rem"/>
-          <span>{{ applyingBgm ? `正在合成「${selectedBgm?.name}」并上传…` : '上传中…' }}</span>
+        <!-- 上传中：给真实进度。之前只有一个转圈，几十分钟的音频看起来像卡住没传 -->
+        <div v-else-if="uploading" class="qu-progress">
+          <div class="qu-progress__head">
+            <van-loading size="0.9rem"/>
+            <span class="qu-progress__name">{{ currentFileName }}</span>
+            <span class="qu-progress__percent">{{ uploadPercent }}%</span>
+          </div>
+          <van-progress
+              :percentage="uploadPercent"
+              :show-pivot="false"
+              stroke-width="6px"
+              color="#ee5b3f"
+              track-color="#f6e4e0"
+          />
+          <p class="qu-progress__tip">{{ uploadStageText }}</p>
         </div>
-        <div v-else-if="playUrl" class="qu-status qu-status--ok">
+        <!-- 已上传：占位要从"选择音频文件"换成文件卡，否则用户以为压根没传上去 -->
+        <div v-else class="qu-file">
+          <div class="qu-file__icon">
+            <van-icon :name="isAudio ? 'music-o' : 'video-o'"/>
+          </div>
+          <div class="qu-file__meta">
+            <p class="qu-file__name">{{ currentFileName }}</p>
+            <p class="qu-file__sub">
+              时长 {{ formatDuration(durationInMs) }}<template v-if="sizeText"> · {{ sizeText }}</template>
+            </p>
+          </div>
+          <span class="qu-file__change" @click="changeFile">更换</span>
+        </div>
+        <div v-if="!uploading && playUrl" class="qu-status qu-status--ok">
           <van-icon name="passed"/>
-          <span>已上传，时长 {{ formatDuration(durationInMs) }}</span>
+          <span>已上传{{ isAudio ? '，可以先试听' : '，预览看到的就是发布后的画面' }}</span>
           <van-tag v-if="mergedBgmName" round plain type="primary">BGM · {{ mergedBgmName }}</van-tag>
           <span v-if="sourceFile" class="qu-status__relink" @click="remix">
             {{ bgmEnabled && selectedBgm ? '重新合成' : '重新上传' }}
           </span>
+          <span v-else class="qu-status__relink" @click="changeFile">重新上传</span>
         </div>
         <!-- 已经选好素材时给一条更直接的捷径：不用先上传，直接进成片页套模板 -->
         <div v-if="canComposeWithCurrent" class="qu-compose-go" @click="goCompose">
@@ -564,7 +592,7 @@
             block
             :loading="submitting || uploading"
             :disabled="submitting || uploading || !playUrl"
-            :loading-text="submitting ? '正在提交并检测…' : '上传中…'"
+            :loading-text="submitting ? '正在提交并检测…' : (uploading ? `上传中 ${uploadPercent}%` : '处理中…')"
             native-type="submit"
         >
           {{ isAudio ? '发布音频' : '发布视频' }}
@@ -679,7 +707,7 @@ import {
   MANUSCRIPT_STATUS,
   useQueryOwnMemberManuscript,
 } from "@/api/creation/media_api.ts";
-import type {MemberManuscriptDraft} from "@/api/creation/media_api.ts";
+import type {MemberManuscript, MemberManuscriptDraft} from "@/api/creation/media_api.ts";
 import {useManuscriptPublish} from "@/composables/useManuscriptPublish.ts";
 
 const route = useRoute();
@@ -710,6 +738,82 @@ const durationInMs = ref(0);
 const uploading = ref(false);
 const submitting = ref(false);
 
+/* ------------------------------ 上传进度 ------------------------------ */
+/**
+ * 真实上传进度（0-100）与已用秒数。
+ * 大文件（几十 MB 音频/视频）走 30 分钟超时，中间如果只有一个转圈，
+ * 用户完全判断不了"在传"还是"卡死"，所以进度和耗时都要露出来。
+ */
+const uploadPercent = ref(0);
+const uploadElapsedSec = ref(0);
+let uploadTicker: number | undefined;
+
+const startUploadTicker = () => {
+  uploadPercent.value = 0;
+  uploadElapsedSec.value = 0;
+  stopUploadTicker();
+  uploadTicker = window.setInterval(() => {
+    uploadElapsedSec.value += 1;
+  }, 1000);
+};
+
+const stopUploadTicker = () => {
+  if (uploadTicker !== undefined) {
+    window.clearInterval(uploadTicker);
+    uploadTicker = undefined;
+  }
+};
+
+const onUploadProgress = (percent: number) => {
+  // 只增不减：分片回调偶尔会回退，进度条倒退比不动更让人怀疑
+  if (percent > uploadPercent.value) {
+    uploadPercent.value = percent;
+  }
+};
+
+/** 进度 100% 之后还有服务端解析时长/合成 BGM 的等待，文案要区分开，别让用户以为又卡住了 */
+const uploadStageText = computed(() => {
+  const elapsed = formatDuration(uploadElapsedSec.value * 1000);
+  if (uploadPercent.value <= 0) return `正在连接服务器…已用 ${elapsed}`;
+  if (uploadPercent.value < 100) return `已用 ${elapsed}，请保持页面打开，传完会自动进入下一步`;
+  if (applyingBgm.value) return `文件已传完，服务端正在合成「${selectedBgm.value?.name || '背景音乐'}」…`;
+  return "文件已传完，正在解析时长和封面…";
+});
+
+/** 当前文件名：优先取本地选中的文件，其次从线上地址里取 */
+const currentFileName = computed(() => {
+  if (sourceFile.value?.name) return sourceFile.value.name;
+  const fromUrl = (playUrl.value || "").split("?")[0].split("/").pop() || "";
+  try {
+    return fromUrl ? decodeURIComponent(fromUrl) : (isAudio.value ? "音频文件" : "视频文件");
+  } catch (e) {
+    return fromUrl || (isAudio.value ? "音频文件" : "视频文件");
+  }
+});
+
+const sizeText = computed(() => {
+  const mb = (sizeInBytes.value || 0) / 1024 / 1024;
+  if (!mb) return "";
+  return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.max(1, Math.round(sizeInBytes.value / 1024))} KB`;
+});
+
+/** 换文件：回到选文件入口。清掉线上地址，避免拿旧文件去发布 */
+const changeFile = () => {
+  playUrl.value = "";
+  fileList.value = [];
+  sourceFile.value = null;
+  sizeInBytes.value = 0;
+  durationInMs.value = 0;
+  mergedBgmId.value = "";
+  mergedBgmName.value = "";
+  releaseVideoUrl();
+  releaseAudioUrl();
+  resetAudioPlayer();
+  resetPreviewMix();
+  resetSubtitles();
+  resetExtras();
+};
+
 /* ------------------------------ 稿件三态续编辑 ------------------------------ */
 /** 把当前表单打包成稿件草稿：id 非空表示续编辑同一条，status 区分上传中/草稿 */
 const buildDraft = (status: 2 | 3): MemberManuscriptDraft => ({
@@ -724,6 +828,10 @@ const buildDraft = (status: 2 | 3): MemberManuscriptDraft => ({
   albumName: selectedAlbum.value?.name || "",
   mediaType: isAudio.value ? 1 : 0,
   durationInMs: Math.round(durationInMs.value || 0),
+  // 字幕要跟着草稿走：否则从稿件页续编辑时开关回到"已关闭"、识别好的字幕一句不剩
+  // 关掉开关时显式传空串（清空），而不是不传（不传后端会跳过更新、旧字幕继续留着）
+  subtitleEnabled: subtitleEnabled.value ? 1 : 0,
+  transcriptSegments: subtitleSegmentsJson.value,
 });
 // 三态发布逻辑统一走共用 composable，与其他发布入口保持一致
 const {manuscriptId, existingMediaId, manuscriptStatus, saveDraft, publishWithManuscript} =
@@ -944,6 +1052,10 @@ const generateSubtitles = async () => {
   } finally {
     subtitleGenerating.value = false;
     subtitleAutoTried.value = true;
+    // 识别完立刻落一次草稿：用户可能直接关页面，不落库这份字幕就白识别了（playUrl 已有，必然是更新同一条稿件）
+    if (subtitleLines.value.length) {
+      saveDraft(2, true);
+    }
   }
 };
 
@@ -980,16 +1092,27 @@ const addSubtitleLine = () => {
   subtitleLines.value.push({start, end: start + 3000, text: ""});
 };
 
+/** 去掉空白句后的字幕行：草稿和发布都用这份，口径一致 */
+const normalizedSubtitleLines = computed(() =>
+    subtitleLines.value
+        .map((line) => ({...line, text: String(line.text || "").trim()}))
+        .filter((line) => line.text),
+);
+
+/** 字幕分段的 JSON 快照；空串表示"没有有效字幕"（存草稿时用它清空旧字幕） */
+const subtitleSegmentsJson = computed(() => {
+  if (!isAudio.value || !subtitleEnabled.value) return "";
+  const lines = normalizedSubtitleLines.value;
+  return lines.length ? JSON.stringify(lines) : "";
+});
+
 /** 发布时把用户改过的字幕一起带给后端 */
 const subtitlePayload = computed(() => {
-  if (!isAudio.value || !subtitleEnabled.value) return {};
-  const lines = subtitleLines.value
-      .map((line) => ({...line, text: String(line.text || "").trim()}))
-      .filter((line) => line.text);
-  if (!lines.length) return {};
+  const segments = subtitleSegmentsJson.value;
+  if (!segments) return {};
   return {
-    transcriptSegments: JSON.stringify(lines),
-    transcriptText: lines.map((line) => line.text).join("\n"),
+    transcriptSegments: segments,
+    transcriptText: normalizedSubtitleLines.value.map((line) => line.text).join("\n"),
   };
 });
 
@@ -1469,6 +1592,7 @@ const afterRead = async (item: any) => {
 const runUpload = async (file: File) => {
   const withBgm = bgmEnabled.value && !!selectedBgm.value;
   uploading.value = true;
+  startUploadTicker();
   applyingBgm.value = withBgm;
   playUrl.value = "";
   mergedBgmId.value = "";
@@ -1487,6 +1611,7 @@ const runUpload = async (file: File) => {
           bgmVolume.value,
           originVolume.value,
           originVolume.value > 0 ? "mix" : "replace",
+          onUploadProgress,
       );
       playUrl.value = res?.videoUrl || "";
       sizeInBytes.value = res?.sizeInBytes || file.size || 0;
@@ -1495,7 +1620,7 @@ const runUpload = async (file: File) => {
       mergedBgmName.value = res?.bgmName || track.name;
       showToast(`已合成「${track.name}」并上传`);
     } else {
-      const res = await videoStore.uploadVideo(file);
+      const res = await videoStore.uploadVideo(file, onUploadProgress);
       playUrl.value = res?.videoUrl || "";
       sizeInBytes.value = res?.sizeInBytes || file.size || 0;
       durationInMs.value = res?.durationInSec ? Math.round(res.durationInSec * 1000) : Math.round(localDuration);
@@ -1514,7 +1639,10 @@ const runUpload = async (file: File) => {
     showToast(e?.message || "上传失败，请重试");
     fileList.value = [];
     sourceFile.value = null;
+    // 失败后回到选文件入口：留着 0% 的进度条最像"卡死"
+    uploadPercent.value = 0;
   } finally {
+    stopUploadTicker();
     uploading.value = false;
     applyingBgm.value = false;
   }
@@ -1913,6 +2041,29 @@ const onSubmit = async () => {
   }
 };
 
+/** 从稿件回填字幕：解析失败的脏 JSON 直接忽略，不能让续编辑打不开 */
+const restoreSubtitles = (item: MemberManuscript) => {
+  const enabled = Number(item.subtitleEnabled || 0) === 1;
+  subtitleEnabled.value = enabled;
+  const raw = item.transcriptSegments;
+  if (!raw) return;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return;
+    subtitleLines.value = parsed
+        .filter((line: any) => line && String(line.text || "").trim())
+        .map((line: any) => ({
+          start: Math.max(0, Math.round(Number(line.start) || 0)),
+          end: Math.max(0, Math.round(Number(line.end) || 0)),
+          text: String(line.text).trim(),
+        }));
+    // 已经有字幕了，不能再自动识别一遍把用户改过的内容覆盖掉
+    subtitleAutoTried.value = subtitleLines.value.length > 0;
+  } catch (e) {
+    subtitleLines.value = [];
+  }
+};
+
 /** 从稿件页带 manuscriptId 进来时回填草稿/已发布数据；上传中状态强制重新选文件 */
 const loadExistingManuscript = async () => {
   if (!manuscriptId.value) return;
@@ -1941,6 +2092,8 @@ const loadExistingManuscript = async () => {
       return;
     }
     playUrl.value = item.playUrl || "";
+    // 还原上次保存的字幕：开关状态 + 逐句内容都要回来，否则用户改过的字幕等于白存
+    restoreSubtitles(item);
     if (item.albumId) {
       const target = albums.value.find((album) => String(album.id) === String(item.albumId));
       if (target) selectedAlbum.value = target;
@@ -1957,6 +2110,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  stopUploadTicker();
   releaseVideoUrl();
   releaseAudioUrl();
   stopRealtime();
@@ -2099,6 +2253,95 @@ onBeforeUnmount(() => {
   &__tip {
     font-size: 0.68rem;
     color: #bbb;
+  }
+}
+
+/* 上传中的真实进度：大文件要几分钟，只有转圈会让人以为卡死 */
+.qu-progress {
+  padding: 0.8rem;
+  border: 1px dashed #f0c4ba;
+  border-radius: 0.6rem;
+  background: #fff7f5;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.5rem;
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.78rem;
+    color: #333;
+  }
+
+  &__percent {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #ee5b3f;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__tip {
+    margin: 0.45rem 0 0;
+    font-size: 0.68rem;
+    color: #999;
+  }
+}
+
+/* 已上传后的文件卡：替代"选择音频文件"占位，明确告诉用户文件已经在上面了 */
+.qu-file {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.6rem;
+  background: #f7fbf8;
+  border: 1px solid #d8eedd;
+
+  &__icon {
+    width: 2.2rem;
+    height: 2.2rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.5rem;
+    background: #e8f7ec;
+    color: #07c160;
+    font-size: 1.1rem;
+    flex: none;
+  }
+
+  &__meta {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__name {
+    margin: 0;
+    font-size: 0.8rem;
+    color: #333;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__sub {
+    margin: 0.2rem 0 0;
+    font-size: 0.68rem;
+    color: #999;
+  }
+
+  &__change {
+    flex: none;
+    font-size: 0.75rem;
+    color: #ee5b3f;
+    font-weight: 500;
   }
 }
 

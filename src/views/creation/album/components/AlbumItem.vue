@@ -20,6 +20,8 @@
             :color="feeTagColor.bg"
             :text-color="feeTagColor.text"
         >{{ feeTypeText }}</van-tag>
+        <!-- 付费推广在投标记：作者只有在这一页能看到自己哪本专辑正在花钱买曝光 -->
+        <van-tag v-if="promoting" round color="#fff1f0" text-color="#ff4d4f">推广中</van-tag>
       </div>
 
       <!-- 更新时间单独一行、与标题左边缘对齐：塞进标题行会和付费标签互相顶，
@@ -90,7 +92,7 @@
         <button
             type="button"
             class="album-card__action album-card__action--more"
-            aria-label="更多操作：查看数据、删除专辑"
+            aria-label="更多操作：推广、查看数据、删除专辑"
             @click="() => props.onMore?.()"
         >···</button>
       </div>
@@ -115,6 +117,8 @@ const props = defineProps({
   albumCreatorMemberId: String,
   creatorNickname: String,
   feeType: String,
+  /** 是否在付费推广投放中（来自 /promotion/active，父级统一拉一次） */
+  promoting: Boolean,
   /** 审核状态：0 待审核 / 1 审核通过 / 2 审核未通过，见 AUDIT_STATUS_TEXT */
   auditStatus: Number,
   /** 驳回原因，审核未通过时展示 */

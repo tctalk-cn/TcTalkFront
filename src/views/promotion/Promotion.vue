@@ -152,9 +152,20 @@
               <div class="record-item__main">
                 <h4 class="record-item__title">{{ rec.albumName }}</h4>
                 <p class="record-item__meta">{{ rec.planName }} · ¥{{ rec.price }} · {{ rec.createTime }}</p>
+                <!-- 投放进度：付费买的是曝光量，作者最关心的就是"还剩多少量、还剩几天" -->
+                <p class="record-item__progress">
+                  <span class="record-item__bar">
+                    <i :style="{width: `${exposurePercent(rec)}%`}"/>
+                  </span>
+                  <span>
+                    曝光 {{ formatCount(rec.usedExposure || 0) }} /
+                    {{ rec.targetExposure ? formatCount(rec.targetExposure) : '不限' }}
+                    <template v-if="rec.status === 'running' && rec.endTime"> · {{ daysLeft(rec.endTime) }}</template>
+                  </span>
+                </p>
               </div>
               <span class="record-item__status" :class="{'is-done': rec.status === 'done'}">
-                {{ rec.status === 'running' ? '投放中' : '已完成' }}
+                {{ statusText(rec) }}
               </span>
             </div>
           </div>
@@ -167,6 +178,7 @@
 
 <script setup lang="ts">
 import {computed, onMounted, ref} from 'vue';
+import {useRoute} from 'vue-router';
 import {showToast} from 'vant';
 import HeaderTop from '@/components/layout/header/HeaderTop.vue';
 import {
@@ -188,6 +200,10 @@ const works = ref<PromotionWork[]>([]);
 const records = ref<PromotionRecord[]>([]);
 const submitting = ref(false);
 
+const route = useRoute();
+/** 从专辑管理页「推广这张专辑」进来时带的专辑，用于预选 */
+const presetAlbumId = String(route.query.albumId || '');
+
 const runningCount = computed(() => records.value.filter((r: PromotionRecord) => r.status === 'running').length);
 const totalSpent = computed(() => records.value.reduce((sum: number, r: PromotionRecord) => sum + r.price, 0));
 
@@ -196,6 +212,38 @@ function formatPlays(count: number): string {
   if (!count || count < 0) return '0';
   if (count >= 10000) return `${(count / 10000).toFixed(1)}万`;
   return count.toLocaleString('zh-CN');
+}
+
+/** 曝光量格式化：口径与播放量一致，避免同一页里两种写法 */
+function formatCount(count: number): string {
+  return formatPlays(count);
+}
+
+/** 曝光完成百分比，用于进度条；目标为 0（不限量）时固定显示 0，只靠剩余天数表达进度 */
+function exposurePercent(rec: PromotionRecord): number {
+  const target = Number(rec.targetExposure || 0);
+  if (target <= 0) return 0;
+  const used = Number(rec.usedExposure || 0);
+  return Math.max(0, Math.min(100, Math.round((used / target) * 100)));
+}
+
+/** 剩余天数：按自然天向上取整，今天到期显示「不足 1 天」 */
+function daysLeft(endTime?: string): string {
+  if (!endTime) return '';
+  const end = new Date(String(endTime).replace(/-/g, '/')).getTime();
+  if (Number.isNaN(end)) return '';
+  const diff = end - Date.now();
+  if (diff <= 0) return '已到期';
+  const days = Math.floor(diff / 86400000);
+  return days >= 1 ? `剩 ${days} 天` : '不足 1 天';
+}
+
+/** 投放中 / 曝光达标 / 已到期 三种结束原因要分开说，笼统的"已完成"作者会以为没投出去 */
+function statusText(rec: PromotionRecord): string {
+  if (rec.status === 'running') return '投放中';
+  if (rec.stopReason === 'exposure_reached') return '曝光达标';
+  if (rec.stopReason === 'expired') return '已到期';
+  return '已完成';
 }
 
 /** 是否使用真实图片封面 */
@@ -251,7 +299,9 @@ onMounted(() => {
 
 function openOrder(plan: PromotionPlan) {
   activePlan.value = plan;
-  selectedWorkId.value = works.value[0]?.id || '';
+  // 预选优先级：从专辑页带来的 albumId > 列表第一本
+  const preset = presetAlbumId && works.value.some(work => work.id === presetAlbumId) ? presetAlbumId : '';
+  selectedWorkId.value = preset || works.value[0]?.id || '';
   showOrder.value = true;
 }
 
@@ -562,6 +612,33 @@ async function submitOrder() {
   background: #fafbfc;
   &__title { margin: 0; color: #323233; font-size: 0.68rem; font-weight: 600; }
   &__meta { margin: 0.2rem 0 0; color: #969799; font-size: 0.56rem; }
+  &__main { flex: 1; min-width: 0; }
+  &__progress {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0.28rem 0 0;
+    color: #646566;
+    font-size: 0.54rem;
+
+    /* 进度条只表达"已花掉的额度"，纯装饰不能抢标题的层级，所以做得很细 */
+    .record-item__bar {
+      flex: none;
+      width: 2.2rem;
+      height: 0.16rem;
+      overflow: hidden;
+      border-radius: 999px;
+      background: #ebedf0;
+
+      i {
+        display: block;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #fa709a, #f0643c);
+        transition: width 0.3s ease;
+      }
+    }
+  }
   &__status {
     flex: none;
     padding: 0.05rem 0.35rem;

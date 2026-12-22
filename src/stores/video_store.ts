@@ -29,19 +29,25 @@ export const useVideoStore = defineStore(
         },
         actions: {
             // 上传视频数据
-            async uploadVideo(file: File) {
+            /**
+             * 上传音视频源文件
+             *
+             * @param file 源文件
+             * @param onProgress 上传进度（0-100），用于上传页展示真实进度条
+             */
+            async uploadVideo(file: File, onProgress?: (percent: number) => void) {
                 let formData = new FormData();
                 formData.append('file', file);
                 try {
-                    const {data} = await useUploadVideo(formData);
+                    const {data} = await useUploadVideo(formData, onProgress);
                     return data;
                 } catch (err) {
                     throw new Error(err);
                 }
             },
             // 上传视频并合成背景音乐（服务端混音后只入库成品）
-            async uploadVideoWithBgm(file: File, bgmId: string, bgmVolume: number, originVolume: number, mode: string): Promise<BgmMixResult> {
-                const {code, message, data} = await useUploadWithBgm(file, bgmId, bgmVolume, originVolume, mode);
+            async uploadVideoWithBgm(file: File, bgmId: string, bgmVolume: number, originVolume: number, mode: string, onProgress?: (percent: number) => void): Promise<BgmMixResult> {
+                const {code, message, data} = await useUploadWithBgm(file, bgmId, bgmVolume, originVolume, mode, onProgress);
                 if (Number(code) !== 200) {
                     throw new Error(message || "背景音乐合成失败");
                 }

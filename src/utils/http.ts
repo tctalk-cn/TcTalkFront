@@ -113,7 +113,14 @@ interface Http {
 
     post<T>(url: string, params?: unknown, options?: AxiosRequestConfig): Promise<T>;
 
-    upload<T>(url: string, params: unknown): Promise<T>;
+    /**
+     * 文件上传
+     *
+     * @param url     接口地址
+     * @param params  FormData
+     * @param options 额外 axios 配置；上传进度通过 onUploadProgress 回调传出（不带就一直只有 loading，用户看不出在动）
+     */
+    upload<T>(url: string, params: unknown, options?: AxiosRequestConfig): Promise<T>;
 
     put<T>(url: string, params: unknown): Promise<T>;
 
@@ -184,13 +191,14 @@ const http: Http = {
         });
     },
 
-    upload(url, file) {
+    upload(url, file, options) {
         return new Promise((resolve, reject) => {
             axios
                 .post(url, file, {
                     headers: {"Content-Type": "multipart/form-data"},
                     // 大文件上传走不了默认的 20s 超时，给到 30 分钟
                     timeout: 30 * 60 * 1000,
+                    ...(options || {}),
                 })
                 .then((res) => {
                     resolve(res.data);

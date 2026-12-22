@@ -44,6 +44,10 @@ export interface MemberManuscript {
     description?: string | null
     playUrl?: string | null
     fullHlsUrl?: string | null
+    /** 字幕开关：0-关闭；1-开启（上传页草稿阶段保存的字幕意图） */
+    subtitleEnabled?: number | null
+    /** 字幕分段 JSON：[{"start":毫秒,"end":毫秒,"text":"一句"}] */
+    transcriptSegments?: string | null
     createTime: string
 }
 
@@ -61,6 +65,13 @@ export interface MemberManuscriptDraft {
     albumName: string
     mediaType: number
     durationInMs: number
+    /** 字幕开关：0-关闭；1-开启。跟着草稿走，续编辑时能还原用户的选择 */
+    subtitleEnabled?: number
+    /**
+     * 字幕分段 JSON。
+     * 传空串表示用户主动关掉了字幕、要清空；传 undefined 表示这次保存不涉及字幕（后端 <if> 会跳过更新）。
+     */
+    transcriptSegments?: string
 }
 
 /** 稿件状态枚举，列表筛选和卡片标签共用 */

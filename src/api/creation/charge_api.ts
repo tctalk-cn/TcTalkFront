@@ -1,5 +1,5 @@
 import http from "@/utils/http.ts";
-import {AlbumChargeConfig, AlbumPlayAuth, ChargeQualification, MyCourse} from "@/models/charge.ts";
+import {AlbumAccess, AlbumChargeConfig, AlbumPlayAuth, ChargeQualification, MyCourse} from "@/models/charge.ts";
 
 /**
  * 查询创作者收费资格
@@ -32,6 +32,17 @@ export async function useSaveChargeConfig(config: AlbumChargeConfig) {
         message: string;
         data: AlbumChargeConfig;
     }>("/creation_api/album/charge/config", config);
+}
+
+/**
+ * 专辑收费概览：付费标识、价格、试听说明、当前用户是否已解锁
+ */
+export async function useAlbumAccess(albumId: string | number) {
+    return await http.get<{
+        code: number;
+        message: string;
+        data: AlbumAccess;
+    }>("/creation_api/album/charge/access", {albumId: albumId});
 }
 
 /**

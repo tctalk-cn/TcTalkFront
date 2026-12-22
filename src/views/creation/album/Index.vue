@@ -49,6 +49,7 @@
                 :album-creator-member-id="item.creatorMemberId"
                 :creator-nickname="item.creatorNickname"
                 :fee-type="item.feeType"
+                :promoting="promotingAlbumIds.has(String(item.id))"
                 :audit-status="item.auditStatus"
                 :frozen-reason="item.frozenReason"
                 :finished="isAlbumFinished(item)"
@@ -112,6 +113,15 @@
           </div>
           <van-icon name="cross" class="more-pop__close" @click="showMore = false"/>
         </header>
+
+        <button type="button" class="more-pop__row" @click="onMoreSelect({key: 'promote'})">
+          <span class="more-pop__icon"><van-icon name="fire-o"/></span>
+          <span class="more-pop__text">
+            <b>{{ activeAlbumPromoting ? '查看推广进度' : '推广这张专辑' }}</b>
+            <em>{{ activeAlbumPromoting ? '调整/查看本档投放的曝光消耗' : '付费买曝光，投放期内优先展示' }}</em>
+          </span>
+          <van-icon name="arrow" class="more-pop__arrow"/>
+        </button>
 
         <button type="button" class="more-pop__row" @click="onMoreSelect({key: 'data'})">
           <span class="more-pop__icon"><van-icon name="bar-chart-o"/></span>
@@ -179,7 +189,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import {computed, nextTick, ref, watch} from "vue";
+import {computed, nextTick, onMounted, ref, watch} from "vue";
 import {showConfirmDialog, showToast} from "vant";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {Album} from "@/models/album.ts";
@@ -188,6 +198,7 @@ import {Pages} from "@/router/pages";
 import AlbumItem from "@/views/creation/album/components/AlbumItem.vue";
 import PublishModes, {type PublishModeKey} from "@/views/creation/components/PublishModes.vue";
 import {useAlbumDeletePreview, useUpdateAlbum} from "@/api/creation/album_api.ts";
+import {useListActivePromotions} from "@/api/creation/promotion_api.ts";
 
 const router = useRouter();
 const route = useRoute();
@@ -353,8 +364,30 @@ const onRefresh = () => {
   locateMatcher.value = null;
   highlightId.value = "";
   focusMissing.value = false;
+  loadPromotions();
   loadAlbumData();
 }
+
+/**
+ * 在投推广的专辑 ID 集合。
+ *
+ * 单独拉一次而不是塞进专辑列表接口：推广状态变化频率远高于专辑本身，
+ * 且召回侧精排也用同一份快照，前端复用同一口径就不会出现"卡片显示推广中、首页却没加权"。
+ * 失败静默：拿不到就只是不显示角标，不能让作者管理页因此报错。
+ */
+const promotingAlbumIds = ref<Set<string>>(new Set());
+
+const loadPromotions = async () => {
+  try {
+    const res = await useListActivePromotions();
+    const list = res.code === 200 && Array.isArray(res.data) ? res.data : [];
+    promotingAlbumIds.value = new Set(list.map(item => String(item.albumId)));
+  } catch {
+    promotingAlbumIds.value = new Set();
+  }
+}
+
+onMounted(loadPromotions);
 
 // 当前操作的专辑
 const activeAlbum = ref<Album | null>(null);
@@ -523,6 +556,11 @@ const openMore = (album: Album) => {
 /** 菜单里"重新开启连载"只对已完结的专辑出现，判定口径与卡片上的已完结角标保持一致 */
 const activeAlbumFinished = computed(() => (activeAlbum.value ? isAlbumFinished(activeAlbum.value) : false));
 
+/** 当前专辑是否在投推广：决定菜单文案是「推广这张专辑」还是「查看推广进度」 */
+const activeAlbumPromoting = computed(() => (
+    activeAlbum.value ? promotingAlbumIds.value.has(String(activeAlbum.value.id)) : false
+));
+
 /**
  * "···"只承载低频动作：查看数据、删除。
  * 编辑/分享/上传都在卡片上直接可见，不再进菜单，避免同一动作两套入口。
@@ -536,6 +574,14 @@ const onMoreSelect = async (action: { key: string }) => {
       path: '/creative/albumStatistic',
       query: {albumId: album.id, albumCreatorMemberId: album.creatorMemberId},
     });
+    return;
+  }
+  // 推广入口带上 albumId：推广页据此预选这本专辑，作者不用在长列表里再找一次
+  if (action.key === 'promote') {
+    showMore.value = false;
+    // Pages.promotion 是路由名（'promotion'），按 name 跳转；写成 path 会被当成相对路径，
+    // 在 /creative/center/... 下解析成 /creative/center/promotion，命中不到路由，页面空白
+    router.push({name: Pages.promotion, query: {albumId: album.id}});
     return;
   }
   if (action.key === 'reopen') {

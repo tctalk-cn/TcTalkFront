@@ -1170,15 +1170,15 @@ const onBatchDelete = async () => {
 .manuscript-list {
     display: flex;
     flex-direction: column;
-    gap: 0.8rem;
-    padding: 0.7rem 0 1.1rem;
+    gap: 0.55rem;
+    padding: 0.6rem 0 1.1rem;
 }
 
 .manuscript-card {
     display: flex;
     align-items: flex-start;
     gap: 0.65rem;
-    padding: 0.8rem;
+    padding: 0.7rem;
     border: 1px solid rgba(0, 0, 0, 0.04);
     border-radius: 0.7rem;
     background: var(--module-bg, #fff);
@@ -1338,7 +1338,7 @@ const onBatchDelete = async () => {
         display: flex;
         flex-wrap: wrap;
         gap: 0.3rem;
-        margin-top: 0.45rem;
+        margin-top: 0.35rem;
     }
 
     &__stat {
@@ -1363,21 +1363,25 @@ const onBatchDelete = async () => {
 
     &__actions {
         display: flex;
-        gap: 0.4rem;
-        margin-top: auto;
-        padding-top: 0.7rem;
+        justify-content: flex-end;
+        gap: 0.35rem;
+        margin-top: 0.4rem;
     }
 
+    /* 操作按钮只占自身内容宽度、右对齐：早先 flex:1 让它撑满整行，
+       单动作的卡片会凭空多出一整行高度，列表被拉得很长 */
     &__action {
-        flex: 1;
+        flex: none;
         min-width: 0;
-        height: 1.75rem;
+        height: 1.55rem;
+        padding: 0 0.75rem;
         border: 1px solid var(--border, #e5e5e5);
         border-radius: 999px;
         background: transparent;
         color: var(--text-secondary, #666);
-        font-size: 0.6rem;
+        font-size: 0.58rem;
         line-height: 1;
+        white-space: nowrap;
 
         &:active {
             opacity: 0.75;

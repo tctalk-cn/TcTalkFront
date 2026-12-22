@@ -21,6 +21,9 @@
                                expand-text="展开" collapse-text="收起" rows="2"/>
           </p>
           <div class="best__meta">
+            <span class="fee-badge" :class="`fee-badge--${feeOf(bestMatchAlbum).tone}`">
+              {{ feeOf(bestMatchAlbum).text }}
+            </span>
             <van-tag color="#fff2e8" text-color="#d9660e" round>好评如潮</van-tag>
             <span class="meta-item">
               <van-icon name="play-circle-o"/>{{ formatCount(bestMatchAlbum.viewsCount) }}
@@ -95,6 +98,7 @@
               <h3 class="album-row__title">{{ item.name }}</h3>
               <p class="album-row__desc">{{ item.remark || '这张专辑还没有简介' }}</p>
               <div class="album-row__meta">
+                <span class="fee-badge" :class="`fee-badge--${feeOf(item).tone}`">{{ feeOf(item).text }}</span>
                 <span class="meta-item"><van-icon name="play-circle-o"/>{{ formatCount(item.viewsCount) }}</span>
                 <span class="meta-item" v-if="item.subscriptionCount != null">
                   <van-icon name="star-o"/>{{ formatCount(item.subscriptionCount) }}
@@ -213,6 +217,32 @@ const formatCount = (value: any): string => {
 };
 const resumeText = computed(() => latestListenHistory.value?.mediaTitle || '');
 
+/**
+ * 费用标签：搜索接口（EsAlbum）只保证返回 paid，feeType/price 属于后加字段，
+ * 老索引文档可能是空串或 undefined，所以按 feeType → paid 的优先级降级，
+ * 保证任何一条结果都有"免费/付费"结论，不会出现空白。
+ */
+const feeOf = (album: any): { text: string, tone: 'free' | 'paid' | 'vip' } => {
+  const feeType = String(album?.feeType || '').toUpperCase();
+  if (feeType.includes('VIP')) return {text: '会员专享', tone: 'vip'};
+  if (feeType === 'FREE') return {text: '免费', tone: 'free'};
+  if (feeType === 'PAID' || album?.paid) {
+    const price = Number(album?.price);
+    if (price > 0) {
+      // 单集计价要带上"集"，否则用户会误以为是整张专辑的价格
+      const unit = String(album?.priceUnit || '').toUpperCase() === 'EPISODE' ? '/集' : '';
+      return {text: `付费 ¥${formatPrice(price)}${unit}`, tone: 'paid'};
+    }
+    return {text: '付费', tone: 'paid'};
+  }
+  return {text: '免费', tone: 'free'};
+};
+
+/** 价格去掉无意义的小数位：12.00 → 12，12.50 → 12.5 */
+const formatPrice = (price: number): string => {
+  return String(Math.round(price * 100) / 100);
+};
+
 const goDetail = (album: any) => {
   const albumId = albumIdOf(album);
   if (!albumId) return;
@@ -314,13 +344,23 @@ const unsubscribe = async () => {
 // 监听 props.doRealQuery 的变化
 watch(
     () => props.doRealQuery,
-    async (newVal) => {
+    async (newVal, oldVal) => {
       if (!newVal) return;
       setBehaviorAttribution({
         traceId: createTraceId(),
         scene: "search",
         keyword: newVal,
       });
+      // 关键词变了必须重拉列表：van-list 只在挂载/滚动时触发 load，
+      // 之前这里只刷新了最佳匹配，列表会一直停在上一个关键词的作品上
+      if (oldVal !== undefined && newVal !== oldVal) {
+        realSearchResult.value = [];
+        relatedAlbums.value = [];
+        bestMatchAlbum.value = null;
+        finished.value = false;
+        loading.value = false;
+        loadSearchResultData('refresh');
+      }
       // 最佳匹配优先展示，不等待会员信息接口（后端不可用时可能长时间挂起）
       try {
         bestMatchAlbum.value = await bestSearchByKeyword(newVal, "");
@@ -404,6 +444,40 @@ const onRefresh = () => {
   .van-icon {
     font-size: 0.72rem;
     color: #b6bfcc;
+  }
+}
+
+/* 费用标签：三档颜色区分，浅底细边，扫描列表时能一眼分出免费/付费/会员 */
+.fee-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 0.98rem;
+  padding: 0 0.28rem;
+  border: 1px solid transparent;
+  border-radius: 0.3rem;
+  font-size: 0.58rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01rem;
+  white-space: nowrap;
+
+  &--free {
+    border-color: #d8efe2;
+    background: #eef9f2;
+    color: #1a9c5b;
+  }
+
+  &--paid {
+    border-color: #ffe1c9;
+    background: #fff4ea;
+    color: #d9660e;
+  }
+
+  &--vip {
+    border-color: #f0e2c4;
+    background: #fbf5e8;
+    color: #a97c2f;
   }
 }
 

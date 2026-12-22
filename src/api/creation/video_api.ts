@@ -4,7 +4,13 @@ import {CommonPage} from "@/models/common_page.ts";
 import {MediaData} from "@/models/media.ts";
 import {MediaSummary} from "@/models/media_summary.ts";
 
-export async function useUploadVideo(formData: FormData) {
+/**
+ * 上传音视频源文件（视频和音频共用同一个接口）
+ *
+ * @param formData FormData，字段名 file
+ * @param onProgress 上传进度回调，进度百分比由调用方自己算；不传就只有 loading
+ */
+export async function useUploadVideo(formData: FormData, onProgress?: (percent: number) => void) {
     return await http.upload<{
         data: {
             videoUrl: string,
@@ -13,7 +19,12 @@ export async function useUploadVideo(formData: FormData) {
             sizeInBytes: number,
             durationInSec: number,
         },
-    }>("/creation_api/media/creation/uploadVideo", formData);
+    }>("/creation_api/media/creation/uploadVideo", formData, {
+        onUploadProgress: (event) => {
+            if (!onProgress || !event.total) return;
+            onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+        },
+    });
 }
 
 export async function useUploadCover(formData: FormData) {

@@ -176,8 +176,9 @@ export async function useMixFromUrl(
  * @param bgmVolume    音乐音量 0-1
  * @param originVolume 原声音量 0-1
  * @param mode         mix-与原声混合；replace-只保留音乐
+ * @param onProgress   原始文件上传进度（0-100）；合成阶段后端不回流进度，超过 100% 后前端自己提示"服务端合成中"
  */
-export async function useUploadWithBgm(file: File, bgmId: string, bgmVolume: number, originVolume: number, mode: string) {
+export async function useUploadWithBgm(file: File, bgmId: string, bgmVolume: number, originVolume: number, mode: string, onProgress?: (percent: number) => void) {
     const formData = new FormData();
     formData.append("file", file);
     formData.append("bgmId", bgmId);
@@ -188,5 +189,10 @@ export async function useUploadWithBgm(file: File, bgmId: string, bgmVolume: num
         code: number,
         message: string,
         data: BgmMixResult,
-    }>("/creation_api/media/creation/uploadWithBgm", formData);
+    }>("/creation_api/media/creation/uploadWithBgm", formData, {
+        onUploadProgress: (event) => {
+            if (!onProgress || !event.total) return;
+            onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+        },
+    });
 }

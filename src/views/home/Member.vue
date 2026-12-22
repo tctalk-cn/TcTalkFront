@@ -679,7 +679,8 @@ const onSubscribe = async () => {
   }
 };
 
-// 推荐位方案懒加载：只补新出现的分类，已缓存的直接复用，避免切 tab 反复请求const loadRecommendPlans = async () => {
+// 推荐位方案懒加载：只补新出现的分类，已缓存的直接复用，避免切 tab 反复请求
+const loadRecommendPlans = async () => {
   const codes = recommendCategories.value.map((c) => c.categoryCode);
   await Promise.all(
       codes

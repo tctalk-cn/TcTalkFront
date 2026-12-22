@@ -45,6 +45,35 @@ export interface AlbumChargeConfig {
 }
 
 /**
+ * 专辑收费概览：详情页展示付费标识、价格、试听说明与解锁状态
+ */
+export interface AlbumAccess {
+    albumId: number;
+    /** FREE / PAID / VIP */
+    feeType: string;
+    /** 单张购买价格，FREE / VIP 为 0 */
+    price: number;
+    /** ALBUM=整张，EPISODE=单集 */
+    priceUnit: string;
+    /** NONE / EPISODE / TIME */
+    trialType: string;
+    /** 试听策略覆盖的最大集数 */
+    trialEpisodeCount: number;
+    /** 单集试听秒数 */
+    trialSeconds: number;
+    /** 试听策略原始 JSON */
+    trialRule?: string;
+    /** 后端生成好的试听说明，如“前 3 集免费试听”，无试听为空 */
+    trialHint?: string | null;
+    /** 当前用户是否已可完整收听 */
+    entitled: boolean;
+    /** 已解锁原因：创作者本人 / 免费专辑 / 会员权益 / 已购买 */
+    entitledReason?: string | null;
+    /** 未解锁时是否值得引导购买或开通 */
+    payable: boolean;
+}
+
+/**
  * 播放鉴权结果
  */
 export interface AlbumPlayAuth {
