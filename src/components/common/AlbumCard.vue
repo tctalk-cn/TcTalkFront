@@ -16,6 +16,8 @@
         <div class="album-card__title">{{ album.albumTitle }}</div>
         <div class="album-card__desc" v-if="album.albumDesc">{{ album.albumDesc }}</div>
         <div class="album-card__stats">
+          <!-- 付费推广标识：作者买了曝光的位置，法规要求可识别，不能和「VIP/分类」混在一起 -->
+          <p v-if="album.promoted" class="album-card__promo">推广</p>
           <!-- VIP 图标 -->
           <p v-if="album.paid" class="album-card__vip">
             <IconPark :icon="Vip" theme="filled" :size="12" fill="#c08a3e"/>
@@ -230,6 +232,17 @@ const play = () => {
   &__vip {
     background: #fdf6e9 !important;
     color: #c08a3e !important;
+  }
+
+  // 推广标：用品牌色描边而不是填充，避免抢掉标题/封面的注意力，同时能被一眼识别为商业内容
+  &__promo {
+    background: #fff1f0 !important;
+    color: #d4380d !important;
+    border: 1px solid #ffd6cc;
+    padding: 0 0.22rem;
+    border-radius: 0.22rem;
+    font-size: 0.52rem;
+    line-height: 1.5;
   }
 
   &__tag {

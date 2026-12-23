@@ -30,9 +30,6 @@
             <van-icon name="music-o" size="1.4rem"/>
           </span>
 
-          <!-- 订阅专辑没有收听进度，用角标区分来源 -->
-          <span v-if="item.kind === 'sub'" class="listen-card__tag">订阅</span>
-
           <button
               class="listen-card__play"
               :aria-label="`播放 ${displayTitle(item)}`"
@@ -41,13 +38,14 @@
             <van-icon :name="isPlaying(item) ? 'pause' : 'play'" size="0.7rem"/>
           </button>
 
-          <template v-if="item.kind === 'history'">
-            <!-- 剩余时长压在封面上，正文只留"专辑名 + 集数"两行 -->
-            <span v-if="item.remainText" class="listen-card__remain">{{ item.remainText }}</span>
-            <div class="listen-card__bar">
-              <i class="listen-card__bar-fill" :style="{ width: `${item.percent}%` }"/>
-            </div>
-          </template>
+          <!-- 角标只有一种样式：订阅来源 / 剩余时长共用同色同高的胶囊，
+               避免金底和深底两个色系摆在同一排互相抢视觉 -->
+          <span v-if="badgeText(item)" class="listen-card__badge">{{ badgeText(item) }}</span>
+
+          <!-- 进度条只属于"听到哪了"，订阅没有进度，不画空条 -->
+          <div v-if="item.kind === 'history' && item.percent > 0" class="listen-card__bar">
+            <i class="listen-card__bar-fill" :style="{ width: `${item.percent}%` }"/>
+          </div>
         </div>
 
         <p class="listen-card__title">{{ displayTitle(item) }}</p>
@@ -66,6 +64,7 @@ import {useQueryAlbumsByIds} from "@/api/creation/album_api.ts";
 import {onMounted, reactive, ref} from "vue";
 import {MemberListenHistory} from "@/models/member_listen_history.ts";
 import {AlbumSubscription} from "@/models/album_subscription.ts";
+import {normalizeListenDuration} from "@/utils/listen_duration.ts";
 
 const router = useRouter();
 const player = useAudioPlayerStore();
@@ -122,12 +121,11 @@ const formatRemaining = (sec: number) => {
   if (sec <= 0) return '已听完';
   if (sec < 60) return `剩${Math.ceil(sec)}秒`;
   if (sec < 3600) return `剩${Math.ceil(sec / 60)}分`;
-  // 长音频（课程/有声书）动辄十几小时，超过两天改用"天"，避免出现"剩182.0时"这种读不懂的数字
-  if (sec < 48 * 3600) {
-    const hours = sec / 3600;
-    return `剩${hours >= 10 ? Math.round(hours) : hours.toFixed(1).replace(/\.0$/, '')}时`;
-  }
-  return `剩${Math.round(sec / 86400)}天`;
+  // 只表达"这次还能听多久"。超过 12 小时不再给数字：长音频（课程/有声书）剩余几十小时
+  // 只能取整成"剩2天/剩3天"，对用户没有决策价值，还容易被当成有效期或推广剩余天数
+  const hours = sec / 3600;
+  if (hours >= 12) return '';
+  return `剩${hours >= 10 ? Math.round(hours) : hours.toFixed(1).replace(/\.0$/, '')}时`;
 };
 
 const percentOf = (listenTo?: number, total?: number) => {
@@ -224,8 +222,8 @@ const buildCards = () => {
         const albumKey = h?.albumId ? `album-${h.albumId}` : (h?.mediaId ? `media-${h.mediaId}` : '');
         if (!albumKey || seen.has(albumKey)) return;
         seen.add(albumKey);
-        const total = Number(h?.mediaTotalDuration || 0);
-        const listenTo = Number(h?.mediaListenTo || 0);
+        // 总时长可能被后端按毫秒落库，统一换算成秒再算进度和剩余时长（见 utils/listen_duration.ts）
+        const {total, listened} = normalizeListenDuration(h?.mediaTotalDuration, h?.mediaListenTo);
         // 专辑名/封面来源优先级：历史行自带字段 > 专辑接口补的 > 从集标题拆出来的
         const parsed = parseTitle(h?.mediaTitle);
         const meta = h?.albumId ? albumMetaCache.get(String(h.albumId)) : undefined;
@@ -245,8 +243,8 @@ const buildCards = () => {
           // 历史行的 media_cover_url 基本为空，用专辑封面顶上，避免整排都是渐变占位
           cover: h?.mediaCoverUrl || meta?.coverUrl || '',
           duration: total > 0 ? total : undefined,
-          percent: percentOf(listenTo, total),
-          remainText: total > 0 ? formatRemaining(total - listenTo) : '',
+          percent: percentOf(listened, total),
+          remainText: total > 0 ? formatRemaining(total - listened) : '',
         });
       });
 
@@ -290,6 +288,9 @@ onMounted(async () => {
 
 const displayTitle = (item: ListenCard) => item.albumName || item.title;
 const displaySub = (item: ListenCard) => item.subtitle;
+
+/** 封面角标文案：订阅卡片标来源，历史卡片标剩余时长；都走同一个样式，不再区分两套 */
+const badgeText = (item: ListenCard) => (item.kind === 'sub' ? '订阅' : item.remainText);
 
 const hasCover = (item: ListenCard) => !!item.cover && !failedCovers.has(item.key);
 const markCoverFailed = (key: string) => failedCovers.add(key);
@@ -347,7 +348,8 @@ const play = (item: ListenCard) => {
       creatorMemberId: h.creatorMemberId ? String(h.creatorMemberId) : undefined,
       title: h.mediaTitle,
       cover: h.mediaCoverUrl,
-      duration: Number(h.mediaTotalDuration) || undefined,
+      // 播放器只认秒，历史行里的总时长可能是毫秒，这里先归一化
+      duration: normalizeListenDuration(h.mediaTotalDuration, h.mediaListenTo).total || undefined,
     })));
     player.playTrack({
       id: item.mediaId,
@@ -455,25 +457,16 @@ const play = (item: ListenCard) => {
     backdrop-filter: blur(2px);
   }
 
-  .listen-card__tag {
-    position: absolute;
-    top: 0.22rem;
-    left: 0.22rem;
-    padding: 0.02rem 0.26rem;
-    border-radius: 0.3rem;
-    font-size: 0.54rem;
-    font-weight: 600;
-    color: #4a3312;
-    background: linear-gradient(120deg, #ffe9c0, $gold-500);
-  }
-
-  .listen-card__remain {
+  /* 封面角标：订阅来源与剩余时长共用一套「半透明深底 + 白字」样式，
+     位置统一压在左下角，和右下角播放键形成对称，不再一金一黑互相打架 */
+  .listen-card__badge {
     position: absolute;
     left: 0.22rem;
     bottom: 0.24rem;
-    padding: 0.02rem 0.24rem;
+    padding: 0.02rem 0.26rem;
     border-radius: 0.28rem;
     font-size: 0.54rem;
+    line-height: 1.5;
     color: #fff;
     background: rgba(23, 28, 38, 0.5);
     backdrop-filter: blur(2px);

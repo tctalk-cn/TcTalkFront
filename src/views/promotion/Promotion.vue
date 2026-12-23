@@ -163,6 +163,35 @@
                     <template v-if="rec.status === 'running' && rec.endTime"> · {{ daysLeft(rec.endTime) }}</template>
                   </span>
                 </p>
+                <!-- 推广效果：引流漏斗 + 基线增量；无效果数据时整块隐藏 -->
+                <div v-if="effects[String(rec.id)]" class="record-item__effect">
+                  <div class="effect-cell">
+                    <span class="effect-cell__value">{{ formatCount(effects[String(rec.id)].playCount) }}</span>
+                    <span class="effect-cell__label">引流播放</span>
+                  </div>
+                  <div class="effect-cell">
+                    <span class="effect-cell__value">{{ formatCount(effects[String(rec.id)].uniqueUsers) }}</span>
+                    <span class="effect-cell__label">累计触达</span>
+                  </div>
+                  <div class="effect-cell">
+                    <span class="effect-cell__value">{{ effects[String(rec.id)].finishRate }}%</span>
+                    <span class="effect-cell__label">完播率</span>
+                  </div>
+                  <div class="effect-cell">
+                    <span class="effect-cell__value">{{ formatCount(effects[String(rec.id)].incSubscription) }}</span>
+                    <span class="effect-cell__label">新增订阅</span>
+                  </div>
+                  <div class="effect-cell">
+                    <span class="effect-cell__value">{{ effects[String(rec.id)].subscribeRate }}%</span>
+                    <span class="effect-cell__label">订阅转化</span>
+                  </div>
+                  <div class="effect-cell">
+                    <span class="effect-cell__value" :class="{'is-down': effects[String(rec.id)].subscriptionDelta < 0}">
+                      {{ effects[String(rec.id)].subscriptionDelta >= 0 ? '+' : '' }}{{ effects[String(rec.id)].subscriptionDelta }}
+                    </span>
+                    <span class="effect-cell__label">订阅增量</span>
+                  </div>
+                </div>
               </div>
               <span class="record-item__status" :class="{'is-done': rec.status === 'done'}">
                 {{ statusText(rec) }}
@@ -186,9 +215,11 @@ import {
   useListMyPromotionAlbums,
   useListPromotionRecords,
   useCreatePromotionOrder,
+  usePromotionEffect,
   type PromotionPlan,
   type PromotionRecord,
   type PromotionWork,
+  type PromotionEffectResp,
 } from '@/api/creation/promotion_api.ts';
 
 const showOrder = ref(false);
@@ -199,6 +230,9 @@ const plans = ref<PromotionPlan[]>([]);
 const works = ref<PromotionWork[]>([]);
 const records = ref<PromotionRecord[]>([]);
 const submitting = ref(false);
+
+/** 各推广记录对应的效果，key 为记录ID；拉取失败或缺数不挂效果区 */
+const effects = ref<Record<string, PromotionEffectResp>>({});
 
 const route = useRoute();
 /** 从专辑管理页「推广这张专辑」进来时带的专辑，用于预选 */
@@ -288,6 +322,16 @@ async function loadRecords() {
     if (res.code === 200 && Array.isArray(res.data)) records.value = res.data;
   } catch (e) {
     console.warn('加载推广记录失败', e);
+  }
+  // 效果是旁路数据：逐条拉取，失败或缺数不阻塞记录列表
+  effects.value = {};
+  for (const record of records.value) {
+    try {
+      const res = await usePromotionEffect(String(record.albumId));
+      if (res.code === 200 && res.data) effects.value[String(record.id)] = res.data;
+    } catch (e) {
+      console.warn('加载推广效果失败', e);
+    }
   }
 }
 
@@ -639,6 +683,15 @@ async function submitOrder() {
       }
     }
   }
+  /* 效果区：与曝光进度用虚线分隔，指标三列平铺，数值权重高于标签 */
+  &__effect {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.3rem 0.5rem;
+    margin: 0.32rem 0 0;
+    padding: 0.35rem 0 0;
+    border-top: 1px dashed #ebedf0;
+  }
   &__status {
     flex: none;
     padding: 0.05rem 0.35rem;
@@ -648,5 +701,15 @@ async function submitOrder() {
     font-size: 0.54rem;
     &.is-done { background: #f2f3f5; color: #969799; }
   }
+}
+
+.effect-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+
+  &__value { color: #323233; font-size: 0.68rem; font-weight: 600; }
+  &__label { color: #969799; font-size: 0.52rem; }
+  &__value.is-down { color: #969799; }
 }
 </style>

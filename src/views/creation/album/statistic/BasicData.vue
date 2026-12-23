@@ -28,23 +28,76 @@
       </div>
     </div>
 
-    <!-- 概览条 -->
+    <!-- 概览条：指标口径随「流量/订阅」切换，避免订阅分析下仍挂着播放指标 -->
     <div class="overview-strip">
       <div class="overview-item">
         <span class="overview-label">统计周期</span>
         <span class="overview-value">{{ currentTimeLabel }}</span>
       </div>
       <div class="overview-divider"></div>
-      <div class="overview-item">
-        <span class="overview-label">累计播放</span>
-        <span class="overview-value">{{ formatCount(playTotal) }}</span>
-      </div>
-      <div class="overview-divider"></div>
-      <div class="overview-item">
-        <span class="overview-label">日均播放</span>
-        <span class="overview-value">{{ formatCount(avgPlay) }}</span>
-      </div>
+      <template v-if="dataTypeFilterSelected === 'traffic'">
+        <div class="overview-item">
+          <span class="overview-label">累计播放</span>
+          <span class="overview-value">{{ formatCount(playTotal) }}</span>
+        </div>
+        <div class="overview-divider"></div>
+        <div class="overview-item">
+          <span class="overview-label">日均播放</span>
+          <span class="overview-value">{{ formatCount(avgPlay) }}</span>
+        </div>
+      </template>
+      <template v-else>
+        <div class="overview-item">
+          <span class="overview-label">累计订阅</span>
+          <span class="overview-value">{{ formatCount(subscriptionTotal) }}</span>
+        </div>
+        <div class="overview-divider"></div>
+        <div class="overview-item">
+          <span class="overview-label">本期净增</span>
+          <span class="overview-value">{{ netSubscriptionText }}</span>
+        </div>
+      </template>
     </div>
+
+    <!-- 推广效果：仅在有推广记录时渲染；展示投放期引流漏斗与基线增量 -->
+    <section v-if="promotionEffect" class="promotion-section">
+      <header class="section-header">
+        <span class="section-title">推广效果</span>
+        <span class="section-sub">{{ promotionEffect.planName }} · {{ promotionEffect.status === 'running' ? '投放中' : '已结束' }}</span>
+      </header>
+      <div class="promotion-grid">
+        <div class="promotion-cell">
+          <span class="promotion-cell__value">{{ formatCount(promotionEffect.playCount) }}</span>
+          <span class="promotion-cell__label">引流播放</span>
+        </div>
+        <div class="promotion-cell">
+          <span class="promotion-cell__value">{{ formatCount(promotionEffect.uniqueUsers) }}</span>
+          <span class="promotion-cell__label">累计触达</span>
+        </div>
+        <div class="promotion-cell">
+          <span class="promotion-cell__value">{{ promotionEffect.finishRate }}%</span>
+          <span class="promotion-cell__label">完播率</span>
+        </div>
+        <div class="promotion-cell">
+          <span class="promotion-cell__value">{{ formatCount(promotionEffect.incSubscription) }}</span>
+          <span class="promotion-cell__label">新增订阅</span>
+        </div>
+        <div class="promotion-cell">
+          <span class="promotion-cell__value">{{ promotionEffect.subscribeRate }}%</span>
+          <span class="promotion-cell__label">订阅转化</span>
+        </div>
+        <div class="promotion-cell">
+          <span class="promotion-cell__value" :class="{'is-down': promotionEffect.subscriptionDelta < 0}">
+            {{ promotionEffect.subscriptionDelta >= 0 ? '+' : '' }}{{ promotionEffect.subscriptionDelta }}
+          </span>
+          <span class="promotion-cell__label">订阅增量</span>
+        </div>
+      </div>
+      <p class="promotion-baseline">
+        较推广前等长窗口日均水平：播放 {{ promotionEffect.playDelta >= 0 ? '+' : '' }}{{ promotionEffect.playDelta }}
+        · 订阅 {{ promotionEffect.subscriptionDelta >= 0 ? '+' : '' }}{{ promotionEffect.subscriptionDelta }}
+      </p>
+    </section>
 
     <!-- 指标卡片 -->
     <section class="stat-section">
@@ -151,6 +204,7 @@ import {useAlbumStore} from "@/stores/album_store.js";
 import {useRoute} from "vue-router";
 import {MediaSummary} from "@/models/media_summary.ts";
 import {useAlbumVoteStat} from "@/api/creation/vote_api.ts";
+import {usePromotionEffect, type PromotionEffectResp} from "@/api/creation/promotion_api.ts";
 
 use([LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer]);
 
@@ -167,6 +221,9 @@ const voteStat = ref<{
   voterCount: number,
   options: Array<{ optionKey: string, label: string, count: number, ratio: number }>,
 }>({totalCount: 0, todayCount: 0, voterCount: 0, options: []})
+
+// 推广效果：与时间/类型筛选无关，单独拉取；无推广记录时为 null，页面不渲染效果卡片
+const promotionEffect = ref<PromotionEffectResp | null>(null);
 
 const loadVoteStat = async () => {
   if (!albumId) return
@@ -260,6 +317,12 @@ const incSubscription = computed(() => sum(mediaSummaryData.value.incSubscriptio
 const decSubscription = computed(() => sum(mediaSummaryData.value.decSubscriptionCount));
 const netSubscription = computed(() => incSubscription.value - decSubscription.value);
 
+/** 本期净增展示：正数补「+」、负数带「-」，概览条与订阅主卡提示共用同一口径 */
+const netSubscriptionText = computed(() => {
+  const net = netSubscription.value;
+  return `${net >= 0 ? "+" : "-"}${formatCount(Math.abs(net))}`;
+});
+
 const palette = {
   primary: {accent: "var(--primary)", accentSoft: "rgba(238, 91, 63, 0.10)"},
   orange: {accent: "#f5a623", accentSoft: "rgba(245, 166, 35, 0.10)"},
@@ -273,7 +336,8 @@ const heroCard = computed<StatCard>(() => {
   if (dataTypeFilterSelected.value === "traffic") {
     const play = playTotal.value;
     return {
-      label: "总播放量",
+      // 口径为所选周期内的播放求和，不是历史总量，故不叫「总播放量」，与趋势图系列名保持一致
+      label: "播放量",
       icon: "play-circle-o",
       value: formatCount(play),
       rawTitle: `${play}`,
@@ -287,7 +351,7 @@ const heroCard = computed<StatCard>(() => {
     icon: "friends-o",
     value: formatCount(total),
     rawTitle: `${total}`,
-    hint: `本期净增 ${netSubscription.value >= 0 ? "+" : ""}${formatCount(Math.abs(netSubscription.value))}`,
+    hint: `本期净增 ${netSubscriptionText.value}`,
     ...palette.green,
   };
 });
@@ -527,10 +591,22 @@ const chartOption = computed(() => {
   };
 });
 
+async function loadPromotionEffect() {
+  if (!albumId) return;
+  try {
+    const res = await usePromotionEffect(albumId);
+    promotionEffect.value = res.code === 200 && res.data ? res.data : null;
+  } catch (e) {
+    // 旁路数据：拉取失败不影响播放/订阅主数据
+    promotionEffect.value = null;
+  }
+}
+
 async function loadData() {
   isLoading.value = true;
-  // 投票是累计口径，与时间/类型筛选无关，单独拉取
+  // 投票、推广效果均为累计口径，与时间/类型筛选无关，单独拉取
   loadVoteStat();
+  loadPromotionEffect();
   try {
     if (selectedTimeRange.value === "yesterday") {
       mediaSummaryData.value = await yesterdayPlayStats(albumCreatorMemberId, albumId);
@@ -654,7 +730,8 @@ onMounted(() => {
   }
 
   .stat-section,
-  .chart-section {
+  .chart-section,
+  .promotion-section {
     background-color: #fff;
     border-radius: 0.7rem;
     padding: 0.8rem 0.75rem 0.9rem;
@@ -691,6 +768,30 @@ onMounted(() => {
       font-size: 0.58rem;
       color: var(--text-secondary, #9aa0a6);
     }
+  }
+
+  .promotion-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.55rem 0.5rem;
+  }
+
+  .promotion-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+
+    &__value { font-size: 0.82rem; font-weight: 600; color: var(--text, #1f2329); }
+    &__label { font-size: 0.56rem; color: var(--text-secondary, #9aa0a6); }
+    &__value.is-down { color: var(--text-secondary, #9aa0a6); }
+  }
+
+  .promotion-baseline {
+    margin: 0.55rem 0 0;
+    padding-top: 0.45rem;
+    border-top: 1px dashed #ebedf0;
+    font-size: 0.56rem;
+    color: var(--text-secondary, #9aa0a6);
   }
 
   .hero-card {

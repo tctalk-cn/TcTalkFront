@@ -74,6 +74,42 @@ export interface ActivePromotion {
     promotionWeight: number;
 }
 
+/** 推广效果：漏斗指标 + 基线增量（与后端 PromotionEffectResp 对齐） */
+export interface PromotionEffectResp {
+    recordId: number;
+    albumId: number;
+    albumName: string;
+    planName: string;
+    /** running-投放中，done-已结束 */
+    status: string;
+    startTime: string;
+    endTime: string;
+    targetExposure: number;
+    usedExposure: number;
+    /** 引流播放次数 */
+    playCount: number;
+    /** 完播次数 */
+    finishPlayCount: number;
+    /** 累计触达（按日去重口径） */
+    uniqueUsers: number;
+    /** 完播率（%，保留 1 位） */
+    finishRate: string;
+    /** 新增订阅 */
+    incSubscription: number;
+    /** 新增粉丝 */
+    incFans: number;
+    /** 订阅转化率（%，新增订阅 / 累计触达） */
+    subscribeRate: string;
+    /** 投放前等长窗口日均播放（基线） */
+    baselinePlay: number;
+    /** 投放前等长窗口日均新增订阅（基线） */
+    baselineSubscription: number;
+    /** 推广增量播放 */
+    playDelta: number;
+    /** 推广增量订阅 */
+    subscriptionDelta: number;
+}
+
 /** 获取推广套餐列表 */
 export async function useListPromotionPlans() {
     return normalize<PromotionPlan[]>(await http.get('/creation_api/promotion/plans'));
@@ -110,5 +146,10 @@ export async function useListActivePromotions() {
  */
 export async function useReportPromotionExposure(traceId: string, albumIds: string[]) {
     return normalize<number>(await http.post('/creation_api/promotion/exposure', {traceId, albumIds}));
+}
+
+/** 某专辑最新一条推广记录的效果（引流播放/触达/完播/订阅 + 基线增量）；无记录返回 data=null */
+export async function usePromotionEffect(albumId: string) {
+    return normalize<PromotionEffectResp>(await http.get('/creation_api/promotion/effect', {albumId}));
 }
 

@@ -59,6 +59,7 @@ import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import {useDeleteListenHistory, useListListenHistory} from '@/api/member/listen_history_api.ts'
 import type {MemberListenHistory} from '@/models/member_listen_history.ts'
 import {formatDate} from '@/utils/date.ts'
+import {normalizeListenDuration} from '@/utils/listen_duration.ts'
 
 const PAGE_SIZE = 20
 
@@ -79,15 +80,13 @@ const formatDuration = (seconds?: number) => {
 }
 
 const progressPercent = (item: MemberListenHistory) => {
-  const total = Number(item.mediaTotalDuration) || 0
-  const listened = Number(item.mediaListenTo) || 0
+  const {total, listened} = normalizeListenDuration(item.mediaTotalDuration, item.mediaListenTo)
   if (total <= 0) return 0
   return Math.min(100, Math.round((listened / total) * 100))
 }
 
 const progressText = (item: MemberListenHistory) => {
-  const total = Number(item.mediaTotalDuration) || 0
-  const listened = Number(item.mediaListenTo) || 0
+  const {total, listened} = normalizeListenDuration(item.mediaTotalDuration, item.mediaListenTo)
   if (total <= 0) return '未记录播放进度'
   return `已听 ${formatDuration(listened)} / ${formatDuration(total)}`
 }

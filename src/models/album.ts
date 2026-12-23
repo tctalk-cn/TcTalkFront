@@ -772,6 +772,17 @@ export class AlbumForRecallResp {
      */
     regionName?: string;
 
+    /**
+     * 是否付费推广（作者买了曝光）。后端在 recall 投放位里置为 true，
+     * 前端据此显示「推广」标识，与运营推荐位（isRecommend）区分。
+     */
+    promoted?: boolean;
+
+    /**
+     * 推广有效权重（0~100，已含时间/预算衰减），仅调试与运营对账用，不参与前端排序。
+     */
+    promotionWeight?: number;
+
 }
 
 

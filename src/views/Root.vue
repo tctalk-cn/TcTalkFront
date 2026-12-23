@@ -54,6 +54,7 @@ import {showToast} from "vant";
 import {useAudioPlayerStore} from "@/stores/audio_player_store.ts";
 import {useRecommendStore} from "@/stores/recommend_store.ts";
 import {useListMediaByAlbum} from "@/api/creation/video_api.ts";
+import {normalizeListenDuration} from "@/utils/listen_duration.ts";
 import MessageBubble from "@/components/common/MessageBubble.vue";
 
 const route = useRoute();
@@ -94,7 +95,8 @@ const resumeFromHistory = async () => {
       const target = tracks.find(t => t.id === String(h.mediaId)) || tracks[0];
       player.setPlaylist(tracks);
       await player.playTrack(target);
-      const posSec = (h.mediaListenTo || 0) / 1000;
+      // mediaListenTo 本身就是秒（和 total 可能是毫秒不同），再除 1000 会把续播点算到 0
+      const {listened: posSec} = normalizeListenDuration(h.mediaTotalDuration, h.mediaListenTo);
       if (posSec > 0) {
         window.setTimeout(() => player.seek(posSec), 400);
       }
