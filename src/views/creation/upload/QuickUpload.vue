@@ -1,5 +1,5 @@
 <template>
-  <div class="quick-upload">
+  <div class="quick-upload" ref="rootRef">
     <van-nav-bar
         :title="isAudio ? '上传音频' : '上传视频'"
         left-arrow
@@ -737,6 +737,11 @@ const sizeInBytes = ref(0);
 const durationInMs = ref(0);
 const uploading = ref(false);
 const submitting = ref(false);
+
+/** 根容器引用：用于按底部固定操作栏高度同步下留白 */
+const rootRef = ref<HTMLElement>();
+/** 底部固定操作栏高度观察器：底栏高度变化时重新同步根容器留白 */
+let actionsResizeObserver: ResizeObserver | undefined;
 
 /* ------------------------------ 上传进度 ------------------------------ */
 /**
@@ -2103,10 +2108,29 @@ const loadExistingManuscript = async () => {
   }
 };
 
+/**
+ * 按底部固定操作栏的真实高度，给根容器补等量下留白，避免最后一张封面卡片被底栏压住。
+ * 草稿按钮为条件渲染：出现/消失都会改变底栏高度，因此用 ResizeObserver 跟随重算。
+ */
+const syncActionsBottomPadding = () => {
+  const root = rootRef.value;
+  const actions = root?.querySelector<HTMLElement>(".qu-actions");
+  if (!root || !actions) return;
+  root.style.paddingBottom = `${actions.offsetHeight}px`;
+};
+
 onMounted(async () => {
   await loadAlbums();
   await initDefaultAlbum();
   await loadExistingManuscript();
+  // 待表单与条件按钮渲染完成后再量底栏高度，并在其尺寸变化时持续同步
+  await nextTick();
+  syncActionsBottomPadding();
+  const actions = rootRef.value?.querySelector<HTMLElement>(".qu-actions");
+  if (actions && typeof ResizeObserver !== "undefined") {
+    actionsResizeObserver = new ResizeObserver(syncActionsBottomPadding);
+    actionsResizeObserver.observe(actions);
+  }
 });
 
 onBeforeUnmount(() => {
@@ -2116,6 +2140,8 @@ onBeforeUnmount(() => {
   stopRealtime();
   window.clearTimeout(previewTimer);
   if (framePreview.value) URL.revokeObjectURL(framePreview.value);
+  actionsResizeObserver?.disconnect();
+  actionsResizeObserver = undefined;
 });
 </script>
 
@@ -2123,7 +2149,10 @@ onBeforeUnmount(() => {
 .quick-upload {
   min-height: 100%;
   background: #f5f5f5;
-  padding-bottom: 5rem;
+  /* 兜底留白：底部「保存草稿/发布」是 fixed 操作栏，会盖住表单最后一项；
+     实际高度由 JS 按 .qu-actions 真实高度同步（见 syncActionsBottomPadding），
+     这里的值仅在脚本未执行时生效，覆盖双按钮 + 底部安全区。 */
+  padding-bottom: 7.5rem;
   box-sizing: border-box;
 }
 

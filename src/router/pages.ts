@@ -21,6 +21,8 @@ export const Pages = {
     login: 'login',
     // 第三方登录（微信/支付宝）授权回调落地页
     oauthCallback: 'oauthCallback',
+    // 第三方首次登录：先验证邮箱再建号（首注必须邮箱验证）
+    oauthBind: 'oauthBind',
 
     profile: 'profile',
     member: 'member',

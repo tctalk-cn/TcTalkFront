@@ -18,6 +18,12 @@ const router = createRouter({
                 name: Pages.oauthCallback,
                 component: () => import("@/views/oauth/OAuthCallback.vue"),
             },
+            // 第三方首次登录：验证邮箱后才建号，同样发生在拿到 token 之前
+            {
+                path: '/oauth/bind',
+                name: Pages.oauthBind,
+                component: () => import("@/views/oauth/BindEmail.vue"),
+            },
             {
                 path: '/sound/audioDetail',
                 name: Pages.audioDetail,
@@ -922,8 +928,8 @@ router.beforeEach((to, from, next) => {
     const profileStore = useProfileStore();
     const token = profileStore.token;
 
-    // 登录页与第三方登录回调页都发生在拿到 token 之前，必须放行
-    if (to.name === Pages.login || to.name === Pages.oauthCallback) {
+    // 登录页、第三方登录回调页与"首登验证邮箱"页都发生在拿到 token 之前，必须放行
+    if (to.name === Pages.login || to.name === Pages.oauthCallback || to.name === Pages.oauthBind) {
         return next();
     }
     // 会员名片是「别人扫码打开」的落地页，未登录也要能看，否则分享出去就是一张登录墙

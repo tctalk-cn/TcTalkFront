@@ -1,6 +1,6 @@
 <template>
   <div class="login-page">
-    <!-- 背景光晕 -->
+    <!-- 背景光晕：纯装饰，营造"浅色分区 + 品牌色"的层次 -->
     <span class="orb orb-brand"></span>
     <span class="orb orb-warm"></span>
 
@@ -14,9 +14,27 @@
       </header>
 
       <section class="login-card">
-        <div class="card-head">
-          <h2>账号登录</h2>
-          <p>未注册的手机号 / 邮箱登录后自动注册</p>
+        <!-- 登录 / 注册 分段切换：注册指"邮箱验证注册"，两条路径互不混淆 -->
+        <div class="mode-tabs" role="tablist">
+          <button
+              type="button"
+              role="tab"
+              :aria-selected="mode === 'login'"
+              :class="{ active: mode === 'login' }"
+              @click="switchMode('login')"
+          >
+            登录
+          </button>
+          <button
+              type="button"
+              role="tab"
+              :aria-selected="mode === 'register'"
+              :class="{ active: mode === 'register' }"
+              @click="switchMode('register')"
+          >
+            注册
+          </button>
+          <span class="tab-thumb" :class="{ right: mode === 'register' }"></span>
         </div>
 
         <div v-if="notice" class="notice-bar">
@@ -24,8 +42,8 @@
           <span>{{ notice }}</span>
         </div>
 
-        <form class="login-form" novalidate @submit.prevent="handleSubmit">
-          <!-- 账号 -->
+        <!-- ============ 登录 ============ -->
+        <form v-if="mode === 'login'" class="login-form" novalidate @submit.prevent="handleLogin">
           <div class="form-item">
             <div class="field" :class="{ invalid: errors.account }">
               <van-icon name="user-o" class="field-icon"/>
@@ -34,30 +52,23 @@
                   v-model.trim="account"
                   type="text"
                   name="username"
-                  inputmode="email"
+                  inputmode="text"
                   autocomplete="username"
                   autocapitalize="off"
                   spellcheck="false"
                   enterkeyhint="next"
-                  placeholder="手机号 / 邮箱 / 用户名"
+                  placeholder="用户名"
                   @input="errors.account = ''"
                   @blur="validateAccount"
                   @keydown.enter.prevent="focusPassword"
               />
-              <button
-                  v-if="account"
-                  type="button"
-                  class="field-clear"
-                  aria-label="清空账号"
-                  @click="account = ''"
-              >
+              <button v-if="account" type="button" class="field-clear" aria-label="清空账号" @click="account = ''">
                 <van-icon name="clear"/>
               </button>
             </div>
             <p v-if="errors.account" class="field-error">{{ errors.account }}</p>
           </div>
 
-          <!-- 密码 -->
           <div class="form-item">
             <div class="field" :class="{ invalid: errors.password }">
               <van-icon name="lock" class="field-icon"/>
@@ -85,7 +96,6 @@
             <p v-if="errors.password" class="field-error">{{ errors.password }}</p>
           </div>
 
-          <!-- 图形验证码 -->
           <div class="form-item">
             <div class="captcha-row">
               <div class="field captcha-field" :class="{ invalid: errors.captcha }">
@@ -104,7 +114,7 @@
                     placeholder="图形验证码"
                     @input="onCaptchaInput"
                     @blur="validateCaptcha"
-                    @keydown.enter.prevent="handleSubmit"
+                    @keydown.enter.prevent="handleLogin"
                 />
               </div>
               <button
@@ -136,10 +146,123 @@
           </button>
         </form>
 
-        <!-- 第三方登录：仅渲染后端已配置好的渠道，避免出现点了没反应的入口 -->
-        <div v-if="oauthAvailable" class="oauth-block">
+        <!-- ============ 注册（必须邮箱验证；邮箱只做验证，登录名是自填的用户名） ============ -->
+        <form v-else class="login-form" novalidate @submit.prevent="handleRegister">
+          <div class="form-item">
+            <div class="field" :class="{ invalid: errors.regUsername }">
+              <van-icon name="user-o" class="field-icon"/>
+              <input
+                  ref="regUsernameInputRef"
+                  v-model.trim="regUsername"
+                  type="text"
+                  name="username"
+                  autocomplete="username"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  maxlength="20"
+                  enterkeyhint="next"
+                  placeholder="用户名（登录时使用）"
+                  @input="errors.regUsername = ''"
+                  @blur="validateRegUsername"
+                  @keydown.enter.prevent="focusEmailInput"
+              />
+            </div>
+            <p v-if="errors.regUsername" class="field-error">{{ errors.regUsername }}</p>
+          </div>
+
+          <div class="form-item">
+            <div class="field" :class="{ invalid: errors.email }">
+              <van-icon name="envelop-o" class="field-icon"/>
+              <input
+                  ref="emailInputRef"
+                  v-model.trim="email"
+                  type="email"
+                  name="email"
+                  inputmode="email"
+                  autocomplete="email"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  enterkeyhint="next"
+                  placeholder="邮箱（仅用于验证身份）"
+                  @input="errors.email = ''"
+                  @blur="validateEmail"
+                  @keydown.enter.prevent="focusEmailCode"
+              />
+            </div>
+            <p v-if="errors.email" class="field-error">{{ errors.email }}</p>
+          </div>
+
+          <div class="form-item">
+            <div class="code-row">
+              <div class="field code-field" :class="{ invalid: errors.emailCode }">
+                <van-icon name="shield-o" class="field-icon"/>
+                <input
+                    ref="emailCodeInputRef"
+                    v-model.trim="emailCode"
+                    type="text"
+                    name="emailCode"
+                    inputmode="numeric"
+                    autocomplete="one-time-code"
+                    maxlength="6"
+                    enterkeyhint="next"
+                    placeholder="6 位邮箱验证码"
+                    @input="onEmailCodeInput"
+                    @keydown.enter.prevent="focusRegPassword"
+                />
+              </div>
+              <button
+                  type="button"
+                  class="code-btn"
+                  :disabled="codeSending || resendLeft > 0"
+                  @click="handleSendCode"
+              >
+                {{ codeSending ? "发送中…" : (resendLeft > 0 ? `${resendLeft}s 后重发` : "获取验证码") }}
+              </button>
+            </div>
+            <p v-if="errors.emailCode" class="field-error">{{ errors.emailCode }}</p>
+            <p v-else-if="codeHint" class="field-hint">{{ codeHint }}</p>
+          </div>
+
+          <div class="form-item">
+            <div class="field" :class="{ invalid: errors.regPassword }">
+              <van-icon name="lock" class="field-icon"/>
+              <input
+                  ref="regPasswordInputRef"
+                  v-model="regPassword"
+                  :type="passwordVisible ? 'text' : 'password'"
+                  name="newPassword"
+                  autocomplete="new-password"
+                  enterkeyhint="go"
+                  placeholder="设置登录密码（至少 6 位）"
+                  @input="errors.regPassword = ''"
+                  @keydown.enter.prevent="handleRegister"
+              />
+              <button
+                  type="button"
+                  class="field-action"
+                  :aria-label="passwordVisible ? '隐藏密码' : '显示密码'"
+                  @click="passwordVisible = !passwordVisible"
+              >
+                <van-icon :name="passwordVisible ? 'closed-eye' : 'eye-o'"/>
+              </button>
+            </div>
+            <p v-if="errors.regPassword" class="field-error">{{ errors.regPassword }}</p>
+          </div>
+
+          <button class="submit-btn" type="submit" :disabled="registering">
+            <van-loading v-if="registering" size="16" color="#fff"/>
+            <span>{{ registering ? "注册中…" : "验证并注册" }}</span>
+          </button>
+
+          <p class="register-tip">
+            新账号必须先通过邮箱验证；邮箱只用于验证身份，登录请使用你设置的用户名。验证码 {{ codeExpireText }} 分钟内有效。
+          </p>
+        </form>
+
+        <!-- 第三方登录：仅渲染后端已配置好的渠道；微信与支付宝同级并列 -->
+        <div v-if="wechatProvider || oauthProviders.alipay" class="oauth-block">
           <div class="oauth-divider"><span>其他登录方式</span></div>
-          <div class="oauth-buttons">
+          <div class="oauth-grid">
             <button
                 v-if="wechatProvider"
                 type="button"
@@ -153,9 +276,8 @@
                   <path d="M22 13.8c0-2.7-2.6-4.9-5.9-4.9s-5.9 2.2-5.9 4.9 2.6 4.9 5.9 4.9c.7 0 1.4-.1 2-.3l1.9 1-.5-1.7c1.5-.9 2.5-2.3 2.5-3.9Zm-7.8-1.5a.8.8 0 1 1 0 1.5.8.8 0 0 1 0-1.5Zm3.9 0a.8.8 0 1 1 0 1.5.8.8 0 0 1 0-1.5Z"/>
                 </svg>
               </span>
-              <span>{{ oauthLoading ? "跳转中…" : (isInWechat ? "微信登录" : "微信扫码登录") }}</span>
+              <span>{{ oauthLoading === wechatProvider ? "跳转中…" : "微信登录" }}</span>
             </button>
-
             <button
                 v-if="oauthProviders.alipay"
                 type="button"
@@ -176,22 +298,44 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onMounted, nextTick, reactive, ref} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import {showToast} from "vant";
 import {Pages} from "@/router/pages.ts";
 import {useProfileStore} from "@/stores/member_store.ts";
 import {useCaptcha, useLogin} from "@/api/login/login_api.ts";
+import {useEmailRegister, useSendEmailCode} from "@/api/login/email_api.ts";
 import {useOAuthAuthorizeUrl, useOAuthProviders, type OAuthProvider} from "@/api/login/oauth_api.ts";
 
 const REMEMBER_KEY = "tctalk:login:account";
 
+/** 后端"账号未注册"的业务码：登录接口据此引导去邮箱验证注册 */
+const CODE_NOT_REGISTERED = "1404";
+
+const mode = ref<"login" | "register">("login");
+
+// 登录表单
 const account = ref("");
 const password = ref("");
 const captcha = ref("");
 const passwordVisible = ref(false);
 const rememberAccount = ref(true);
+
+// 注册表单
+const regUsername = ref("");
+const email = ref("");
+const emailCode = ref("");
+const regPassword = ref("");
+
 const submitting = ref(false);
+const registering = ref(false);
+const codeSending = ref(false);
+// 重发倒计时：与后端 resend-interval-seconds 对齐，避免按钮可点但接口必然被限流
+const resendLeft = ref(0);
+const codeExpireSeconds = ref(300);
+const codeHint = ref("");
+let resendTimer: number | null = null;
+
 const notice = ref("");
 const captchaImageUrl = ref("");
 const captchaUuid = ref("");
@@ -199,29 +343,40 @@ const captchaLoading = ref(false);
 const accountInputRef = ref<HTMLInputElement | null>(null);
 const passwordInputRef = ref<HTMLInputElement | null>(null);
 const captchaInputRef = ref<HTMLInputElement | null>(null);
+const emailInputRef = ref<HTMLInputElement | null>(null);
+const regUsernameInputRef = ref<HTMLInputElement | null>(null);
+const emailCodeInputRef = ref<HTMLInputElement | null>(null);
+const regPasswordInputRef = ref<HTMLInputElement | null>(null);
 
 const errors = reactive({
   account: "",
   password: "",
   captcha: "",
+  regUsername: "",
+  email: "",
+  emailCode: "",
+  regPassword: "",
 });
 
-// 第三方登录渠道可用性：由后端配置决定，未配置的渠道不渲染
+// 第三方登录渠道可用性：由后端配置决定（微信在未接真实开放平台时以后端 mock 模式提供）
 const oauthProviders = reactive<Record<OAuthProvider, boolean>>({wechat: false, wechat_mp: false, alipay: false});
-// 正在跳转的渠道，用于禁用按钮并给出"跳转中"反馈
 const oauthLoading = ref<OAuthProvider | "">("");
 
-// 微信内置浏览器走公众号网页授权（免扫码），普通浏览器走开放平台扫码。
+// 微信内置浏览器走公众号网页授权（免扫码），普通浏览器走扫码/模拟扫码页。
 // UA 只用来选入口，渠道是否真的可用仍以后端 /providers 为准。
 const isInWechat = /MicroMessenger/i.test(navigator.userAgent);
 const wechatProvider = computed<OAuthProvider | "">(() => {
   if (isInWechat) {
     return oauthProviders.wechat_mp ? "wechat_mp" : (oauthProviders.wechat ? "wechat" : "");
   }
-  // 网页授权页在普通浏览器会被微信拒绝，所以外部只展示扫码入口
   return oauthProviders.wechat ? "wechat" : "";
 });
-const oauthAvailable = computed(() => Boolean(wechatProvider.value) || oauthProviders.alipay);
+
+const codeExpireText = computed(() => Math.max(1, Math.round(codeExpireSeconds.value / 60)));
+
+const router = useRouter();
+const route = useRoute();
+const {setToken, clearToken, loadMemberInfo, resetProfile} = useProfileStore();
 
 /**
  * 探测可用渠道。
@@ -269,9 +424,27 @@ const handleOAuthLogin = async (provider: OAuthProvider) => {
   }
 };
 
-const router = useRouter();
-const route = useRoute();
-const {setToken, clearToken, loadMemberInfo, resetProfile} = useProfileStore();
+/** 切换登录/注册：清掉上一模式的提示与错误，避免文案串台 */
+const switchMode = (next: "login" | "register") => {
+  if (mode.value === next) return;
+  mode.value = next;
+  notice.value = "";
+  codeHint.value = "";
+  Object.keys(errors).forEach((key) => {
+    (errors as Record<string, string>)[key] = "";
+  });
+  void nextTick(() => {
+    if (next === "register" && !email.value) {
+      // 登录失败转注册时若账号本身就是邮箱，直接带过去，少输一次
+      if (account.value.includes("@")) {
+        email.value = account.value;
+      }
+      (email.value ? emailCodeInputRef.value : emailInputRef.value)?.focus();
+    } else if (next === "login") {
+      (account.value ? passwordInputRef.value : accountInputRef.value)?.focus();
+    }
+  });
+};
 
 /** 加载图形验证码；失败时给出可点击重试的兜底 */
 const refreshCaptcha = async () => {
@@ -287,13 +460,19 @@ const refreshCaptcha = async () => {
   }
 };
 
-/** 键盘录入：回车逐项前进，最后一项直接提交 */
 const focusPassword = () => passwordInputRef.value?.focus();
 const focusCaptcha = () => captchaInputRef.value?.focus();
+const focusEmailInput = () => emailInputRef.value?.focus();
+const focusEmailCode = () => emailCodeInputRef.value?.focus();
+const focusRegPassword = () => regPasswordInputRef.value?.focus();
+
+const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+/** 用户名：中文 / 字母 / 数字 / 下划线 / 短横线，2-20 位；与后端校验保持一致 */
+const USERNAME_PATTERN = /^[\u4e00-\u9fa5A-Za-z0-9_-]{2,20}$/;
 
 const validateAccount = () => {
   if (!account.value) {
-    errors.account = "请输入手机号、邮箱或用户名";
+    errors.account = "请输入用户名";
     return false;
   }
   errors.account = "";
@@ -318,23 +497,147 @@ const validateCaptcha = () => {
   return true;
 };
 
+const validateRegUsername = () => {
+  if (!regUsername.value) {
+    errors.regUsername = "请输入用户名";
+    return false;
+  }
+  if (!USERNAME_PATTERN.test(regUsername.value)) {
+    // 邮箱不能当用户名：提示里明确写出可用字符，减少用户反复试错
+    errors.regUsername = regUsername.value.includes("@")
+        ? "用户名不能是邮箱，请另起一个用户名"
+        : "2-20 位，可用中文、字母、数字、下划线或短横线";
+    return false;
+  }
+  errors.regUsername = "";
+  return true;
+};
+
+const validateEmail = () => {  if (!email.value) {
+    errors.email = "请输入邮箱";
+    return false;
+  }
+  if (!EMAIL_PATTERN.test(email.value)) {
+    errors.email = "邮箱格式不正确";
+    return false;
+  }
+  errors.email = "";
+  return true;
+};
+
+const validateEmailCode = () => {
+  if (!emailCode.value) {
+    errors.emailCode = "请输入邮箱验证码";
+    return false;
+  }
+  if (!/^\d{6}$/.test(emailCode.value)) {
+    errors.emailCode = "验证码为 6 位数字";
+    return false;
+  }
+  errors.emailCode = "";
+  return true;
+};
+
+const validateRegPassword = () => {
+  if (!regPassword.value) {
+    errors.regPassword = "请设置密码";
+    return false;
+  }
+  if (regPassword.value.length < 6) {
+    errors.regPassword = "密码长度不能少于 6 位";
+    return false;
+  }
+  errors.regPassword = "";
+  return true;
+};
+
 /** 后端验证码为大写字母，输入时统一转大写 */
 const onCaptchaInput = () => {
   captcha.value = captcha.value.toUpperCase();
   errors.captcha = "";
 };
 
-const validateAll = () => {
-  // 三个都校验，一次把问题都标出来，避免逐项试错
-  const accountOk = validateAccount();
-  const passwordOk = validatePassword();
-  const captchaOk = validateCaptcha();
-  return accountOk && passwordOk && captchaOk;
+/** 邮箱验证码只保留数字，避免粘贴整段文字时带上空格 */
+const onEmailCodeInput = () => {
+  emailCode.value = emailCode.value.replace(/\D/g, "").slice(0, 6);
+  errors.emailCode = "";
 };
 
-const handleSubmit = async () => {
+/** 启动重发倒计时；页面卸载时会被清理，避免定时器泄漏 */
+const startResendCountdown = (seconds: number) => {
+  resendLeft.value = Math.max(0, Math.floor(seconds));
+  if (resendTimer !== null) {
+    window.clearInterval(resendTimer);
+  }
+  resendTimer = window.setInterval(() => {
+    resendLeft.value -= 1;
+    if (resendLeft.value <= 0 && resendTimer !== null) {
+      window.clearInterval(resendTimer);
+      resendTimer = null;
+    }
+  }, 1000);
+};
+
+/**
+ * 发送注册验证码。
+ * 本地演示模式下后端没配 SMTP 会把验证码回传（devCode），这里直接帮用户填好并提示，
+ * 省掉"去翻服务端日志"这一步；真实发信时 devCode 为空，不影响线上行为。
+ */
+const handleSendCode = async () => {
+  if (codeSending.value || resendLeft.value > 0) return;
+  if (!validateEmail()) return;
+  codeSending.value = true;
+  try {
+    const result = await useSendEmailCode(email.value, "register");
+    if (result && String(result.code) === "200" && result.data) {
+      codeExpireSeconds.value = Number(result.data.expireSeconds) || 300;
+      startResendCountdown(Number(result.data.resendSeconds) || 60);
+      if (result.data.devCode) {
+        emailCode.value = result.data.devCode;
+        codeHint.value = `本地演示模式：验证码 ${result.data.devCode} 已自动填入`;
+      } else if (result.data.mailSent) {
+        codeHint.value = `验证码已发送到 ${result.data.maskedEmail}，请查收邮件`;
+      } else {
+        codeHint.value = "邮件服务未配置，验证码请查看服务端日志";
+      }
+      showToast({message: "验证码已发送", position: "top"});
+      void nextTick(() => emailCodeInputRef.value?.focus());
+    } else {
+      showToast({message: result?.message || "验证码发送失败", position: "top"});
+    }
+  } catch (error: any) {
+    showToast({message: error?.message || "网络异常，请稍后重试", position: "top"});
+  } finally {
+    codeSending.value = false;
+  }
+};
+
+/** 登录成功后的统一收尾：写登录态、回填记住的账号、按 redirect 跳转 */
+const finishLogin = (token: string, message: string, loginAccount?: string) => {
+  const accountToRemember = loginAccount || account.value;
+  if (rememberAccount.value && accountToRemember) {
+    // 记住的是登录用户名（注册成功后把用户名回填到登录框，下次直接输密码即可）
+    localStorage.setItem(REMEMBER_KEY, accountToRemember);
+  }
+  setToken(token);
+  // 资料加载失败不阻断登录跳转；失败时页面显示空资料，不会回落到上一个账号的资料
+  void loadMemberInfo().catch((error) => console.warn("加载会员信息失败", error));
+  showToast({message, position: "top"});
+
+  const redirect = route.query.redirect;
+  const target = typeof redirect === "string" && redirect.startsWith("/") ? redirect : "";
+  if (target && !target.startsWith("/login")) {
+    router.replace(target);
+  } else {
+    router.replace({name: Pages.recommend});
+  }
+};
+
+const handleLogin = async () => {
   if (submitting.value) return;
-  if (!validateAll()) return;
+  // 三个都校验，一次把问题都标出来，避免逐项试错
+  const ok = validateAccount() && validatePassword() && validateCaptcha();
+  if (!ok) return;
 
   submitting.value = true;
   try {
@@ -342,25 +645,27 @@ const handleSubmit = async () => {
     clearToken();
     resetProfile();
     const result = await useLogin(account.value, password.value, captchaUuid.value, captcha.value);
+    const resultCode = result ? String(result.code) : "";
 
-    if (result && String(result.code) === "200") {
-      if (rememberAccount.value) {
-        localStorage.setItem(REMEMBER_KEY, account.value);
-      } else {
-        localStorage.removeItem(REMEMBER_KEY);
-      }
-      setToken(result.data.token);
-      // 资料加载失败不阻断登录跳转；失败时页面显示空资料，不会回落到上一个账号的资料
-      void loadMemberInfo().catch((error) => console.warn("加载会员信息失败", error));
-      showToast({message: "登录成功", position: "top"});
+    if (resultCode === "200") {
+      finishLogin(result.data.token, "登录成功");
+      return;
+    }
 
-      // 登录态失效被踢回登录页时带 redirect，登录后回到原页面
-      const redirect = route.query.redirect;
-      const target = typeof redirect === "string" && redirect.startsWith("/") ? redirect : "";
-      if (target && !target.startsWith("/login")) {
-        router.replace(target);
+    if (resultCode === CODE_NOT_REGISTERED) {
+      // 新账号不再"登录即建号"：引导到注册页完成邮箱验证；输的账号直接带过去当用户名
+      mode.value = "register";
+      const typedIsEmail = account.value.includes("@");
+      regUsername.value = typedIsEmail ? "" : account.value;
+      email.value = typedIsEmail ? account.value : "";
+      notice.value = "该账号尚未注册，请先完成邮箱验证注册";
+      await nextTick();
+      if (typedIsEmail) {
+        emailInputRef.value?.focus();
+      } else if (regUsername.value) {
+        emailInputRef.value?.focus();
       } else {
-        router.replace({name: Pages.recommend});
+        regUsernameInputRef.value?.focus();
       }
       return;
     }
@@ -375,6 +680,45 @@ const handleSubmit = async () => {
     await refreshCaptcha();
   } finally {
     submitting.value = false;
+  }
+};
+
+const handleRegister = async () => {
+  if (registering.value) return;
+  const ok = validateRegUsername() && validateEmail() && validateEmailCode() && validateRegPassword();
+  if (!ok) return;
+
+  registering.value = true;
+  try {
+    clearToken();
+    resetProfile();
+    const result = await useEmailRegister({
+      username: regUsername.value,
+      email: email.value,
+      code: emailCode.value,
+      password: regPassword.value,
+    });
+    if (result && String(result.code) === "200" && result.data?.token) {
+      // 注册即登录：后端已签发 token，不用再跑一次登录接口；记住的是用户名，不是邮箱
+      finishLogin(result.data.token, "注册成功，已为你登录", result.data.username || regUsername.value);
+      return;
+    }
+    const message = (result as unknown as { message?: string })?.message;
+    if (message && message.includes("用户名")) {
+      // 用户名被占用/格式不合法：错误挂在用户名字段下，用户才知道改哪
+      errors.regUsername = message;
+      void nextTick(() => regUsernameInputRef.value?.focus());
+      return;
+    }
+    errors.emailCode = message || "注册失败，请稍后重试";
+    if (message && message.includes("邮箱")) {
+      // 邮箱已被占用：提示直接去登录，不留在注册页反复点
+      errors.email = message;
+    }
+  } catch (error: any) {
+    errors.emailCode = error?.message || "网络异常，请稍后重试";
+  } finally {
+    registering.value = false;
   }
 };
 
@@ -395,8 +739,17 @@ onMounted(async () => {
   void loadOAuthProviders();
   await nextTick();
   // 有记住的账号就直接聚焦到密码，减少一次点击
-  if (!account.value) {
+  if (account.value) {
+    passwordInputRef.value?.focus();
+  } else {
     accountInputRef.value?.focus();
+  }
+});
+
+onBeforeUnmount(() => {
+  if (resendTimer !== null) {
+    window.clearInterval(resendTimer);
+    resendTimer = null;
   }
 });
 </script>
@@ -410,70 +763,71 @@ onMounted(async () => {
   justify-content: center;
   min-height: 100vh;
   min-height: 100dvh;
-  padding: 32px 18px;
-  overflow: hidden;
-  background: linear-gradient(180deg, #fff7f5 0%, #f8f9fc 46%, #f1f3f8 100%);
+  padding: 28px 18px;
+  /* 只裁横向：小屏（如 iPhone SE）内容比视口高时要能纵向滚动，不能把注册表单裁掉 */
+  overflow-x: hidden;
+  background: linear-gradient(180deg, #fff8f5 0%, #f7f9fc 44%, #eef1f7 100%);
 }
 
-/* 背景光晕，纯装饰 */
+/* 背景光晕，纯装饰：制造"浅色分区"的呼吸感 */
 .orb {
-  position: absolute;
+  position: fixed;
   border-radius: 50%;
-  filter: blur(46px);
+  filter: blur(48px);
   pointer-events: none;
 }
 
 .orb-brand {
-  top: -80px;
-  left: -60px;
-  width: 260px;
-  height: 260px;
-  background: rgba(255, 96, 52, 0.22);
+  top: -90px;
+  left: -70px;
+  width: 270px;
+  height: 270px;
+  background: rgba(255, 96, 52, 0.2);
 }
 
 .orb-warm {
-  right: -70px;
-  bottom: -90px;
-  width: 300px;
-  height: 300px;
-  background: rgba(255, 137, 89, 0.18);
+  right: -80px;
+  bottom: -100px;
+  width: 310px;
+  height: 310px;
+  background: rgba(255, 137, 89, 0.16);
 }
 
 .login-shell {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 400px;
+  max-width: 404px;
 }
 
 .brand {
-  margin-bottom: 20px;
+  margin-bottom: 18px;
   text-align: center;
 
   .brand-logo {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 56px;
-    height: 56px;
-    margin-bottom: 12px;
+    width: 54px;
+    height: 54px;
+    margin-bottom: 10px;
     color: #fff;
-    font-size: 28px;
+    font-size: 26px;
     background: linear-gradient(135deg, #ff7a45 0%, #d9432c 100%);
-    border-radius: 18px;
-    box-shadow: 0 10px 24px rgba(217, 67, 44, 0.24);
+    border-radius: 17px;
+    box-shadow: 0 10px 24px rgba(217, 67, 44, 0.22);
   }
 
   .brand-title {
     margin: 0;
-    font-size: 22px;
+    font-size: 21px;
     font-weight: 700;
     letter-spacing: 0.5px;
     color: #1f2329;
   }
 
   .brand-sub {
-    margin: 6px 0 0;
+    margin: 5px 0 0;
     font-size: 12px;
     color: #9aa0aa;
     letter-spacing: 0.5px;
@@ -481,30 +835,13 @@ onMounted(async () => {
 }
 
 .login-card {
-  padding: 22px 20px 20px;
-  background: rgba(255, 255, 255, 0.94);
+  padding: 18px 20px 20px;
+  background: rgba(255, 255, 255, 0.95);
   border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: 22px;
-  box-shadow: 0 18px 44px rgba(17, 24, 39, 0.08), 0 2px 6px rgba(17, 24, 39, 0.03);
+  box-shadow: 0 18px 44px rgba(17, 24, 39, 0.07), 0 2px 6px rgba(17, 24, 39, 0.03);
   backdrop-filter: blur(8px);
-  animation: card-in 0.32s ease both;
-
-  .card-head {
-    margin-bottom: 16px;
-
-    h2 {
-      margin: 0;
-      font-size: 18px;
-      font-weight: 600;
-      color: #1f2329;
-    }
-
-    p {
-      margin: 6px 0 0;
-      font-size: 12px;
-      color: #9aa0aa;
-    }
-  }
+  animation: card-in 0.3s ease both;
 }
 
 @keyframes card-in {
@@ -515,6 +852,51 @@ onMounted(async () => {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* 登录/注册分段控件：滑块用 transform 过渡，避免布局抖动 */
+.mode-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  margin-bottom: 16px;
+  background: #f3f5f8;
+  border-radius: 14px;
+
+  button {
+    position: relative;
+    z-index: 1;
+    height: 36px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #8a9099;
+    background: transparent;
+    border: 0;
+    border-radius: 11px;
+    transition: color 0.18s ease;
+
+    &.active {
+      color: #1f2329;
+      font-weight: 600;
+    }
+  }
+
+  .tab-thumb {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: calc(50% - 4px);
+    height: 36px;
+    background: #fff;
+    border-radius: 11px;
+    box-shadow: 0 2px 8px rgba(17, 24, 39, 0.07);
+    transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+
+    &.right {
+      transform: translateX(100%);
+    }
   }
 }
 
@@ -529,6 +911,23 @@ onMounted(async () => {
   background: #fff4ec;
   border: 1px solid #ffe2cf;
   border-radius: 10px;
+}
+
+.oauth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 2px;
+  font-size: 11px;
+  color: #b0b5bf;
+
+  &::before,
+  &::after {
+    flex: 1;
+    height: 1px;
+    content: "";
+    background: #eef0f3;
+  }
 }
 
 .field {
@@ -582,7 +981,6 @@ onMounted(async () => {
       color: #b0b5bf;
     }
 
-    /* 浏览器自动填充时不改成蓝底 */
     &:-webkit-autofill {
       -webkit-box-shadow: 0 0 0 1000px #f6f7f9 inset;
       -webkit-text-fill-color: #1f2329;
@@ -624,6 +1022,13 @@ onMounted(async () => {
   color: #f04438;
 }
 
+.field-hint {
+  margin: 6px 2px 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: #0f9d58;
+}
+
 .captcha-row {
   display: flex;
   gap: 10px;
@@ -663,6 +1068,40 @@ onMounted(async () => {
   }
 }
 
+/* 邮箱验证码行：输入框 + 发送按钮 */
+.code-row {
+  display: flex;
+  gap: 10px;
+
+  .code-field {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .code-btn {
+    flex: none;
+    width: 110px;
+    height: 48px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #ee5b3f;
+    background: #fff5f2;
+    border: 1px solid #ffe0d7;
+    border-radius: 14px;
+    transition: opacity 0.16s ease, background 0.16s ease;
+
+    &:active:not(:disabled) {
+      background: #ffeee8;
+    }
+
+    &:disabled {
+      color: #b0b5bf;
+      background: #f6f7f9;
+      border-color: #eef0f3;
+    }
+  }
+}
+
 .form-meta {
   display: flex;
   align-items: center;
@@ -697,12 +1136,12 @@ onMounted(async () => {
   background: linear-gradient(135deg, #ee5b3f 0%, #d9432c 100%);
   border: 0;
   border-radius: 14px;
-  box-shadow: 0 10px 22px rgba(217, 67, 44, 0.24);
+  box-shadow: 0 10px 22px rgba(217, 67, 44, 0.22);
   transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
 
   &:active:not(:disabled) {
     transform: scale(0.99);
-    box-shadow: 0 6px 16px rgba(217, 67, 44, 0.2);
+    box-shadow: 0 6px 16px rgba(217, 67, 44, 0.18);
   }
 
   &:disabled {
@@ -711,38 +1150,22 @@ onMounted(async () => {
   }
 }
 
-.footer-tip {
-  margin: 18px 0 0;
+.register-tip {
+  margin: 12px 2px 0;
   font-size: 11px;
+  line-height: 17px;
   color: #a9aeb8;
-  text-align: center;
 }
 
-/* 第三方登录 */
+/* 第三方入口改为与支付宝同级并列：两列等宽，视觉权重一致 */
 .oauth-block {
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
-.oauth-divider {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 11px;
-  color: #b0b5bf;
-
-  &::before,
-  &::after {
-    flex: 1;
-    height: 1px;
-    content: "";
-    background: #eef0f3;
-  }
-}
-
-.oauth-buttons {
+.oauth-grid {
+  /* 用 grid 保证微信 / 支付宝两列严格等宽；只有一个渠道时自动铺满一行 */
   display: grid;
-  /* 只开一个渠道时按钮自动占满整行，不用留半个空位 */
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   gap: 10px;
   margin-top: 12px;
 }
@@ -751,12 +1174,14 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 7px;
+  box-sizing: border-box;
   height: 44px;
-  padding: 0 10px;
-  font-size: 14px;
+  padding: 0 8px;
+  font-size: 13px;
   font-weight: 500;
   color: #3a3f47;
+  white-space: nowrap;
   background: #fff;
   border: 1px solid #eef0f3;
   border-radius: 14px;
@@ -773,29 +1198,30 @@ onMounted(async () => {
 
   .oauth-badge {
     display: inline-flex;
+    flex: none;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     color: #fff;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 700;
     line-height: 1;
     border-radius: 50%;
-  }
-
-  &.wechat {
-    .oauth-badge {
-      background: #22c55e;
-    }
 
     svg {
-      width: 15px;
-      height: 15px;
+      width: 13px;
+      height: 13px;
     }
 
     path {
       fill: #fff;
+    }
+  }
+
+  &.wechat {
+    .oauth-badge {
+      background: #07c160;
     }
   }
 
@@ -804,5 +1230,12 @@ onMounted(async () => {
       background: #1677ff;
     }
   }
+}
+
+.footer-tip {
+  margin: 16px 0 0;
+  font-size: 11px;
+  color: #a9aeb8;
+  text-align: center;
 }
 </style>

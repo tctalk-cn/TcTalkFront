@@ -308,7 +308,7 @@
     </template>
 
     <!-- 评论 -->
-    <van-popup v-model:show="showComment" position="bottom" round :style="{height: '78%'}">
+    <van-popup v-model:show="showComment" teleport="body" position="bottom" round :style="{height: '78%'}">
       <div class="comment-sheet">
         <div class="comment-sheet__head">
           <span>评论 {{ numberFormat(media.commentCount || 0) }}</span>
@@ -320,23 +320,30 @@
       </div>
     </van-popup>
 
-    <!-- 投票 -->
-    <van-popup v-model:show="showVote" position="bottom" round>
+    <!-- 投票：teleport 到 body 脱离详情页嵌套容器，maxHeight 限高避免窄屏被视口底边裁掉 -->
+    <van-popup v-model:show="showVote" teleport="body" position="bottom" round :style="{maxHeight:'80%', transform:'none'}">
       <div class="sheet">
         <p class="sheet__title">支持主播，投上一票</p>
+        <!-- 投票为单选：纵向列表每行一项，右侧 radio 勾选；点按即提交（复用 vote 内的幂等/防重校验） -->
         <div class="vote-list">
-          <button
+          <div
               v-for="option in voteOptions"
               :key="option.optionKey"
-              type="button"
-              class="vote"
-              :class="{'is-voted': myVoteOptionKey === option.optionKey}"
-              :disabled="voting"
+              class="vote-item"
+              :class="{'is-voted': myVoteOptionKey === option.optionKey, 'is-disabled': voting || !!myVoteOptionKey}"
               @click="vote(option)"
           >
-            <span class="vote__label">{{ option.label }}</span>
-            <span class="vote__count">{{ option.count }}票</span>
-          </button>
+            <span class="vote-item__label">{{ option.label }}</span>
+            <span class="vote-item__right">
+              <span class="vote-item__count">{{ option.count }}票</span>
+              <van-radio
+                  :name="option.optionKey"
+                  :model-value="myVoteOptionKey"
+                  checked-color="#ee5b3f"
+                  :disabled="voting || !!myVoteOptionKey"
+              />
+            </span>
+          </div>
         </div>
         <p class="sheet__note">
           {{ myVoteOptionKey ? '今天已投过，明天可以再投 1 票' : `每人每天可投 1 票，今日已有 ${voteTodayCount} 票` }}
@@ -344,8 +351,8 @@
       </div>
     </van-popup>
 
-    <!-- 打赏：本人作品不展示，弹层一并隐藏避免残留 -->
-    <van-popup v-if="!isSelfCreator" v-model:show="showTip" position="bottom" round>
+    <!-- 打赏：本人作品不展示，弹层一并隐藏避免残留；teleport 到 body + 限高，窄屏不被视口裁切 -->
+    <van-popup v-if="!isSelfCreator" v-model:show="showTip" teleport="body" position="bottom" round :style="{maxHeight:'80%', transform:'none'}">
       <div class="sheet sheet--tip">
         <p class="sheet__title">打赏作者</p>
         <div class="tip__amounts">
@@ -368,7 +375,7 @@
     </van-popup>
 
     <!-- 倍速 -->
-    <van-popup v-model:show="showSpeed" position="bottom" round>
+    <van-popup v-model:show="showSpeed" teleport="body" position="bottom" round :style="{maxHeight:'80%', transform:'none'}">
       <div class="sheet">
         <p class="sheet__title">播放倍速</p>
         <button
@@ -384,8 +391,8 @@
       </div>
     </van-popup>
 
-    <!-- 播放列表 -->
-    <van-popup v-model:show="showPlaylist" position="bottom" round>
+    <!-- 播放列表：外层限高，内部 .sheet__scroll 自行滚动 -->
+    <van-popup v-model:show="showPlaylist" teleport="body" position="bottom" round :style="{maxHeight:'80%', transform:'none'}">
       <div class="sheet sheet--list">
         <p class="sheet__title">播放列表（{{ playlist.length }}）</p>
         <div class="sheet__scroll">
@@ -405,7 +412,7 @@
     </van-popup>
 
     <!-- 定时 -->
-    <van-popup v-model:show="showTimer" position="bottom" round>
+    <van-popup v-model:show="showTimer" teleport="body" position="bottom" round :style="{maxHeight:'80%', transform:'none'}">
       <div class="sheet">
         <p class="sheet__title">定时关闭</p>
         <button
@@ -1673,6 +1680,10 @@ onBeforeUnmount(() => {
   min-height: 100vh;
   padding-bottom: 1.4rem;
   background: #f6f7f9;
+  /* 页面级横向溢出兜底：任何意外超宽元素都不产生整页左右滑动 */
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
 }
 
 .head-action {
@@ -1791,6 +1802,10 @@ onBeforeUnmount(() => {
   padding: 0.65rem 0.7rem;
   border-radius: 0.85rem;
   background: rgba(238, 91, 63, 0.06);
+  /* 锁宽：长英文报错串不把卡片撑出视口 */
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
 
   &__head {
     display: flex;
@@ -1848,6 +1863,14 @@ onBeforeUnmount(() => {
     font-size: 0.7rem;
     line-height: 1.5;
     color: #5a6067;
+
+    /* 报错信息可能是无空格的英文长串，允许收缩并在任意断行，避免撑出横向滚动 */
+    span {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
   }
 
   &__retry {
@@ -2318,34 +2341,57 @@ onBeforeUnmount(() => {
 /* 投票 */
 .vote-list {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
+  flex-direction: column;
+  gap: 0.6rem;
+  /* 锁宽：不被内部内容撑出弹窗右边界 */
+  width: 100%;
+  max-width: 100%;
 }
 
-.vote {
-  display: inline-flex;
+.vote-item {
+  display: flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.4rem 0.6rem;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.7rem 0.8rem;
   border: 1px solid #e6e8ec;
-  border-radius: 999px;
+  border-radius: 0.7rem;
   background: #f8f9fb;
-  font-size: 0.7rem;
-  color: #4a5058;
+  font-size: 0.8rem;
+  color: #1f2329;
+
+  &__label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__right {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
 
   &__count {
     color: #93989f;
-    font-size: 0.64rem;
+    font-size: 0.68rem;
   }
 
   &.is-voted {
     border-color: #ffbda9;
     background: #fff7f4;
-    color: #d9432c;
 
-    .vote__count {
+    .vote-item__count {
       color: #d9432c;
     }
+  }
+
+  &.is-disabled {
+    cursor: default;
   }
 }
 
@@ -2487,6 +2533,13 @@ onBeforeUnmount(() => {
 
 /* 弹层 */
 .sheet {
+  /* 配合外层 popup 的 maxHeight：内容超高时内部滚动，不被视口底边裁掉 */
+  max-height: 80vh;
+  overflow-y: auto;
+  /* 锁宽：卡片不超出弹窗/视口右边界 */
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 0.9rem 0.9rem 1.2rem;
 
   &__title {
@@ -2606,14 +2659,18 @@ onBeforeUnmount(() => {
 /* 打赏弹层：金额平铺，按钮通栏 */
 .sheet--tip {
   .tip__amounts {
-    flex: none;
+    display: flex;
     flex-wrap: wrap;
     gap: 0.45rem;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
     overflow: visible;
   }
 
   .tip__amount {
     flex: none;
+    max-width: 100%;
     padding: 0.45rem 0.8rem;
     font-size: 0.74rem;
   }

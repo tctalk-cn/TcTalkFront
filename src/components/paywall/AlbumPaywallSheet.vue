@@ -5,8 +5,10 @@
 <template>
   <van-popup
       :show="show"
+      teleport="body"
       round
       position="bottom"
+      :style="{maxHeight:'80%', transform:'none'}"
       :close-on-click-overlay="true"
       @update:show="emit('update:show', $event)"
   >
@@ -221,6 +223,8 @@ const onBuy = async () => {
 
 <style lang="scss" scoped>
 .paywall {
+  max-height: 80vh;
+  overflow-y: auto;
   padding: 0.9rem 1rem calc(1rem + env(safe-area-inset-bottom));
   background: #fff;
 
