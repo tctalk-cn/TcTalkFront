@@ -18,9 +18,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+/** 与 OrderDetail 同一套展示态：订单原始 orderStatus/paymentStatus 的组合判断只做一次 */
+type DisplayStatus = 'WAIT_PAY' | 'PAYING' | 'SUCCESS' | 'FAILED' | 'CLOSED'
+
 const props = defineProps<{
-  orderStatus: number
-  paymentStatus?: number
+  displayStatus: DisplayStatus
   /**
    * 订单类型：打赏单（CONTENT_REWARD）没有"会员权益"，文案要区分，
    * 否则打赏成功后会显示"会员权益已发放，可在「我的」查看"，用户以为买了会员
@@ -29,27 +31,34 @@ const props = defineProps<{
   countdownText?: string
 }>()
 
-const isPaid = computed(() =>
-    props.paymentStatus === 2 || props.orderStatus === 3
-)
-
+const isPaid = computed(() => props.displayStatus === 'SUCCESS')
+// 支付中也是"未完成支付"，和待支付共用一套待办样式，只是文案不同
 const isPending = computed(() =>
-    [0, 1].includes(props.orderStatus)
+    props.displayStatus === 'WAIT_PAY' || props.displayStatus === 'PAYING'
 )
-
-const isClosed = computed(() =>
-    [5, 6].includes(props.orderStatus)
-)
+const isFailed = computed(() => props.displayStatus === 'FAILED')
+const isClosed = computed(() => props.displayStatus === 'CLOSED')
 
 const showCountdown = computed(() =>
-    isPending.value && !!props.countdownText
+    props.displayStatus === 'WAIT_PAY' && !!props.countdownText
 )
 
 const statusText = computed(() => {
-  if (isPaid.value) return '支付成功'
-  if (isPending.value) return '等待付款'
-  if (isClosed.value) return '订单已关闭'
-  return '订单状态异常'
+  switch (props.displayStatus) {
+    case 'SUCCESS':
+      return '支付成功'
+    case 'PAYING':
+      // 不能写"支付失败/不成功"：此刻只是还没拿到渠道回调
+      return '支付中'
+    case 'WAIT_PAY':
+      return '等待付款'
+    case 'FAILED':
+      return '支付失败'
+    case 'CLOSED':
+      return '订单已关闭'
+    default:
+      return '等待付款'
+  }
 })
 
 const subText = computed(() => {
@@ -58,6 +67,8 @@ const subText = computed(() => {
     if (props.orderType === 'CONTENT_REWARD') return '打赏已到账，创作者将收到这笔支持'
     return '会员权益已发放，可在「我的」查看'
   }
+  if (props.displayStatus === 'PAYING') return '正在确认支付结果，可稍后刷新查看'
+  if (isFailed.value) return '本次支付未成功，可重新发起支付'
   if (isClosed.value) return '本单已关闭，你可以重新下单'
   return ''
 })
@@ -67,13 +78,15 @@ const subText = computed(() => {
 const statusIcon = computed(() => {
   if (isPaid.value) return 'passed'
   if (isPending.value) return 'clock-o'
+  if (isFailed.value) return 'warning-o'
   if (isClosed.value) return 'close'
-  return 'warning-o'
+  return 'clock-o'
 })
 
 const statusClass = computed(() => {
   if (isPaid.value) return 'paid'
   if (isPending.value) return 'pending'
+  if (isFailed.value) return 'failed'
   if (isClosed.value) return 'closed'
   return ''
 })
@@ -157,6 +170,18 @@ const statusClass = computed(() => {
     .hero-icon {
       background: #eceff3;
       color: $ink-400;
+    }
+  }
+
+  // 支付失败：用警示色，和「已关闭」区分开——失败是可以重试的，关闭是终态
+  &.failed {
+    background: linear-gradient(160deg, #fff4f2 0%, #ffffff 70%);
+    border: 1px solid #ffd9d5;
+    color: $danger;
+
+    .hero-icon {
+      background: #ffe4e0;
+      color: $danger;
     }
   }
 }

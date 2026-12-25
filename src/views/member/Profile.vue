@@ -9,10 +9,8 @@
         <van-badge :content="unreadCount" :show-zero="false" class="action-badge">
           <van-icon class="action-button" name="bell" @click="goMessageCenter"/>
         </van-badge>
-        <van-icon class="action-button" name="tv-o"/>
-        <van-icon class="action-button" name="setting-o"/>
-        <van-icon class="action-button" name="scan"/>
-        <van-icon class="action-button" name="bulb-o"/>
+        <!-- 设置：清理临时缓存 / 版本号 / 账号与安全 -->
+        <van-icon class="action-button" name="setting-o" @click="router.push('/member/settings')"/>
       </template>
     </HeaderTop>
     <section>
@@ -94,7 +92,7 @@
       <ServiceSection title="我的服务" :items="assetItems" :length="4" tint="#4b8dff"
                       more="全部服务" @more="allServiceOpen = true"
                       @item-click="handleCreativeClick"/>
-      <!-- 订单、积分商城、会员卡、服务中心、下载APP -->
+      <!-- 订单、积分商城、会员卡、服务中心 -->
       <ActionList :actions="actionList"/>
     </section>
 
@@ -132,7 +130,7 @@ import {computed, markRaw, onMounted, ref} from "vue";
 import {MEMBER_AVATAR_SKELETON, useProfileStore} from "@/stores/member_store.ts";
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {storeToRefs} from "pinia";
-import {Application, Balance, DownloadFour, Like, Order, Phone, Right, SixPoints, Vip} from "@icon-park/vue-next";
+import {Application, Balance, Like, Order, Phone, Right, SixPoints, Vip} from "@icon-park/vue-next";
 import IconPark from "@/components/common/IconPark.vue";
 import {useRoute, useRouter} from "vue-router";
 import {showToast} from "vant";
@@ -392,7 +390,6 @@ const actionList = ref([
   {to: '/vipcard', icon: markRaw(Vip), text: '会员卡', isLink: true, isSvg: true},
   {to: '/charity', icon: markRaw(Like), text: '同辰公益', isLink: true, isSvg: true},
   {to: '/service', icon: markRaw(Application), text: '服务中心', isLink: true, isSvg: true},
-  {to: '/download', icon: markRaw(DownloadFour), text: '下载同辰APP', isLink: true, isSvg: true},
 ]);
 
 

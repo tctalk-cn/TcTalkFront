@@ -46,8 +46,9 @@
         </div>
       </div>
 
-      <!-- 专辑上下文：专辑详情/播放页进线，展示专辑而不是订单卡 -->
-      <div v-if="isAlbumContext" class="album-context">
+      <!-- 业务上下文：专辑/会员支付/电子书/打赏进线时，顶部交代「这轮由谁接待、能问什么」，
+           而不是套一张订单卡（订单卡对这几类商品并不成立） -->
+      <div v-if="chatContext !== 'ORDER'" class="album-context">
         <van-image
             v-if="productImgUrl"
             :src="absoluteUrl(productImgUrl)"
@@ -57,8 +58,8 @@
             class="album-context__cover"
         />
         <div class="album-context__info">
-          <p class="album-context__name">{{ productName || '专辑咨询' }}</p>
-          <p class="album-context__sub">专辑运营专席 · 上架、收益、播放与广告数据</p>
+          <p class="album-context__name">{{ productName || contextMeta.barTitle }}</p>
+          <p class="album-context__sub">{{ contextMeta.subtitle }}</p>
         </div>
       </div>
 
@@ -84,9 +85,7 @@
         <div ref="messageListBodyRef" class="message-list__body">
         <div v-if="loading" class="list-tip">正在接入客服…</div>
         <div v-else-if="!messages.length" class="list-tip">
-          {{ isAlbumContext
-            ? '已接入专辑运营专席，可以问专辑的上架审核、付费收益分成、播放量，或广告曝光与点击率'
-            : '已为您建立会话，请描述遇到的问题，客服会尽快回复' }}
+          {{ contextMeta.emptyTip }}
         </div>
 
         <template v-for="(message, index) in messages" :key="messageKey(message, index)">
@@ -425,6 +424,30 @@ const ALBUM_QUICK_REPLIES = [
   '专辑页广告的曝光和点击率如何？',
 ]
 
+/** 会员页进线：问的多是「钱扣了权益没到」，快捷问题按支付口径给 */
+const MEMBER_PAY_QUICK_REPLIES = [
+  '我开通会员付款了，会员没生效？',
+  '会员被重复扣款了怎么办？',
+  '自动续费怎么关？',
+  '我的会员什么时候到期？',
+]
+
+/** 电子书进线：先给「看不了」与「纸质书发货」两类，覆盖最高频的两条路径 */
+const EBOOK_QUICK_REPLIES = [
+  '电子书买了打不开怎么办？',
+  '书架里看不到刚买的书',
+  '纸质书什么时候发货？',
+  '电子书能不能退？',
+]
+
+/** 打赏进线：到账、记录、申诉三类，口径与后端打赏技能一致（默认不退，可申诉） */
+const REWARD_QUICK_REPLIES = [
+  '打赏后对方没收到 / 没到账？',
+  '打赏记录里金额对不上',
+  '误打赏了可以退吗？',
+  '打赏榜单什么时候更新？',
+]
+
 /** 客服已接入但暂时没回复时的通用话术 */
 const WAITING_TIP = '客服已收到您的消息，正在为您处理，请稍候片刻～如需补充信息可直接继续发送。'
 
@@ -513,12 +536,79 @@ const canClose = computed(() => !!session.value && session.value.status !== 2)
 const aiMode = computed(() => Number(session.value?.aiMode) === 1 && !sessionClosed.value)
 
 /**
- * 专辑语境：专辑详情/播放页进线，头部与空态用专辑运营专席口径，不展示订单卡
+ * 进线语境：与后端「entrySource → 技能」的映射保持一致。
+ * 同一句话在不同语境下该有不同的快捷问题与身份称呼：从会员页进线问的是扣款，
+ * 从电子书页进线问的是书看不到，从打赏场景进线问的是到账与能不能退。
  */
-const isAlbumContext = computed(() =>
-    props.orderType === 'ALBUM' || props.entrySource === 'album_detail' || props.entrySource === 'album_play'
-)
-const activeQuickReplies = computed(() => (isAlbumContext.value ? ALBUM_QUICK_REPLIES : QUICK_REPLIES))
+type ChatContextCode = 'ALBUM' | 'MEMBER_PAY' | 'EBOOK' | 'REWARD' | 'ORDER'
+
+const ENTRY_CONTEXT_MAP: Record<string, ChatContextCode> = {
+  album_detail: 'ALBUM',
+  album_play: 'ALBUM',
+  vip_plan: 'MEMBER_PAY',
+  member_center: 'MEMBER_PAY',
+  member_pay: 'MEMBER_PAY',
+  ebook_detail: 'EBOOK',
+  ebook_reader: 'EBOOK',
+  book_detail: 'EBOOK',
+  bookstore: 'EBOOK',
+  reward_detail: 'REWARD',
+}
+
+/** 各语境的身份、上下文条文案、空态提示与快捷问题 */
+const CONTEXT_META: Record<ChatContextCode, {
+  aiName: string
+  barTitle: string
+  subtitle: string
+  emptyTip: string
+  quickReplies: string[]
+}> = {
+  ALBUM: {
+    aiName: 'AI 专辑运营专席',
+    barTitle: '专辑咨询',
+    subtitle: '专辑运营专席 · 上架、收益、播放与广告数据',
+    emptyTip: '已接入专辑运营专席，可以问专辑的上架审核、付费收益分成、播放量，或广告曝光与点击率',
+    quickReplies: ALBUM_QUICK_REPLIES,
+  },
+  MEMBER_PAY: {
+    aiName: 'AI 会员支付专席',
+    barTitle: '会员咨询',
+    subtitle: '会员支付专席 · 开通、续费、扣款与自动续费',
+    emptyTip: '已接入会员支付专席，可以问会员开通没生效、扣款异常、自动续费怎么关，或会员到期时间',
+    quickReplies: MEMBER_PAY_QUICK_REPLIES,
+  },
+  EBOOK: {
+    aiName: 'AI 电子书专席',
+    barTitle: '书籍咨询',
+    subtitle: '电子书专席 · 阅读权益、打不开、纸质书物流',
+    emptyTip: '已接入电子书专席，可以问电子书买了看不了、书架不同步，或纸质书什么时候发货',
+    quickReplies: EBOOK_QUICK_REPLIES,
+  },
+  REWARD: {
+    aiName: 'AI 打赏专席',
+    barTitle: '打赏咨询',
+    subtitle: '打赏专席 · 到账、打赏记录与申诉',
+    emptyTip: '已接入打赏专席，可以问打赏有没有到账、榜单金额对不上，或误打赏怎么申诉',
+    quickReplies: REWARD_QUICK_REPLIES,
+  },
+  ORDER: {
+    aiName: 'AI 助手',
+    barTitle: '订单咨询',
+    subtitle: '',
+    emptyTip: '已为您建立会话，请描述遇到的问题，客服会尽快回复',
+    quickReplies: QUICK_REPLIES,
+  },
+}
+
+const chatContext = computed<ChatContextCode>(() => {
+  if (props.orderType === 'ALBUM') {
+    return 'ALBUM'
+  }
+  const mapped = props.entrySource ? ENTRY_CONTEXT_MAP[props.entrySource] : undefined
+  return mapped || 'ORDER'
+})
+const contextMeta = computed(() => CONTEXT_META[chatContext.value])
+const activeQuickReplies = computed(() => contextMeta.value.quickReplies)
 const agentAvatar = computed(() => session.value?.agentAvatar || '')
 
 /**
@@ -538,7 +628,7 @@ const headerName = computed(() => {
     return '在线客服'
   }
   if (aiMode.value) {
-    return isAlbumContext.value ? 'AI 专辑运营专席' : 'AI 助手'
+    return contextMeta.value.aiName
   }
   if (session.value.agentId && session.value.agentId !== '0') {
     return session.value.agentName || '在线客服'

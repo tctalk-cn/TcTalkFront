@@ -5,9 +5,9 @@
     <div class="scroll-content">
 
       <!-- 顶部状态 -->
+      <!-- 状态只传 displayStatus：页面里各卡片用同一口径，避免顶部把「支付中」渲染成「订单状态异常」 -->
       <OrderStatusHero
-          :order-status="vipOrder.orderStatus"
-          :payment-status="vipOrder.paymentStatus"
+          :display-status="displayStatus"
           :order-type="vipOrder.orderType"
           :countdown-text="displayStatus === 'WAIT_PAY' ? countdownText : ''"
       />
@@ -259,6 +259,10 @@ const displayStatus = computed<DisplayStatus>(() => {
   if (orderStatus === 4 || orderStatus === 7) return 'FAILED'
   if (orderStatus === 5 || orderStatus === 6) return 'CLOSED'
 
+  // orderStatus=2（PAYING）是「已发起支付、还没收到结果」的常态，
+  // 之前这里没判，导致支付中的订单落到下面兜底、顶部显示「订单状态异常」
+  if (orderStatus === 2) return 'PAYING'
+
   if (
       paymentStatus === 10 ||
       paymentStatus === 11 ||
@@ -271,7 +275,11 @@ const displayStatus = computed<DisplayStatus>(() => {
 })
 
 // ================== 支付按钮 ===================
-const showPay = computed(() => displayStatus.value === 'WAIT_PAY')
+// 支付中同样可以继续支付：支付状态机允许 EXTERNAL_PAYING / 未支付重试，
+// 挡掉按钮的话，用户中途关掉收银台就只能等订单过期
+const showPay = computed(() =>
+    displayStatus.value === 'WAIT_PAY' || displayStatus.value === 'PAYING'
+)
 
 /**
  * 商品图：优先用明细快照 skuImgUrl；历史订单的明细图被旧逻辑写成空串，

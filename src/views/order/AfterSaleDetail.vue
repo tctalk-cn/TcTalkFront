@@ -92,6 +92,11 @@
             </div>
           </div>
         </div>
+
+        <!-- 待审核时轨迹里只有"提交申请"一条，补一句当前卡在哪，避免用户以为流程停住了 -->
+        <div v-if="afterSaleStatus === 0" class="trace-pending">
+          当前等待平台审核，审核通过后才会发起退款，审核期间订单权益不受影响
+        </div>
       </div>
 
       <!-- 举证材料：用户自己上传的凭证可回看，避免"材料去哪了"的争议 -->
@@ -210,6 +215,7 @@ const STATUS_TEXT: Record<number, string> = {
   1: '退款处理中',
   2: '退款成功',
   3: '退款失败',
+  4: '审核中',
 };
 
 const STATUS_DESC: Record<number, string> = {
@@ -217,6 +223,7 @@ const STATUS_DESC: Record<number, string> = {
   1: '平台客服正在处理退款申请，请耐心等待',
   2: '退款已按原支付渠道退回，请注意查收',
   3: '退款处理失败，请联系客服协助处理',
+  4: '申请已提交，等待平台审核；审核通过后才会发起退款',
 };
 
 const STATUS_ICON: Record<number, string> = {
@@ -224,31 +231,51 @@ const STATUS_ICON: Record<number, string> = {
   1: '⏳',
   2: '✅',
   3: '⚠️',
+  4: '🕒',
 };
 
+/**
+ * 售后单原始状态 → 文案。
+ * 四档退款状态表达不了"待审核/待退款/已驳回"，所以有售后单时以它为准。
+ */
+const AFTER_SALE_STATUS_TEXT: Record<number, string> = {
+  0: '售后审核中',
+  1: '审核通过，待退款',
+  2: '审核未通过',
+  3: '退款处理中',
+  4: '退款成功',
+  5: '退款失败',
+  6: '售后已关闭',
+}
+
+/** 当前售后单状态：优先用详情接口下发的 afterSaleStatus，其次兜底单独查到的工单 */
+const afterSaleStatus = computed<number | undefined>(() => {
+  const fromRecord = record.value?.afterSaleStatus
+  if (fromRecord !== undefined && fromRecord !== null) return Number(fromRecord)
+  const fromAfterSale = afterSale.value?.status
+  return fromAfterSale === undefined || fromAfterSale === null ? undefined : Number(fromAfterSale)
+})
+
 const statusText = computed(() => {
-  if (!record.value && afterSale.value) {
-    const map: Record<number, string> = {
-      0: '售后审核中',
-      1: '审核通过，待退款',
-      2: '审核未通过',
-      3: '退款处理中',
-      4: '退款成功',
-      5: '退款失败',
-      6: '售后已关闭',
-    }
-    return map[afterSale.value.status] || '售后处理中'
+  if (afterSaleStatus.value !== undefined) {
+    return AFTER_SALE_STATUS_TEXT[afterSaleStatus.value] || '售后处理中'
   }
   return STATUS_TEXT[refundStatus.value] || '售后处理中'
 })
 const statusDesc = computed(() => {
-  if (!record.value && afterSale.value) {
-    if (afterSale.value.status === 0) return '已提交申诉，等待平台人工审核，审核通过后才发起退款'
-    return afterSale.value.statusDesc || ''
+  // 待审核：必须讲清"还没退、也没结论"，并说明权益此时不受影响
+  if (afterSaleStatus.value === 0) {
+    return isVipOrder.value
+        ? '已提交申诉，等待平台审核；审核通过并退款成功后会员权益才会终止，审核期间权益正常可用'
+        : '已提交申诉，等待平台审核；审核通过后才会发起退款，审核期间不影响订单已有权益'
+  }
+  if (afterSaleStatus.value !== undefined) {
+    return record.value?.afterSaleStatusDesc || afterSale.value?.statusDesc || ''
   }
   // 会员单：退款成功即终止订阅，必须直说后果，避免用户以为"钱退了、会员还能用"
   if (isVipOrder.value) {
-    if (refundStatus.value === 1) return '平台客服正在审核，通过后会员权益立即失效，请确认后再等待处理'
+    if (refundStatus.value === 1) return '平台客服正在处理，退款成功后会员权益立即失效'
+    if (refundStatus.value === 4) return '已提交申诉，等待平台审核；审核期间会员权益不受影响'
     if (refundStatus.value === 2) return '退款已原路退回，本次会员权益已同步终止（部分退款按剩余时长折算）'
   }
   return STATUS_DESC[refundStatus.value] || ''
@@ -258,6 +285,7 @@ const statusTone = computed(() => {
   if (refundStatus.value === 2) return 'success';
   if (refundStatus.value === 3) return 'failed';
   if (refundStatus.value === 1) return 'processing';
+  if (refundStatus.value === 4) return 'auditing';
   return 'idle';
 });
 
@@ -290,10 +318,14 @@ const productName = computed(() => record.value?.productName || '订单商品');
 const productImgUrl = computed(() => record.value?.skuImgUrl || defaultCover);
 const amountPaid = computed(() => record.value?.amountPaid || '');
 
-/** 售后进度节点 */
+/**
+ * 售后进度节点。
+ * 审核中(4) 必须体现"钱还没动"：第 2 步只是等待审核，而不是"处理中"。
+ */
 const steps = computed(() => {
   const code = refundStatus.value;
-  const applied = code >= 1 || code === 3;
+  const applied = code >= 1;
+  const auditing = code === 4;
   return [
     {
       title: '提交退款申请',
@@ -303,15 +335,15 @@ const steps = computed(() => {
       error: false,
     },
     {
-      title: '平台客服审核处理',
-      time: code === 1 ? '处理中' : (code === 2 || code === 3 ? finishTimeText.value || '已处理' : '待处理'),
+      title: auditing ? '等待平台审核' : '平台客服审核处理',
+      time: auditing ? '审核中' : (code === 1 ? '处理中' : (code === 2 || code === 3 ? finishTimeText.value || '已处理' : '待处理')),
       done: code === 2 || code === 3,
-      active: code === 1,
+      active: auditing || code === 1,
       error: code === 3,
     },
     {
       title: '退款到账',
-      time: code === 2 ? '已原路退回' : (code === 3 ? '退款失败' : '等待退款'),
+      time: code === 2 ? '已原路退回' : (code === 3 ? '退款失败' : (auditing ? '审核通过后发起' : '等待退款')),
       done: code === 2,
       active: false,
       error: code === 3,
@@ -418,6 +450,16 @@ onMounted(() => {
 
     .hero-text {
       color: #ff8f1f;
+    }
+  }
+
+  // 审核中：与"正在退款"区分开，用中性蓝提示"等审批"，避免误读成钱已在路上
+  &.auditing {
+    background: #f3f7ff;
+    border-color: #dbe7ff;
+
+    .hero-text {
+      color: #2f6bff;
     }
   }
 
@@ -650,6 +692,17 @@ onMounted(() => {
         color: #1a1a1a;
       }
     }
+  }
+
+  // 待审核提示：接在轨迹下方，语气克制，只说明"卡在哪 + 权益没动"
+  .trace-pending {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #f3f7ff;
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: #2f6bff;
   }
 
   // 举证材料缩略图网格

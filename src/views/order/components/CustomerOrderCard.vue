@@ -62,13 +62,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { showToast } from 'vant'
 import { useRouter } from 'vue-router'
 
 import BenefitList from '@/views/order/components/BenefitList.vue'
 import defaultCover from '@/assets/images/vip.png'
 import { useOrderStore } from '@/stores/order_store'
+import { useFindLatestAfterSale } from '@/api/order/refund_api'
 import type { CsOrderCardExt } from '@/models/customer.ts'
 import type { VipOrderDTO } from '@/models/order.ts'
 
@@ -130,6 +131,52 @@ const REFUND_STATUS_MAP: Record<number, string> = {
   1: '退款中',
   2: '已退款',
   3: '退款失败',
+  // 审核中：售后单已提交、等平台审批，尚未发起退款，不能显示成"退款中"
+  4: '售后审核中',
+}
+
+/**
+ * 售后单状态 → 卡片文案。
+ * 会话里的订单卡片是「发消息那一刻的快照」，退款成功后它仍写着"支付成功"，
+ * 会员拿着售后详情（已退款）来对，两边就对不上，所以状态要按实时售后单覆盖。
+ */
+const AFTER_SALE_STATUS_MAP: Record<number, string> = {
+  0: '售后审核中',
+  1: '待退款',
+  2: '审核未通过',
+  3: '退款中',
+  4: '已退款',
+  5: '退款失败',
+  6: '售后已关闭',
+}
+
+/** 同一订单的实时状态按订单号缓存，避免会话里多张卡片重复请求 */
+const afterSaleStatusCache = new Map<string, Promise<number | null>>()
+
+const loadAfterSaleStatus = (orderNo: string): Promise<number | null> => {
+  const cached = afterSaleStatusCache.get(orderNo)
+  if (cached) return cached
+  const task = useFindLatestAfterSale(orderNo)
+      .then((res) => {
+        const status = res?.data?.status
+        return status === undefined || status === null ? null : Number(status)
+      })
+      .catch(() => null)
+  afterSaleStatusCache.set(orderNo, task)
+  return task
+}
+
+/** 实时售后状态；null 表示没有售后单（或查询失败，退回消息快照口径） */
+const liveAfterSaleStatus = ref<number | null>(null)
+
+/** 拉一次真实售后状态覆盖消息快照，失败不阻塞聊天 */
+const refreshAfterSaleStatus = async () => {
+  const orderNo = card.value.orderNo
+  if (!orderNo) {
+    liveAfterSaleStatus.value = null
+    return
+  }
+  liveAfterSaleStatus.value = await loadAfterSaleStatus(orderNo)
 }
 
 /**
@@ -160,9 +207,21 @@ const card = computed<CsOrderCardExt>(() => {
   }
 })
 
+// 注意：必须等 card 声明之后再注册。watch 会立刻执行一次 getter，
+// 若写在 card（const computed）之前，getter 读 card.value 会命中暂时性死区，
+// setup 直接抛 ReferenceError，弹层只剩遮罩、内容全白。
+onMounted(refreshAfterSaleStatus)
+// 同一卡片实例可能被复用到另一笔订单（切换会话），订单号变了要重新拉
+watch(() => card.value.orderNo, refreshAfterSaleStatus)
+
 const statusText = computed(() => {
   const orderStatus = card.value.orderStatus
   const refundStatus = card.value.refundStatus
+  // 1. 实时售后单优先：聊天卡片是发送时的快照，退款成功后仍写着"支付成功"，
+  //    和会员在售后详情里看到的"已退款"自相矛盾
+  if (liveAfterSaleStatus.value !== null) {
+    return AFTER_SALE_STATUS_MAP[liveAfterSaleStatus.value] ?? '售后处理中'
+  }
   // 审核中等无法用三档退款状态表达的，用后端/上游给的原样文案
   if (props.refundStatusText) {
     return props.refundStatusText
@@ -182,8 +241,9 @@ const statusText = computed(() => {
 })
 
 const hasRefund = computed(() => {
+  if (liveAfterSaleStatus.value !== null) return true
   const refundStatus = card.value.refundStatus
-  return refundStatus === 1 || refundStatus === 2 || refundStatus === 3 || card.value.orderStatus === 7
+  return refundStatus === 1 || refundStatus === 2 || refundStatus === 3 || refundStatus === 4 || card.value.orderStatus === 7
 })
 
 function parseExt(): CsOrderCardExt {

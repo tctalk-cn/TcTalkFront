@@ -14,6 +14,12 @@
         >
           {{ tab.name }}
         </button>
+        <!-- 书架客服入口：这里进来多半是「书看不到 / 纸质书没收到」，
+             带上 entry-source=ebook_reader，后端加载电子书技能，先分流电子书与纸质书 -->
+        <button type="button" class="tab-service" @click="showChat = true">
+          <van-icon name="service-o"/>
+          <span>客服</span>
+        </button>
       </div>
 
       <div v-if="loading" class="loading-block">
@@ -62,6 +68,9 @@
         {{ loadingMore ? '加载中…' : '加载更多' }}
       </div>
     </div>
+
+    <!-- 客服弹层：书架是最容易发现「买过却看不到」的地方，进线来源 ebook_reader -->
+    <CustomerChatPopup v-model:show="showChat" entry-source="ebook_reader"/>
   </div>
 </template>
 
@@ -71,11 +80,15 @@ import { useRouter } from 'vue-router'
 
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import BookCover from '@/views/mall/components/BookCover.vue'
+import CustomerChatPopup from '@/views/order/components/CustomerChatPopup.vue'
 import { useBookEntitlements } from '@/api/mall/book_api.ts'
 import type { BookEntitlement } from '@/models/book.ts'
 import { isOk } from '@/utils/result.ts'
 
 const router = useRouter()
+
+/** 客服弹层显隐 */
+const showChat = ref(false)
 
 const PAGE_SIZE = 20
 
@@ -226,6 +239,21 @@ onMounted(() => fetchItems(true))
       font-weight: 600;
       box-shadow: 0 4px 10px rgba(238, 91, 63, 0.22);
     }
+  }
+
+  /* 客服入口：靠右，弱化为文字+图标，不抢电子书/纸质书切换的主位 */
+  .tab-service {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: auto;
+    padding: 6px 4px;
+    border: none;
+    background: transparent;
+    font-size: 12.5px;
+    color: $ink-500;
+    cursor: pointer;
   }
 }
 

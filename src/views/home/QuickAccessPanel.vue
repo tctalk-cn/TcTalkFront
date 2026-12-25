@@ -83,7 +83,6 @@
 
     <footer class="panel-foot">
       <button type="button" class="panel-foot__btn" @click="go('/member')">个人中心</button>
-      <button type="button" class="panel-foot__btn" @click="go('/download')">下载 App</button>
     </footer>
   </van-popup>
 </template>
@@ -150,7 +149,6 @@ const miniApps = [
   {text: '会员中心', icon: 'vip-card-o', to: '/member', bg: 'linear-gradient(135deg,#f7d488,#d9a13b)'},
   {text: '会员卡', icon: 'card', to: '/vipcard', bg: 'linear-gradient(135deg,#9fb4ff,#4b62d6)'},
   {text: '我的权益', icon: 'medal-o', to: '/benefit', bg: 'linear-gradient(135deg,#ffc48c,#f08a3c)'},
-  {text: '下载 App', icon: 'down', to: '/download', bg: 'linear-gradient(135deg,#8fd6f2,#2b93c9)'},
   {text: '热播榜', icon: 'bar-chart-o', to: '/home/hot', bg: 'linear-gradient(135deg,#ff9d9d,#e2534f)'},
   {text: '直播间', icon: 'video-o', to: '/home/live', bg: 'linear-gradient(135deg,#b6a4ff,#6a53d6)'},
 ];
@@ -400,6 +398,9 @@ const handleShortcut = (item: Shortcut) => {
 
     &__btn {
       flex: 1;
+      /* 底部只剩「个人中心」一个入口，限制最大宽度并居中，避免拉成整条通栏按钮 */
+      max-width: 12rem;
+      margin: 0 auto;
       height: 1.9rem;
       border: 0;
       border-radius: 0.95rem;

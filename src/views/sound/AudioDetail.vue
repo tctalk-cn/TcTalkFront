@@ -201,18 +201,28 @@
             <span>打赏</span>
           </button>
         </div>
+
+        <!-- 打赏有疑问（到账、金额、能不能退）从这里进线：带 entry-source=reward_detail，
+             后端加载打赏技能，口径是「默认不退，只有误充/诱导等可申诉」，不会答成商品退货 -->
+        <p v-if="!isSelfCreator" class="author-service" @click="showChat = true">
+          打赏或到账有疑问？<span>联系客服</span>
+        </p>
       </section>
 
       <!-- ②.5 打赏记录：打赏完要能看见自己那一笔，作者也能看到谁支持了自己 -->
       <section v-if="rewardRecords.length" class="card">
         <div class="card__head">
           <h2>打赏记录</h2>
-          <span class="card__sub">共 {{ rewardTotalCount }} 笔 · ¥{{ rewardTotalAmount }}</span>
+          <span class="card__sub">
+            共 {{ rewardTotalCount }} 笔<template v-if="hasRewardTotalAmount"> · ¥{{ rewardTotalAmount }}</template>
+          </span>
         </div>
         <ul class="reward-list">
           <li v-for="(item, idx) in rewardRecords" :key="`${item.memberId}-${idx}`" class="reward-row">
-            <span class="reward-row__name">{{ item.nickname || '匿名听友' }}</span>
-            <span class="reward-row__amt">¥{{ item.amount }}</span>
+            <span class="reward-row__name">{{ item.nickname || '匿名听友' }}<em v-if="item.mine" class="reward-row__me">我</em></span>
+            <span class="reward-row__amt" :class="{ 'reward-row__amt--hidden': !hasRewardAmount(item) }">
+              {{ hasRewardAmount(item) ? `¥${item.amount}` : '已打赏' }}
+            </span>
             <span class="reward-row__time">{{ item.createTime }}</span>
           </li>
         </ul>
@@ -452,6 +462,15 @@
         :episode-label="episodeIndexLabel"
         @purchased="onAlbumPurchased"
     />
+
+    <!-- 打赏/到账问题的客服弹层：带音频名与专辑名，客服进来就能对上具体作品 -->
+    <CustomerChatPopup
+        v-model:show="showChat"
+        entry-source="reward_detail"
+        order-type="REWARD"
+        :product-name="media?.title"
+        :product-img-url="albumInfo?.coverUrl"
+    />
   </div>
 </template>
 
@@ -461,6 +480,7 @@ import {useRoute, useRouter} from 'vue-router'
 import {closeToast, showLoadingToast, showToast} from 'vant'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import CommentList from '@/views/sound/comment/CommentList.vue'
+import CustomerChatPopup from '@/views/order/components/CustomerChatPopup.vue'
 import NoteQuickComposer from '@/components/note/NoteQuickComposer.vue'
 import {useVideoStore} from '@/stores/video_store.ts'
 import {useAlbumStore} from '@/stores/album_store.ts'
@@ -694,11 +714,28 @@ const tipping = ref(false)
 const showVote = ref(false)
 const showTip = ref(false)
 const showComment = ref(false)
+/** 客服弹层：入口在作者卡片的「打赏有疑问」一行，进线来源 reward_detail */
+const showChat = ref(false)
 
 // 打赏记录：只展示已支付成功的流水，打赏成功后立即刷新（用户要能马上看到自己那一笔）
 const rewardRecords = ref<RewardRecord[]>([])
 const rewardTotalCount = ref(0)
-const rewardTotalAmount = ref<string | number>(0)
+// null 表示后端没有下发总额（非作者），头部就只显示「共 N 笔」
+const rewardTotalAmount = ref<string | number | null>(null)
+
+/** 是否有可展示的汇总金额：作者看到真实总额，普通用户不下发 */
+const hasRewardTotalAmount = computed(
+    () => rewardTotalAmount.value !== null && rewardTotalAmount.value !== undefined && rewardTotalAmount.value !== ''
+)
+
+/**
+ * 单条是否能看到真实金额。
+ *
+ * 后端只对「我打赏的那笔」和「作者看自己作品」返回 amount，其余为 null；
+ * 这里再兜一层，避免金额为 0/空串时渲染成「¥」半个符号。
+ */
+const hasRewardAmount = (item: RewardRecord) =>
+    item.amount !== null && item.amount !== undefined && item.amount !== ''
 
 /**
  * 拉取本声音（无 mediaId 时按专辑）的打赏记录。
@@ -720,7 +757,7 @@ const loadRewardRecords = async () => {
     }
     rewardRecords.value = Array.isArray(res.data.records) ? res.data.records : []
     rewardTotalCount.value = Number(res.data.totalCount || rewardRecords.value.length)
-    rewardTotalAmount.value = res.data.totalAmount ?? 0
+    rewardTotalAmount.value = res.data.totalAmount ?? null
   } catch (e) {
     // 静默失败，不影响详情页
   }
@@ -2202,6 +2239,19 @@ onBeforeUnmount(() => {
   gap: 0.5rem;
 }
 
+/* 打赏有疑问的客服入口：一行小字，弱于三个操作按钮，但比藏进菜单更容易找到 */
+.author-service {
+  margin: 0.55rem 0 0;
+  text-align: center;
+  font-size: 0.72rem;
+  color: #8a8f99;
+
+  span {
+    color: #ff5b3d;
+    font-weight: 600;
+  }
+}
+
 .earn {
   flex: 1;
   display: inline-flex;
@@ -2643,10 +2693,28 @@ onBeforeUnmount(() => {
     white-space: nowrap;
   }
 
+  /* 「我」标记：让自己的那一笔一眼可辨，不用靠金额去猜 */
+  &__me {
+    margin-left: 0.25rem;
+    padding: 0 0.22rem;
+    border-radius: 0.2rem;
+    background: #fff1ee;
+    color: #ee5b3f;
+    font-size: 0.5rem;
+    font-style: normal;
+    vertical-align: 0.05rem;
+  }
+
   &__amt {
     flex: none;
     color: #ee5b3f;
     font-weight: 600;
+  }
+
+  /* 别人的打赏额不下发：灰色弱化成"已打赏"，避免看起来像 0 元 */
+  &__amt--hidden {
+    color: #a6adbb;
+    font-weight: 400;
   }
 
   &__time {

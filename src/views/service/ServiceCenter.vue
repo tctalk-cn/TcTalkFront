@@ -1,6 +1,7 @@
 <template>
   <div class="service-center">
-    <HeaderTop go-back="true" head-title="服务中心" go-back-url="/member"/>
+    <!-- 服务中心可从会员页/权益页/积分页等多个入口进入，返回跟随来源页 history.back，不写死落地页 -->
+    <HeaderTop go-back="true" head-title="服务中心"/>
 
     <!-- 搜索 -->
     <section class="service-search">

@@ -84,9 +84,9 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { showToast } from 'vant'
+import { showConfirmDialog, showToast } from 'vant'
 import { CITY_REGIONS, HOT_CITY_NAMES, shortCityName } from '@/constants/city_location.ts'
-import { useLocationStore } from '@/stores/location_store.ts'
+import { GPS_FAIL_MESSAGES, useLocationStore } from '@/stores/location_store.ts'
 
 /**
  * 首页顶部的「所在位置」条。
@@ -152,25 +152,57 @@ function pick(name: string) {
 }
 
 async function relocate() {
-  const result = await store.locateByGps()
+  // 主动点「重新定位」本身就是明确同意使用定位：顺带把定位服务打开，
+  // 否则设置页显示「已关闭」、首页却又能定位成功，两边状态对不上
+  const result = await store.enableGps()
   if (result.ok) {
     closePicker()
     showToast(`已定位到${store.shortName}`)
     return
   }
   // 分场景给具体原因，统一提示"定位失败"用户不知道下一步该干嘛
-  const messages: Record<string, string> = {
-    denied: '定位权限被拒绝，请在浏览器设置里允许后重试',
-    timeout: '定位超时，请检查网络后重试',
-    unavailable: '暂时无法获取位置，请手动选择城市',
-    unsupported: '当前浏览器不支持定位，请手动选择城市',
-  }
-  showToast(messages[result.reason || 'unavailable'] || '定位失败，请手动选择城市')
+  showToast(GPS_FAIL_MESSAGES[result.reason || 'unavailable'] || '定位失败，请手动选择城市')
 }
 
-onMounted(() => {
-  // 静默解析：命中缓存/会员资料/收货地址都不会有副作用，只有全空才会请求一次浏览器定位
-  store.resolve()
+/**
+ * 首次进入首页时的定位授权询问（新用户注册后走的就是这里）。
+ *
+ * 只在「没有任何可用城市线索 + 还没问过用户」时才弹：
+ * 已有会员资料城市、收货地址或手动选择过的老用户不会被追问，
+ * 已经点过「暂不开启」的用户也不会反复被打扰（想开只能去设置页）。
+ * 定位权限是敏感能力，必须由用户明确同意后再触发浏览器授权框。
+ */
+async function askLocationPermission() {
+  if (store.gpsPrompted || store.locating) return
+  // 界面已有可信城市（手动/资料/地址）就别问了，纯打扰
+  if (store.source === 'manual' || store.source === 'profile' || store.source === 'address') return
+  // 设备根本不支持定位时问了也做不到，只会让用户白点一次
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return
+  try {
+    await showConfirmDialog({
+      title: '开启定位服务',
+      message: '开启后会按你所在城市推荐本地热门内容与本地榜单。位置只保存在本机，不会上传精确坐标，随时可以在「设置 - 定位服务」里关闭。',
+      confirmButtonText: '允许定位',
+      cancelButtonText: '暂不开启',
+      confirmButtonColor: '#ee5b3f',
+    })
+  } catch (e) {
+    // 点「暂不开启」或关闭弹窗：记住这次选择，不再追问
+    store.declineGps()
+    return
+  }
+  const result = await store.enableGps()
+  if (result.ok) {
+    showToast(`已定位到${store.shortName}`)
+    return
+  }
+  showToast(GPS_FAIL_MESSAGES[result.reason || 'unavailable'] || '定位失败，请手动选择城市')
+}
+
+onMounted(async () => {
+  // 静默解析：命中缓存/会员资料/收货地址都不会有副作用，未授权定位时也不会去请求浏览器定位
+  await store.resolve()
+  void askLocationPermission()
 })
 </script>
 

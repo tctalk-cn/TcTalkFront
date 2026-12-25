@@ -2029,6 +2029,8 @@ const onSubmit = async () => {
       albumName: album.name,
       mediaType: isAudio.value ? 1 : 0,
       tags: "",
+      // 字幕开关要显式带给后端：关掉时后端就不再自动跑 ASR 转写（不识别、不翻译）
+      subtitleEnabled: subtitleEnabled.value ? 1 : 0,
       // 上传页确认过的字幕，随作品一起入库，避免发布后再被异步转写覆盖
       ...subtitlePayload.value,
     } as any;

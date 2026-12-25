@@ -28,6 +28,8 @@ export const Pages = {
     member: 'member',
     homeMember: 'homeMember',
     memberInfo: 'memberInfo',
+    // 设置（清理临时缓存 / 版本号 / 账号与安全入口）
+    settings: 'settings',
     // 实名认证（上传身份证 -> OCR 回填 -> 提交）
     realName: 'realName',
     myCourses: 'myCourses',

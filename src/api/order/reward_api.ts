@@ -41,8 +41,13 @@ export interface RewardRecord {
     nickname?: string;
     /** 打赏人 UID（跳转主页用） */
     uid?: string;
-    /** 打赏金额（元） */
-    amount?: string | number;
+    /**
+     * 打赏金额（元）。仅"我自己打赏的那笔"和"作者看自己作品"时才有值，
+     * 其他人的金额后端不下发，为 null —— 别人的消费金额不属于公开信息
+     */
+    amount?: string | number | null;
+    /** 是否是我打赏的那一笔 */
+    mine?: boolean;
     /** 打赏时间，yyyy-MM-dd HH:mm */
     createTime?: string;
 }
@@ -51,6 +56,7 @@ export interface RewardRecord {
  * 声音详情页「打赏记录」：按专辑/声音查已支付成功的打赏流水。
  *
  * mediaId 为空时按专辑维度汇总；两者都为空后端返回空列表（不做全站榜单）。
+ * totalAmount 只对作者返回，普通用户为 null。
  */
 export async function useRewardRecords(params: { albumId?: string | number; mediaId?: string | number; limit?: number }) {
     const query = new URLSearchParams();
@@ -60,6 +66,6 @@ export async function useRewardRecords(params: { albumId?: string | number; medi
     return await http.get<{
         code: string,
         message: string,
-        data: { records: RewardRecord[]; totalCount: number; totalAmount: string | number }
+        data: { records: RewardRecord[]; totalCount: number; totalAmount: string | number | null }
     }>(`/oms_api/oms/reward/list?${query.toString()}`);
 }

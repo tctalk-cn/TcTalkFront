@@ -287,6 +287,8 @@ const REFUND_STATUS_NONE = 0;
 const REFUND_STATUS_REFUNDING = 1;
 const REFUND_STATUS_REFUNDED = 2;
 const REFUND_STATUS_FAILED = 3;
+/** 审核中：售后单已提交、等平台审批，尚未发起任何退款 */
+const REFUND_STATUS_AUDITING = 4;
 
 const refundStatus = computed(() => {
   if (props.order.refundStatus !== undefined && props.order.refundStatus !== null) {
@@ -299,6 +301,8 @@ const refundStatus = computed(() => {
 const statusText = computed(() => {
   const {paymentStatus, orderStatus} = props.order;
   if (expired.value && [0, 1].includes(orderStatus)) return "已关闭";
+  // 审核中不能显示"退款中"：审核通过后才发起退款，否则用户会以为钱已在路上
+  if (refundStatus.value === REFUND_STATUS_AUDITING) return "售后审核中";
   if (refundStatus.value === REFUND_STATUS_REFUNDING) return "退款中";
   if (refundStatus.value === REFUND_STATUS_FAILED) return "退款失败";
   if (refundStatus.value === REFUND_STATUS_REFUNDED) return "已退款";
@@ -310,6 +314,7 @@ const statusText = computed(() => {
 const statusTone = computed(() => {
   const {paymentStatus, orderStatus} = props.order;
   if (expired.value && [0, 1].includes(orderStatus)) return "closed";
+  if (refundStatus.value === REFUND_STATUS_AUDITING) return "processing";
   if (refundStatus.value === REFUND_STATUS_REFUNDING) return "processing";
   if (refundStatus.value === REFUND_STATUS_REFUNDED) return "closed";
   if (refundStatus.value === REFUND_STATUS_FAILED) return "failed";
@@ -417,6 +422,7 @@ const discountRows = computed<DiscountRow[]>(() => {
 
 // ================== 时间文案 ===================
 const showRefundTip = computed(() => [
+  REFUND_STATUS_AUDITING,
   REFUND_STATUS_REFUNDING,
   REFUND_STATUS_REFUNDED,
   REFUND_STATUS_FAILED,
@@ -425,11 +431,17 @@ const showRefundTip = computed(() => [
 const statusTimeText = computed(() => {
   const {orderStatus, paymentStatus, paymentTime, updateTime} = props.order;
 
+  // 审核中：只受理、没退款，权益一律不动，文案不能暗示"已进入退款"
+  if (refundStatus.value === REFUND_STATUS_AUDITING) {
+    return isVipOrder.value
+        ? "退款申请已提交，等待平台审核；审核通过并退款成功后会员权益才会终止"
+        : "退款申请已提交，等待平台审核，通过后才会发起退款";
+  }
   // 会员退款由平台客服处理（没有商家），且退款成功会立即收回权益，文案要和普通商品区分
   if (refundStatus.value === REFUND_STATUS_REFUNDING) {
     return isVipOrder.value
-        ? "退款申请已提交，平台客服处理中（通过后会员权益立即失效）"
-        : "退款申请已提交，平台客服处理中";
+        ? "退款申请已通过审核，正在退款（退款成功后会员权益立即失效）"
+        : "退款申请已通过审核，平台正在退款";
   }
   if (refundStatus.value === REFUND_STATUS_FAILED) return "退款处理失败，请联系客服";
   if (refundStatus.value === REFUND_STATUS_REFUNDED) return "退款已按原路退回";
@@ -509,7 +521,8 @@ const showRefundBtn = computed(() => {
   // 打赏订单不提供自助退款按钮：入口下沉到下方弱化的"申诉"，避免打赏完顺手点退款
   if (isRewardOrder.value) return false;
   const isPaidOrder = [3, 8].includes(orderStatus) && paymentStatus === 2;
-  const refundable = refundStatus.value !== REFUND_STATUS_REFUNDING
+  const refundable = refundStatus.value !== REFUND_STATUS_AUDITING
+      && refundStatus.value !== REFUND_STATUS_REFUNDING
       && refundStatus.value !== REFUND_STATUS_REFUNDED;
   return props.showRefund !== false && isPaidOrder && refundable;
 });
@@ -523,15 +536,16 @@ const showRewardAppealEntry = computed(() => {
   if (!isRewardOrder.value || props.showRefund === false) return false;
   const {orderStatus, paymentStatus} = props.order;
   if (!([3, 8].includes(orderStatus) && paymentStatus === 2)) return false;
-  if ([REFUND_STATUS_REFUNDING, REFUND_STATUS_REFUNDED, REFUND_STATUS_FAILED].includes(refundStatus.value)) {
+  if ([REFUND_STATUS_AUDITING, REFUND_STATUS_REFUNDING, REFUND_STATUS_REFUNDED, REFUND_STATUS_FAILED].includes(refundStatus.value)) {
     return false;
   }
   return checkRewardAppeal(props.order).allowed;
 });
 
-// 售后详情：存在退款记录（退款中/已退款/退款失败）
+// 售后详情：存在售后单（审核中/退款中/已退款/退款失败）
 const showAfterSaleBtn = computed(() => {
   const hasRefundRecord = [
+    REFUND_STATUS_AUDITING,
     REFUND_STATUS_REFUNDING,
     REFUND_STATUS_REFUNDED,
     REFUND_STATUS_FAILED,

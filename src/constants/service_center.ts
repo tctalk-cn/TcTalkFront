@@ -38,7 +38,7 @@ export const SERVICE_FAQ: ServiceFaq[] = [
         id: 3,
         category: 'common',
         question: '如何清理缓存释放存储空间？',
-        answer: '在「我的 - 设置 - 清理缓存」中可清理图片与音频缓存，已下载的内容不会被删除。',
+        answer: '在「我的 - 设置 - 清理缓存」可清除本地临时数据；已下载的离线音频不会被删除，可在「我的 - 离线缓存」中单独管理。',
     },
     {
         id: 4,

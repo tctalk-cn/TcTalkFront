@@ -92,8 +92,9 @@
 
       <!-- 底部协议 + 开通 -->
       <div class="vip-footer">
-        <label class="agreement">
-          <input type="checkbox" v-model="checkedAgreement"/>
+        <!-- 当前方案已开通时连协议勾选一起锁死：按钮本来就不可点，留着能勾的框会让人以为还能再买一次 -->
+        <label class="agreement" :class="{ 'agreement--disabled': !!selectedOwned }">
+          <input type="checkbox" v-model="checkedAgreement" :disabled="!!selectedOwned"/>
           <span>我已阅读并同意《会员服务协议》</span>
         </label>
         <van-button
@@ -460,6 +461,13 @@ watch(categoryCode, () => {
   loadPlans();
 });
 
+// 切到"已开通"的方案时清掉协议勾选：复选框已禁用，留着勾选态会和灰掉的按钮互相打架
+watch(selectedOwned, (owned) => {
+  if (owned) {
+    checkedAgreement.value = false;
+  }
+});
+
 // 切换档位（月卡/季卡…）后券的门槛判定要重算
 watch(activeIndex, () => {
   couponPopupVisible.value = false;
@@ -756,6 +764,17 @@ onMounted(() => {
         width: 14px;
         height: 14px;
         accent-color: $brand-500;
+      }
+
+      /* 方案已开通：协议区整行置灰，鼠标也给出"点不了"的反馈 */
+      &--disabled {
+        color: $ink-300;
+        cursor: not-allowed;
+
+        input[type="checkbox"] {
+          accent-color: $ink-300;
+          cursor: not-allowed;
+        }
       }
     }
 

@@ -232,6 +232,12 @@ const router = createRouter({
                                 component: () => import("@/views/member/children/OfflineCache.vue"),
                             },
                             {
+                                // 设置：清理临时缓存 / 版本号 / 账号与安全入口
+                                path: 'settings',
+                                name: Pages.settings,
+                                component: () => import("@/views/member/children/Settings.vue"),
+                            },
+                            {
                                 // 设置用户名称
                                 path: 'setUsername',
                                 name: Pages.profileSetUsername,

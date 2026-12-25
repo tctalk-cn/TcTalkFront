@@ -117,7 +117,7 @@ export class RefundRecordDTO {
     refundReason: string;
 
     /**
-     * 退款状态：0无退款，1退款中，2已退款，3退款失败
+     * 退款状态：0无退款，1退款中，2已退款，3退款失败，4审核中（已提交售后单，等待平台人工审批）
      */
     refundStatus: number;
 
@@ -125,6 +125,17 @@ export class RefundRecordDTO {
      * 退款状态描述
      */
     refundStatusDesc: string;
+
+    /**
+     * 售后单原始状态：0待审核，1审核通过，2已驳回，3退款中，4退款成功，5退款失败，6已关闭
+     * <p>售后详情页优先用它展示"审核中/待退款/已驳回"，比四档退款状态更准确</p>
+     */
+    afterSaleStatus?: number;
+
+    /**
+     * 售后单原始状态描述，如"待审核"
+     */
+    afterSaleStatusDesc?: string;
 
     /**
      * 退款类型：1用户申请，2系统退款

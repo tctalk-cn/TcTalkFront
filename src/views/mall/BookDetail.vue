@@ -198,6 +198,12 @@
 
     <!-- 底部购买栏：支付入口始终存在；已购时额外给"我的书架"快捷入口 -->
     <div v-if="book" class="buy-bar">
+      <!-- 客服入口：书籍的「买了打不开 / 看不见 / 纸质书没发货」是这类商品最高频的问题，
+           进线带上 entry-source=ebook_detail，后端据此加载电子书技能（先分电子书还是纸质书再作答） -->
+      <button type="button" class="buy-service" @click="showChat = true">
+        <van-icon name="service-o" class="buy-service__icon"/>
+        <span class="buy-service__text">客服</span>
+      </button>
       <div class="buy-price">
         <span class="buy-label">{{ activeSku?.bookFormatName || '会员价' }}</span>
         <span class="buy-amount"><em>¥</em>{{ money(activeSku?.price) }}</span>
@@ -213,6 +219,15 @@
         {{ soldOut ? '暂时缺货' : (book.purchased ? '再买一本' : (isPaper ? '立即购买 · 纸质书' : '立即购买 · 电子书')) }}
       </button>
     </div>
+
+    <!-- 客服弹层：带上书籍名与形态，客服一进来就知道在问哪本书、买的是电子书还是纸质书 -->
+    <CustomerChatPopup
+        v-model:show="showChat"
+        entry-source="ebook_detail"
+        :product-name="book?.productName"
+        :product-img-url="book?.coverUrl"
+        order-type="BOOK"
+    />
   </div>
 </template>
 
@@ -223,6 +238,7 @@ import { showImagePreview, showToast } from 'vant'
 
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import BookCover from '@/views/mall/components/BookCover.vue'
+import CustomerChatPopup from '@/views/order/components/CustomerChatPopup.vue'
 import { useBookDetail, useBookList, useBookReviews } from '@/api/mall/book_api.ts'
 import type { BookFormat, BookReview, BookSku, BookSpu } from '@/models/book.ts'
 import { isOk } from '@/utils/result.ts'
@@ -234,6 +250,13 @@ const book = ref<BookSpu | null>(null)
 const loading = ref(true)
 const loadError = ref('')
 const recommends = ref<BookSpu[]>([])
+
+/**
+ * 客服弹层：入口在底部栏，进线来源固定 ebook_detail。
+ * 书籍同时有电子书与纸质书，后端按来源加载「电子书技能」，先分流再查权益或物流，
+ * 比从订单页进线（订单售后口径）问「书看不到」更容易一次问清。
+ */
+const showChat = ref(false)
 
 /** 当前选中的形态，默认电子书（没有电子书则纸质书） */
 const activeFormat = ref<BookFormat>('EBOOK')
@@ -1007,6 +1030,31 @@ watch(() => route.params.productId, () => load())
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(8px);
   border-top: 1px solid $line;
+
+  /* 客服入口：竖排图标+文字，占位固定，不与价格、购买按钮抢宽度 */
+  .buy-service {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    width: 40px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: $ink-500;
+    cursor: pointer;
+
+    &__icon {
+      font-size: 19px;
+    }
+
+    &__text {
+      font-size: 10px;
+      line-height: 1.2;
+    }
+  }
 
   .buy-price {
     flex: 1;
