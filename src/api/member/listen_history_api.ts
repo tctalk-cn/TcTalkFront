@@ -43,6 +43,29 @@ export async function useLastListenHistory(albumId: string) {
 }
 
 /**
+ * 首页三卡个人化收听统计（单位：秒）
+ * weekSeconds 近 7 天累计时长；yearSeconds 本年度累计时长；
+ * yearAlbums 本年度听过的专辑数；yearTracks 本年度收听记录条数。
+ */
+export interface ListenStats {
+    weekSeconds: number;
+    yearSeconds: number;
+    yearAlbums: number;
+    yearTracks: number;
+}
+
+/**
+ * 拉取收听统计；未登录或无记录时后端返回各计数为 0。
+ */
+export async function useListenStats() {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: ListenStats,
+    }>("/member_api/member/listenHistory/stats");
+}
+
+/**
  * 批量删除收听历史
  * 后端签名为 @RequestParam List<Long> ids，这里按逗号拼接，避免数组序列化成 ids[] 导致绑定失败
  */

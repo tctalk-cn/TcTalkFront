@@ -1,6 +1,6 @@
 <template>
   <div class="creators">
-    <HeaderTop go-back="true" head-title="达人专区" go-back-url="/discover" variant="light"/>
+    <HeaderTop go-back="true" head-title="达人专区" go-back-fallback="/discover" variant="light"/>
 
     <div class="creators__intro">
       <h2>入驻创作者</h2>

@@ -1,6 +1,6 @@
 <template>
   <div class="payout-page">
-    <HeaderTop head-title="收款账户" go-back="true" go-back-url="/member/info"/>
+    <HeaderTop head-title="收款账户" go-back="true" go-back-fallback="/member/info"/>
 
     <!-- 说明卡：先说清楚"这里的账户决定提现打到哪"，作者才愿意绑 -->
     <section class="payout-tip">

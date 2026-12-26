@@ -1,6 +1,6 @@
 <template>
   <div class="my-wallet">
-    <HeaderTop go-back="true" head-title="我的钱包" go-back-url="/member"/>
+    <HeaderTop go-back="true" head-title="我的钱包" go-back-fallback="/member"/>
 
     <!-- 资产总览：余额是现金账户、积分是虚拟账户，两块并排但各带单位，不做"加总" -->
     <section class="wallet-hero">

@@ -37,6 +37,10 @@
               readonly
               layout="list"
               :index="index"
+              :active="String(item.id) === currentMediaId"
+              :playing="String(item.id) === currentMediaId && isReallyPlaying"
+              :status-badge="badgeOf(item)"
+              status-badge-cls="chip--last"
               :on-play="() => {router.push({path: item.mediaType === 0 ? '/sound/soundDetail' : '/sound/audioDetail',query:{albumId:route.query.albumId as string,mediaId:item.id,creatorMemberId:item.creatorMemberId}})}"
           />
         </div>
@@ -53,8 +57,16 @@ import {computed, ref} from "vue";
 import {useAlbumStore} from "@/stores/album_store.js";
 import {useRoute, useRouter} from "vue-router";
 import Show from "@/components/common/Show.vue";
+import {useAudioPlayerStore} from "@/stores/audio_player_store.ts";
+import {onMounted} from "vue";
 
 const {listMediaByAlbum} = useAlbumStore();
+// 播放器里的当前曲目：用来把这一行点亮成「播放中」
+const audioPlayer = useAudioPlayerStore();
+const currentMediaId = computed(() => String(audioPlayer.track?.mediaId ?? ''));
+/** 当前曲目还在播（暂停时整行仍然高亮，只是波形换成暂停图标） */
+const isReallyPlaying = computed(() => audioPlayer.playing);
+
 const refreshing = ref(false);
 const loading = ref(false);
 const finished = ref(false);
@@ -62,6 +74,33 @@ const route = useRoute();
 const router = useRouter();
 // 防止并发标志
 const loadingInProgress = ref(false);
+
+// 接口里的收听历史（可能比播放器落后一拍）
+const historyMediaId = ref('');
+onMounted(async () => {
+  try {
+    const history = await useAlbumStore().lastListenHistory(route.query.albumId as string);
+    historyMediaId.value = history?.mediaId ? String(history.mediaId) : '';
+  } catch (e) {
+    // 历史取不到就不提示，不影响列表
+    historyMediaId.value = '';
+  }
+});
+
+/** 上次听到：播放器里有本专辑的曲子就以它为准，避免"高亮在 B、chip 还挂在 A" */
+const lastMediaId = computed(() => {
+  const track = audioPlayer.track;
+  if (track?.mediaId && String(track.albumId || '') === String(route.query.albumId || '')) {
+    return String(track.mediaId);
+  }
+  return historyMediaId.value;
+});
+
+/** 行内状态角标：只标「上次听到」，正在播的那一行由 active 高亮自己说明，不重复打标 */
+const badgeOf = (item: any) => {
+  if (String(item.id) === currentMediaId.value) return '';
+  return String(item.id) === lastMediaId.value ? '上次听到' : '';
+};
 
 const searchParam = {
   albumId: route.query.albumId as string,

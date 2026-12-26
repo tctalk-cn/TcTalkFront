@@ -1,4 +1,5 @@
 import {useProfileStore} from "@/stores/member_store.ts";
+import {readStoredToken} from "@/utils/auth.ts";
 
 /**
  * 付费漏斗埋点。
@@ -10,7 +11,8 @@ import {useProfileStore} from "@/stores/member_store.ts";
  * <p>实现约定：</p>
  * <ul>
  *   <li>埋点是旁路能力，任何异常都必须吞掉 —— 绝不能让埋点失败导致用户付不了款；</li>
- *   <li>走 keepalive 的 sendBeacon/普通 fetch，不占用业务请求队列，也不弹任何提示；</li>
+ *   <li>走 keepalive 的 fetch（不能换成 sendBeacon：它带不了 Authorization，会被网关判未登录），
+ *       不占用业务请求队列，也不弹任何提示；</li>
  *   <li>字段只放"能算漏斗"的维度，不上报昵称、手机号等个人信息。</li>
  * </ul>
  */
@@ -37,6 +39,17 @@ export type PayFunnelStep = typeof PAY_FUNNEL_STEP[keyof typeof PAY_FUNNEL_STEP]
 const TRACK_URL = '/member_api/member/pay-funnel/track'
 
 /**
+ * 埋点请求头：与 http.ts 拦截器保持同一套 token 口径（Bearer + localStorage 里的 token）。
+ */
+function authHeaders(token: string): Record<string, string> {
+    const headers: Record<string, string> = {'Content-Type': 'application/json'}
+    if (token) {
+        headers['Authorization'] = 'Bearer ' + token
+    }
+    return headers
+}
+
+/**
  * 上报一条付费漏斗事件。
  *
  * @param event  事件名，建议用 `member_` 前缀 + 动作，如 member_plan_click
@@ -44,6 +57,12 @@ const TRACK_URL = '/member_api/member/pay-funnel/track'
  */
 export function trackPayFunnel(event: string, extra: Record<string, unknown> = {}) {
     try {
+        // 漏斗是按会员维度串起来的（后端拿 token 里的 memberId 落库），游客没有身份不用上报；
+        // 同时避免未登录时打这个需要鉴权的接口 —— 401 会让 Firefox 弹原生密码框。
+        const token = readStoredToken()
+        if (!token) {
+            return
+        }
         const profileStore = useProfileStore()
         // 后端只认白名单字段，其余统一塞进 extra，避免脏字段写库
         const {step, source, planId, categoryCode, orderId, amount, channel, traceId, ...rest} = extra
@@ -64,14 +83,13 @@ export function trackPayFunnel(event: string, extra: Record<string, unknown> = {
             ts: Date.now(),
         }
         const body = JSON.stringify(payload)
-        // sendBeacon：用户点完立刻跳收银台/支付，普通请求可能被导航打断而丢事件
-        if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
-            const blob = new Blob([body], {type: 'application/json'})
-            if (navigator.sendBeacon(TRACK_URL, blob)) return
-        }
+        // 用 fetch + keepalive 而不是 navigator.sendBeacon：
+        // sendBeacon 无法带自定义请求头，Authorization 发不出去，网关会按未登录返回 401；
+        // Firefox 还会为这个 401 弹原生"用户名/密码"登录框（而且曝光埋点每会话只上报一次，
+        // 刷新后不再发请求 → 弹框又消失），埋点本身也被丢掉。keepalive 同样能在页面跳转/关闭后送达。
         void fetch(TRACK_URL, {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'},
+            headers: authHeaders(token),
             body,
             keepalive: true,
         }).catch(() => undefined)

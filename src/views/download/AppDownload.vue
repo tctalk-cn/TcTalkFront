@@ -1,6 +1,6 @@
 <template>
   <div class="download-page">
-    <HeaderTop go-back="true" head-title="下载同辰APP" go-back-url="/member"/>
+    <HeaderTop go-back="true" head-title="下载同辰APP" go-back-fallback="/member"/>
 
     <!-- 应用信息 -->
     <section class="app-hero">

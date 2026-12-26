@@ -1,6 +1,6 @@
 <template>
   <div class="msg-center">
-    <HeaderTop head-title="消息中心" goBack="true" goBackUrl="/member">
+    <HeaderTop head-title="消息中心" goBack="true" goBackFallback="/member">
       <template #actions>
         <span v-if="list.length" class="msg-center__readall" @click="readAll">全部已读</span>
       </template>

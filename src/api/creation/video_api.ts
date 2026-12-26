@@ -201,3 +201,15 @@ export async function useProxyM3u8(mediaId: string, creatorMemberId: string) {
         data: string,
     }>("/creation_api/hls/parser/"+mediaId+"/"+creatorMemberId+"/index.m3u8");
 }
+
+/**
+ * 上报在听心跳并返回当前音频在听人数。
+ * 登录态由网关注入 memberId；未登录传稳定匿名设备标识，避免匿名访客被并成一人。
+ */
+export async function reportOnlineHeartbeat(mediaId: string, anonymousId: string) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: number,
+    }>("/creation_api/media/play/online", {mediaId, anonymousId});
+}

@@ -1,6 +1,6 @@
 <template>
   <div class="capability">
-    <HeaderTop go-back="true" head-title="能力加油站" go-back-url="/member"/>
+    <HeaderTop go-back="true" head-title="能力加油站" go-back-fallback="/member"/>
 
     <!-- 我的成长概览：学时/完课/积分都来自 ums_capability_learn_record 与会员积分账户 -->
     <section class="hero">

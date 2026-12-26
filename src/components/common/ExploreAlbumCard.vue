@@ -12,19 +12,23 @@
       </button>
       <span v-if="album.paid" class="explore-card__vip">VIP</span>
     </div>
-    <!-- 标题固定两行：单行会被截得太短（“普…”），两行能容纳大部分有声专辑名 -->
-    <div class="explore-card__title">{{ album.albumTitle }}</div>
-    <div class="explore-card__sub" v-if="worksText || percentText || finishedText">
-      <span v-if="worksText" class="explore-card__works">{{ worksText }}</span>
-      <span v-if="percentText" class="explore-card__rate">好评 {{ percentText }}</span>
-      <span v-if="finishedText" class="explore-card__finished">{{ finishedText }}</span>
-    </div>
-    <div class="explore-card__meta">
-      <span class="explore-card__tag">{{ album.categoryLevel1Name || '有声节目' }}</span>
-      <span class="explore-card__views">
-        <IconPark :icon="Play" theme="filled" :size="10"/>
-        {{ useNumberFormat(Number(album.viewsCount) || 0) }}
-      </span>
+    <div class="explore-card__body">
+      <!-- 标题固定两行：单行会被截得太短（“普…”），两行能容纳大部分有声专辑名 -->
+      <div class="explore-card__title">{{ album.albumTitle }}</div>
+      <!-- 作者昵称：仅宽屏族父级通过 showAuthor 开启，其余族不渲染该行 -->
+      <div class="explore-card__author" v-if="showAuthor && album.creatorNickname">{{ album.creatorNickname }}</div>
+      <div class="explore-card__sub" v-if="worksText || percentText || finishedText">
+        <span v-if="worksText" class="explore-card__works">{{ worksText }}</span>
+        <span v-if="percentText" class="explore-card__rate">好评 {{ percentText }}</span>
+        <span v-if="finishedText" class="explore-card__finished">{{ finishedText }}</span>
+      </div>
+      <div class="explore-card__meta">
+        <span class="explore-card__tag">{{ album.categoryLevel1Name || '有声节目' }}</span>
+        <span class="explore-card__views">
+          <IconPark :icon="Play" theme="filled" :size="10"/>
+          {{ useNumberFormat(Number(album.viewsCount) || 0) }}
+        </span>
+      </div>
     </div>
   </router-link>
 </template>
@@ -45,6 +49,8 @@ const props = defineProps<{
   scene?: string,
   /** 封面左上角的地区标签（如「杭州」）；不传就不显示，普通召回位保持干净 */
   regionLabel?: string,
+  /** 是否展示作者昵称行：仅宽屏族（历史/教育/财经/科技）开启，其余族保持干净 */
+  showAuthor?: boolean,
 }>();
 
 const player = useAudioPlayerStore();
@@ -107,6 +113,25 @@ const play = () => {
 
   &:active {
     background: #fafbfc;
+  }
+
+  /* 文字列：纵向排列，横版时与封面左右分栏 */
+  &__body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* 作者昵称：仅宽屏族开启，单行省略，弱化处理 */
+  &__author {
+    margin-top: 0.12rem;
+    font-size: 0.58rem;
+    line-height: 1.3;
+    color: #8b857d;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   &__cover {

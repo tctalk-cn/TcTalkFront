@@ -1,6 +1,6 @@
 <template>
   <div class="order-container">
-    <HeaderTop ref="headerRef" go-back="true"  :head-title="orderTitle" go-back-url="/member">
+    <HeaderTop ref="headerRef" go-back="true"  :head-title="orderTitle" go-back-fallback="/member">
       <template #search>
         <van-icon name="search"/>
       </template>
@@ -28,7 +28,11 @@
     </van-tabs>
 
     <div class="list-wrapper">
-      <RouterView/>
+      <!-- 订单各状态子页在本页内本地切换：不经过路由 push，避免切换 tab 改变浏览器地址、
+           往历史栈里压一条子路由，导致顶部返回按钮退到上一个 tab 而不是来源页。 -->
+      <AllOrders v-if="currentTab === 'allOrders'"/>
+      <PendingPaymentOrders v-else-if="currentTab === 'pendingPaymentOrders'"/>
+      <CommentOrders v-else-if="currentTab === 'commentOrders'"/>
     </div>
   </div>
 </template>
@@ -36,10 +40,12 @@
 <script setup lang="ts">
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import { onMounted, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
+import AllOrders from "./children/AllOrders.vue";
+import PendingPaymentOrders from "./children/PendingPaymentOrders.vue";
+import CommentOrders from "./children/CommentOrders.vue";
 
 const route = useRoute();
-const router = useRouter();
 const orderTitle = ref("我的订单");
 
 // Tabs 吸顶时需要避开 Header 的高度
@@ -53,7 +59,7 @@ onMounted(() => {
 interface OrderTab {
   id: number;
   label: string;
-  name: string; // 对应路由 name
+  name: string; // 对应子页组件标识（不再是路由跳转目标）
 }
 
 const orderTabs: OrderTab[] = [
@@ -62,13 +68,19 @@ const orderTabs: OrderTab[] = [
   { id: 3, label: '评价', name: 'commentOrders' },
 ];
 
-// 初始化当前 Tab，兜底为 'allOrders'
-const currentTab = ref<string>(route.meta.menu as string || 'allOrders');
+// 允许的 tab 标识集合；用于把直达深链（如待付款/评价链接）映射到初始 tab
+const TAB_NAMES = orderTabs.map((t) => t.name);
 
+// 初始化当前 Tab：外部深链直接落到某个子页时按路由名对齐，兜底「全部」
+const currentTab = ref<string>(
+  TAB_NAMES.includes(route.name as string) ? (route.name as string) : "allOrders"
+);
+
+// 页面被其它入口再次导航进入时，按目标路由名同步当前 tab；本页内点击切换不会改动路由
 watch(
     () => route.name,
     (name) => {
-      if (name) {
+      if (name && TAB_NAMES.includes(name as string)) {
         currentTab.value = name as string;
       }
     },
@@ -76,9 +88,9 @@ watch(
 );
 
 
-// 点击 Tab 切换路由
+// 点击 Tab 仅做本地状态切换，不 push 路由：不写地址、不压历史栈，返回按钮始终回到来源页
 const onTabClick = (tab: { name: string }) => {
-  router.push({ name: tab.name }).catch(() => {}); // 避免重复导航警告
+  currentTab.value = tab.name;
 };
 </script>
 

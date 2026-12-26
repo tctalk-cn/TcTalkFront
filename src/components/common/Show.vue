@@ -1,10 +1,30 @@
 <template>
-  <div class="show-card" :class="[`is-${layout}`, {'is-video': isVideo}]" @click="handlePlay">
-    <!-- 列表版：序号（传了 index 就显示集数，否则显示媒介图标） -->
-    <div v-if="layout === 'list'" class="show-card__index">
-      <span v-if="index !== undefined" class="show-card__index-num">{{ index + 1 }}</span>
-      <van-icon v-else :name="isVideo ? 'video-o' : 'music-o'"/>
-    </div>
+  <div
+      class="show-card"
+      :class="[`is-${layout}`, {'is-video': isVideo, 'is-active': active, 'is-playing': playing}]"
+      @click="handlePlay"
+  >
+    <!-- 列表版：有封面就左缩略图 + 集数徽标，没有封面退回序号方块；当前曲目把徽标换成波形/暂停 -->
+    <template v-if="layout === 'list'">
+      <div v-if="coverUrl && !coverFailed" class="show-card__thumb">
+        <img :src="coverUrl" :alt="title" loading="lazy" @error="coverFailed = true"/>
+        <span class="show-card__thumb-badge">
+          <span v-if="active" class="show-card__wave">
+            <template v-if="playing"><i/><i/><i/></template>
+            <van-icon v-else name="pause"/>
+          </span>
+          <template v-else-if="index !== undefined">{{ index + 1 }}</template>
+        </span>
+      </div>
+      <div v-else class="show-card__index">
+        <span v-if="active" class="show-card__wave">
+          <template v-if="playing"><i/><i/><i/></template>
+          <van-icon v-else name="pause"/>
+        </span>
+        <span v-else-if="index !== undefined" class="show-card__index-num">{{ index + 1 }}</span>
+        <van-icon v-else :name="isVideo ? 'video-o' : 'music-o'"/>
+      </div>
+    </template>
 
     <!-- 封面：列表版不展示大图，卡片版封面在上 -->
     <div v-if="layout !== 'list'" class="show-card__cover">
@@ -39,6 +59,8 @@
       <p class="show-card__desc">{{ description || '暂无简介' }}</p>
 
       <div class="show-card__meta">
+        <!-- 播放态胶囊放在 meta 行，不占标题宽度，长标题不会被挤成省略号 -->
+        <span v-if="active" class="show-card__live" :class="{'is-paused': !playing}">{{ playing ? '正在播放' : '已暂停' }}</span>
         <span v-if="pin2Top" class="chip chip--pin">置顶</span>
         <span v-if="statusBadge" class="chip" :class="statusBadgeCls">{{ statusBadge }}</span>
         <span v-if="payBadge" class="chip" :class="payBadge.cls">
@@ -108,6 +130,10 @@ const props = defineProps<{
   statusBadgeCls?: string;
   // 草稿没有置顶/下载语义，隐藏这两项
   hidePin?: boolean;
+  // 是否是播放器里的当前曲目（高亮整行，序号位换成波形）
+  active?: boolean;
+  // 当前曲目是否真在播放：true 走跳动波形，false 显示暂停图标
+  playing?: boolean;
 }>();
 
 const showMoreDialog = ref(false);
@@ -348,6 +374,12 @@ const handleDelete = () => {
     background: #fff4e6;
     color: #d9822b;
   }
+
+  /* 上次听到：比播放中更弱的一档，提示"可以接着这里听" */
+  &--last {
+    background: #eef4fb;
+    color: #4a6a8a;
+  }
 }
 
 .meta-item {
@@ -377,17 +409,75 @@ const handleDelete = () => {
   }
 }
 
-/* 列表版序号：有 index 时显示集数，否则显示媒介图标 */
-.show-card__index {
+/* 列表版缩略图：有封面时用 44px 小图 + 左下角集数徽标，比纯数字序号更有内容感 */
+.show-card__thumb {
+  position: relative;
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #eef4fd, #e2ebfa);
+  box-shadow: 0 3px 10px rgba(31, 35, 41, 0.12);
+
+  img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+  }
+
+  &-badge {
+    position: absolute;
+    left: 0;
+    top: 0;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0 0 8px 0;
+    background: rgba(17, 24, 39, 0.62);
+    color: #fff;
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    backdrop-filter: blur(2px);
+  }
+
+  .show-card__wave {
+    height: 9px;
+
+    i {
+      width: 2px;
+    }
+  }
+}
+
+/* 正在播放那一集的缩略图：品牌描边 + 暖光，整行里最亮的一点 */
+.show-card.is-active .show-card__thumb {
+  box-shadow: 0 4px 12px rgba(238, 91, 63, 0.35), 0 0 0 2px rgba(238, 91, 63, 0.55);
+
+  .show-card__thumb-badge {
+    background: linear-gradient(140deg, #ff8a4c 0%, #ee5b3f 100%);
+  }
+}
+
+/* 列表版序号：有 index 时显示集数，否则显示媒介图标；当前曲目整块换成品牌渐变 + 波形 */
+.show-card__index {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
-  background: #fff5f1;
+  border-radius: 12px;
+  background: linear-gradient(140deg, #fff6f2 0%, #fff0e9 100%);
   color: #ee5b3f;
+  transition: background 0.16s ease, color 0.16s ease;
 
   .van-icon {
     font-size: 15px;
@@ -395,10 +485,41 @@ const handleDelete = () => {
 }
 
 .show-card__index-num {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
+}
+
+/* 播放中波形：三根竖条错峰跳动，比一个静态喇叭更有"正在响"的感觉 */
+.show-card__wave {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  height: 14px;
+
+  i {
+    width: 2.5px;
+    height: 100%;
+    border-radius: 2px;
+    background: currentColor;
+    transform-origin: bottom center;
+    animation: show-wave 0.9s ease-in-out infinite;
+
+    &:nth-child(1) { animation-delay: -0.2s; }
+    &:nth-child(2) { animation-delay: -0.5s; }
+    &:nth-child(3) { animation-delay: -0.05s; }
+  }
+
+  .van-icon {
+    font-size: 13px;
+  }
+}
+
+@keyframes show-wave {
+  0%, 100% { transform: scaleY(0.4); }
+  50% { transform: scaleY(1); }
 }
 
 .show-card.is-card {
@@ -429,11 +550,15 @@ const handleDelete = () => {
 .show-card.is-list {
   align-items: center;
   gap: 12px;
-  padding: 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border-color: #eef0f4;
+  box-shadow: 0 3px 14px rgba(17, 35, 60, 0.05);
 
   & .show-card__title {
     font-size: 15px;
     font-weight: 600;
+    letter-spacing: 0.1px;
     -webkit-line-clamp: 1;
   }
 
@@ -443,6 +568,58 @@ const handleDelete = () => {
 
   & .show-card__meta {
     padding-top: 6px;
+  }
+}
+
+/* 正在播放这一集：左侧品牌竖条 + 暖色渐变底 + 序号位换成波形，一眼能从列表里挑出来 */
+.show-card.is-list.is-active {
+  background: linear-gradient(100deg, #fff7f3 0%, #fffdfb 62%, #ffffff 100%);
+  border-color: #ffdccf;
+  box-shadow: 0 6px 18px rgba(238, 91, 63, 0.14);
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 14px;
+    bottom: 14px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: linear-gradient(180deg, #ff9a5c 0%, #ee5b3f 100%);
+  }
+
+  & .show-card__index {
+    background: linear-gradient(140deg, #ff8a4c 0%, #ee5b3f 100%);
+    color: #fff;
+    box-shadow: 0 4px 10px rgba(238, 91, 63, 0.3);
+  }
+
+  & .show-card__title {
+    color: #d9432c;
+    font-weight: 700;
+  }
+}
+
+/* 列表行需要相对定位，左侧竖条才能贴边 */
+.show-card.is-list {
+  position: relative;
+}
+
+/* 标题右侧的状态胶囊：正在播放用品牌色，"已暂停"退成中性灰蓝，不让人误以为出问题 */
+.show-card__live {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #ffece4;
+  color: #ee5b3f;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+
+  &.is-paused {
+    background: #eef1f6;
+    color: #6b7381;
   }
 }
 

@@ -1,5 +1,7 @@
 <template>
-  <div class="personal-recommend-container">
+  <!-- 召回服务不可用/召回为空时整块隐藏：只留标题和「换一批」的空壳比不展示更糟，
+       与 LocalRecommend、发现更多区块保持同一口径（有数据才出现） -->
+  <div v-if="recommendAlbums.length" class="personal-recommend-container">
     <Title title="你的专属推荐" :show-arrow="true"/>
     <swiper
         :slidesPerView="1"

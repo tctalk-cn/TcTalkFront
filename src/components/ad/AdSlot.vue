@@ -106,6 +106,7 @@
 import {computed, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import {fetchAdsBySlot, reportAdClick, type AdItem} from "@/api/ad/ad_api.ts";
+import {useVipStatus} from "@/composables/useVipStatus.ts";
 
 /**
  * 通用广告位组件
@@ -137,6 +138,8 @@ const props = withDefaults(defineProps<{
 });
 
 const router = useRouter();
+// 会员定向：1=会员 / 2=非会员 / 0=不限；未登录或接口异常按非会员处理，后端 0=不限的广告照常命中
+const {ensure, isVip} = useVipStatus();
 const ads = ref<AdItem[]>([]);
 const broken = reactive<Record<string, boolean>>({});
 const activeIndex = ref(0);
@@ -280,7 +283,9 @@ const restartTimer = () => {
 };
 
 const load = async () => {
-  const list = await fetchAdsBySlot(props.slotCode, props.limit);
+  await ensure();
+  const memberType = isVip.value ? 1 : 2;
+  const list = await fetchAdsBySlot(props.slotCode, props.limit, memberType);
   ads.value = Array.isArray(list) ? list : [];
   if (activeIndex.value >= ads.value.length) activeIndex.value = 0;
   restartTimer();

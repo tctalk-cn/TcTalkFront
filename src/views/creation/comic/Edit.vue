@@ -7,7 +7,7 @@
   <div class="comic-edit">
     <!-- 返回落到「创作中心-我的漫画」列表：这个页面是从那里点进来的，
          /creation 不是有效路由（创作中心是 /creative/center），跳过去只会白屏 -->
-    <HeaderTop go-back="true" head-title="作品管理" go-back-url="/creative/center/myComic"/>
+    <HeaderTop go-back="true" head-title="作品管理" go-back-fallback="/creative/center/myComic"/>
 
     <van-loading v-if="loading" class="comic-edit__loading" size="24"/>
 

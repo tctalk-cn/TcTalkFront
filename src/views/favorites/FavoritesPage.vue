@@ -1,6 +1,6 @@
 <template>
   <div class="favorites-page">
-    <HeaderTop go-back="true" head-title="我的收藏" go-back-url="/member">
+    <HeaderTop go-back="true" head-title="我的收藏" go-back-fallback="/member">
       <template #actions>
         <van-icon name="search" @click="goSearch"/>
       </template>

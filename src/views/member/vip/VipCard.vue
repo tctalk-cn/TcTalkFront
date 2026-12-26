@@ -1,6 +1,9 @@
 <template>
   <div class="vip-card-page">
-    <HeaderTop go-back="true" head-title="会员卡" go-back-url="/member"/>
+    <!-- 会员卡是"能被任意页面叫出来的公共页"（专辑页续费、福利页、我的页都会进来）：
+         有站内上一页就 back() 回来源，只有深链/新窗口直接打开时才兜底去会员中心，
+         原先写死 go-back-url="/member" 会把从专辑页进来的用户直接甩到 /member -->
+    <HeaderTop go-back="true" head-title="会员卡" go-back-fallback="/member"/>
 
     <!-- 会员卡：多类型会员可叠加，每类各一张卡；未开通时展示一张占位卡 -->
     <section class="card-wrap">

@@ -16,6 +16,7 @@ export const Pages = {
     subscriber: 'subscriber',
     quickUpload: 'quickUpload',
     quickCompose: 'quickCompose',
+    aiStudio: 'aiStudio',
     voiceCreate: 'voiceCreate',
     audioDetail: 'audioDetail',
     login: 'login',

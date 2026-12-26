@@ -1,6 +1,6 @@
 <template>
   <div class="subs-page">
-    <HeaderTop head-title="我的订阅" go-back="true" go-back-url="/member"/>
+    <HeaderTop head-title="我的订阅" go-back="true" go-back-fallback="/member"/>
 
     <!-- 首次加载骨架，避免一进来先闪"暂无订阅"再跳出数据 -->
     <div v-if="loading && !list.length" class="subs-skeleton">

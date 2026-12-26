@@ -1,6 +1,6 @@
 <template>
   <div class="book-shelf">
-    <HeaderTop go-back="true" head-title="我的书架" go-back-url="/member"/>
+    <HeaderTop go-back="true" head-title="我的书架" go-back-fallback="/member"/>
 
     <div class="scroll-content">
       <div class="tabs">

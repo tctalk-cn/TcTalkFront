@@ -20,19 +20,51 @@
     <template v-else>
       <!-- ① 顶部播放区：封面 + 标题 + 文字稿 -->
       <section class="stage">
+        <!-- 沉浸封面铺底：封面图放大模糊做背景，叠浅色遮罩保证文字可读 -->
+        <div class="stage__bg" :style="{backgroundImage: `url(${coverUrl})`}"></div>
+        <!-- 点赞飘屏气泡层：从封面区向上飘出，不拦截点击 -->
+        <div class="bubble-layer">
+          <span v-for="b in bubbles" :key="b.id" class="bubble" :style="{left: b.left + '%'}">{{ b.emoji }}</span>
+        </div>
         <div class="stage__top">
           <div class="stage__cover" :class="{'is-playing': playing}">
             <img :src="coverUrl" alt="封面"/>
+            <!-- 封面浮层弹幕：按音频已有弹幕循环横飘，无弹幕不占位 -->
+            <div v-if="barrageList.length" class="cover-barrage">
+              <div class="cover-barrage__track">
+                <span
+                  v-for="(b, i) in barrageList"
+                  :key="b.id || i"
+                  class="cover-barrage__item"
+                  :style="barrageItemStyle(b)"
+                >{{ b.content }}</span>
+              </div>
+            </div>
           </div>
           <div class="stage__meta">
             <h1 class="stage__title">{{ media.title || '未命名声音' }}</h1>
             <p class="stage__album" v-if="media.albumName">
               <van-icon name="music-o"/>{{ media.albumName }}
+              <!-- 标题行内联收藏：与下方作者卡「收藏专辑」共用同一订阅状态，减少一次跳转 -->
+              <button
+                  type="button"
+                  class="stage__fav"
+                  :class="{'is-on': subscribed}"
+                  :disabled="subscribeLoading"
+                  @click="toggleSubscribe"
+              >
+                <van-icon :name="subscribed ? 'star' : 'star-o'"/>
+                <span>{{ subscribed ? '已收藏' : '收藏' }}</span>
+              </button>
             </p>
             <div class="stage__stats">
               <span><van-icon name="play-circle-o"/>{{ numberFormat(media.playCount || 0) }}</span>
               <span><van-icon name="comment-o"/>{{ numberFormat(media.commentCount || 0) }}</span>
               <span><van-icon name="like-o"/>{{ numberFormat(media.praisedCount || 0) }}</span>
+              <!-- 实时在听人数：后端按音频维度计数，未取到则不展示，避免显示 0 误导 -->
+              <span v-if="listenerCount > 0" class="stage__online">
+                <van-icon name="eye-o"/>{{ numberFormat(listenerCount) }} 在听
+              </span>
             </div>
           </div>
         </div>
@@ -60,7 +92,6 @@
 
           <div v-else-if="transcriptStatus === TRANSCRIPT_STATUS.FAILED" class="transcript__state">
             <span>文字稿生成失败{{ transcriptErrorText }}</span>
-            <button type="button" class="transcript__retry" @click="retryTranscript">重新生成</button>
           </div>
 
           <div v-else-if="!transcript.length" class="transcript__state">
@@ -95,8 +126,14 @@
             <van-icon name="font-o"/>
             <span>弹字幕</span>
           </button>
+          <button type="button" class="toolbar__item" :class="{active: praised}" :disabled="praiseBusy" @click="togglePraise">
+            <van-icon :name="praised ? 'heart' : 'heart-o'"/>
+            <span>{{ numberFormat(praisedCount) }}</span>
+          </button>
           <button type="button" class="toolbar__item" @click="showComment = true">
-            <van-icon name="comment-o"/>
+            <van-badge :content="commentBadge" :show-zero="false" class="toolbar__badge">
+              <van-icon name="comment-o"/>
+            </van-badge>
             <span>评论</span>
           </button>
           <!-- 稍后再看：与作品详情页同一条链路，加入后可在 /watchLater 列表找到 -->
@@ -126,19 +163,33 @@
         </div>
 
         <!-- 付费提示：未解锁时把「为什么听不了、怎么解锁」说清楚，而不是只给一个空播放器 -->
+        <!-- 试听/付费转化条：试听态提示剩余时长与引流，锁定态给明确解锁入口；价格与方式取鉴权结果 -->
         <div v-if="paywallNotice" class="paywall-tip" :class="{'paywall-tip--trial': trialMode}">
           <van-icon :name="trialMode ? 'volume-o' : 'lock'"/>
-          <span class="paywall-tip__text">{{ paywallNotice }}</span>
+          <div class="paywall-tip__main">
+            <span class="paywall-tip__text">{{ paywallNotice }}</span>
+            <span v-if="paywallPriceLabel" class="paywall-tip__price">{{ paywallPriceLabel }}</span>
+          </div>
           <button type="button" class="paywall-tip__btn" @click="showPaywall = true">
-            {{ trialMode ? '开通会员' : '解锁收听' }}
+            {{ paywallCtaText }}
           </button>
         </div>
 
-        <!-- 控制行：播放列表 / 快退 / 播放 / 快进 / 定时 -->
+        <!-- 控制行：播放列表 / 上一曲 / 快退 / 播放 / 快进 / 下一曲 / 定时 -->
         <div class="controls">
           <button type="button" class="controls__mini" @click="openPlaylist">
             <van-icon name="bars"/>
             <span>列表</span>
+          </button>
+          <!-- 上一曲/下一曲走全局播放器的播放列表（与自动连播、列表弹层同一份数据），单集或列表为空时禁用 -->
+          <button
+              type="button"
+              class="controls__track controls__track--prev"
+              :disabled="!canSwitchTrack"
+              aria-label="上一曲"
+              @click="playPrevTrack"
+          >
+            <van-icon name="play"/>
           </button>
           <button type="button" class="controls__step controls__step--back" @click="skip(-15)">
             <van-icon name="play"/>
@@ -151,10 +202,28 @@
             <van-icon name="play"/>
             <em>15</em>
           </button>
+          <button
+              type="button"
+              class="controls__track"
+              :disabled="!canSwitchTrack"
+              aria-label="下一曲"
+              @click="playNextTrack"
+          >
+            <van-icon name="play"/>
+          </button>
           <button type="button" class="controls__mini" @click="showTimer = true">
             <van-icon name="clock-o"/>
             <span>{{ timerText }}</span>
           </button>
+        </div>
+
+        <!-- 底部会员/购买转化条：仅锁定且可引导解锁时常驻展示；试听片段不重复弹强转化 -->
+        <div v-if="isLocked && payableUnlock" class="member-promo" @click="showPaywall = true">
+          <div class="member-promo__info">
+            <span class="member-promo__tag">{{ promoFeeLabel }}</span>
+            <span class="member-promo__title">{{ promoTitle }}</span>
+          </div>
+          <span class="member-promo__cta">{{ promoCta }}</span>
         </div>
 
         <p v-if="!audioSrc && !isLocked" class="stage__tip">该作品暂未生成可播放的音源</p>
@@ -209,7 +278,7 @@
         </p>
       </section>
 
-      <!-- ②.5 打赏记录：打赏完要能看见自己那一笔，作者也能看到谁支持了自己 -->
+      <!-- ②.5 打赏记录：作者私有可见，其他人（含打赏人本人）不展示该卡片 -->
       <section v-if="rewardRecords.length" class="card">
         <div class="card__head">
           <h2>打赏记录</h2>
@@ -316,6 +385,13 @@
         </div>
       </section>
     </template>
+
+    <!-- 右侧红包福利挂件：独立广告位，无投放不渲染 -->
+    <button v-if="rewardAd" type="button" class="reward-widget" @click="onRewardAdClick">
+      <img v-if="rewardAd.content && /^https?:\/\//i.test(rewardAd.content)" :src="rewardAd.content" alt="福利"/>
+      <van-icon v-else name="gift-o"/>
+      <span class="reward-widget__text">{{ rewardAd.name || '福利' }}</span>
+    </button>
 
     <!-- 评论 -->
     <van-popup v-model:show="showComment" teleport="body" position="bottom" round :style="{height: '78%'}">
@@ -497,13 +573,18 @@ import {
   useIsSubscribed,
 } from '@/api/creation/album_subscription_api.ts'
 import {useLoadStreamerProfile, useLoadStreamerSourceAlbums} from '@/api/creation/streamer_api.ts'
+import {reportOnlineHeartbeat} from '@/api/creation/video_api.ts'
+import {useListBarrage} from '@/api/creation/barrage_api.ts'
+import type {MediaBarrage} from '@/models/barrage.ts'
+import {useAddPraised, useCancelPraised, useIsPraised} from '@/api/creation/praised_api.ts'
+import {fetchAdsBySlot, reportAdClick, type AdItem} from '@/api/ad/ad_api.ts'
 import {
   aggregateStreamers,
   fillStreamerAvatars,
   pickStreamerPartners,
   type StreamerSummary,
 } from '@/utils/streamer.ts'
-import {useQueryTranscript, useRetryTranscript} from '@/api/creation/transcript_api.ts'
+import {useQueryTranscript} from '@/api/creation/transcript_api.ts'
 import {
   parseTranscriptSegments,
   TRANSCRIPT_STATUS,
@@ -740,9 +821,17 @@ const hasRewardAmount = (item: RewardRecord) =>
 /**
  * 拉取本声音（无 mediaId 时按专辑）的打赏记录。
  *
- * 失败只静默隐藏该卡片：详情页主体（播放/作者/评论）不该因为榜单接口挂了而受影响。
+ * <p>可见性口径：记录墙仅作者本人可见，非作者（含打赏人自己、游客）不请求也不展示；
+ * 后端兜底同样不下发任何记录。失败只静默隐藏该卡片：详情页主体不该因榜单接口挂了受影响。</p>
  */
 const loadRewardRecords = async () => {
+  // 非作者直接清空，不发起请求；后端对非作者也返回空列表兜底
+  if (!isSelfCreator.value) {
+    rewardRecords.value = []
+    rewardTotalCount.value = 0
+    rewardTotalAmount.value = null
+    return
+  }
   if (!albumId.value && !mediaId.value) {
     return
   }
@@ -828,6 +917,8 @@ const onAlbumPurchased = async () => {
 
 const isLocked = computed(() => playAuth.value?.authType === 'DENY' || Boolean(blockedPaywall.value))
 const trialMode = computed(() => !isLocked.value && playAuth.value?.authType === 'TRAIL')
+/** TIME 方式单集试听秒数；0/缺省表示不按时长锁 */
+const trialSeconds = computed(() => Number(playAuth.value?.trialSeconds || 0))
 
 const paywallFeeType = computed(() => blockedPaywall.value?.feeType || playAuth.value?.feeType || albumInfo.value?.feeType || 'VIP')
 const paywallPrice = computed(() => Number(blockedPaywall.value?.price || playAuth.value?.price || 0))
@@ -846,9 +937,192 @@ const paywallNotice = computed(() => {
   if (isLocked.value) {
     return paywallFeeType.value === 'PAID' ? '本集为付费内容，开通会员可畅听' : '本集为 VIP 会员专享内容'
   }
-  if (trialMode.value) return '试听中 · 开通会员畅听完整专辑'
+  if (trialMode.value) {
+    return trialSeconds.value > 0
+      ? `${trialSeconds.value} 秒试听中 · 开通会员畅听完整专辑`
+      : '试听中 · 开通会员畅听完整专辑'
+  }
   return ''
 })
+
+// ------------------------------ 播放台转化位派生状态 ------------------------------
+/** 评论角标：原始计数交给 van-badge 做 99+ 截断 */
+const commentBadge = computed(() => Number(media.value.commentCount || 0))
+
+/** 实时在听人数：进入详情与播放中定时上报心跳，后端按 TTL 计数，离开后自然过期 */
+const listenerCount = ref(0)
+let onlineHeartbeatTimer: number | undefined
+
+/** 未登录用户的稳定设备标识：落 localStorage 复用，避免同一匿名访客被并成一人 */
+const getAnonymousId = (): string => {
+  let id = localStorage.getItem('tc_anon_id') || ''
+  if (!id) {
+    id = 'anon_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+    localStorage.setItem('tc_anon_id', id)
+  }
+  return id
+}
+
+/** 上报一次在听心跳；接口异常不影响播放主流程，计数保持上次值 */
+const reportOnline = async () => {
+  const id = mediaId.value
+  if (!id) return
+  try {
+    const res = await reportOnlineHeartbeat(id, getAnonymousId())
+    if (String(res.code) === '200' && typeof res.data === 'number') {
+      listenerCount.value = Math.max(0, res.data)
+    }
+  } catch {
+    // 计数非核心链路，失败静默兜底
+  }
+}
+
+/** 启动在线心跳：进页面先报一次，之后按固定间隔续期，后端 TTL 超时自动清退 */
+const startOnlineHeartbeat = () => {
+  stopOnlineHeartbeat()
+  reportOnline()
+  onlineHeartbeatTimer = window.setInterval(reportOnline, 30000)
+}
+
+const stopOnlineHeartbeat = () => {
+  if (onlineHeartbeatTimer) {
+    window.clearInterval(onlineHeartbeatTimer)
+    onlineHeartbeatTimer = undefined
+  }
+}
+
+/** 弹幕内联样式：颜色/透明度/字号取自弹幕字段，缺省时给封面可读的兜底值 */
+const barrageItemStyle = (b: MediaBarrage): Record<string, string> => {
+  let color = '#ffffff'
+  if (b.decimalColor) {
+    // 后端可能存十进制整数 RGB，也可能已是十六进制串；纯数字才转，避免 Number(NaN) 污染颜色
+    color = /^[0-9]+$/.test(b.decimalColor)
+      ? `#${Number(b.decimalColor).toString(16).padStart(6, '0')}`
+      : b.decimalColor
+  }
+  return {
+    color,
+    opacity: typeof b.opacity === 'number' && b.opacity > 0 ? String(b.opacity) : '0.9',
+    fontSize: b.fontSize ? `${Math.max(12, Math.min(14, b.fontSize))}px` : '12px',
+  }
+}
+const barrageList = ref<MediaBarrage[]>([])
+const loadBarrage = async () => {
+  if (!mediaId.value || !creatorMemberId.value) {
+    barrageList.value = []
+    return
+  }
+  try {
+    const res = await useListBarrage(creatorMemberId.value, mediaId.value)
+    if (String(res?.code) === '200' && Array.isArray(res.data)) {
+      // 弹幕按时间排序后取前 6 条，避免封面浮层堆叠过多
+      barrageList.value = res.data
+        .slice()
+        .sort((a, b) => (a.senderBarrageTime || 0) - (b.senderBarrageTime || 0))
+        .slice(0, 6)
+    }
+  } catch {
+    // 弹幕非核心链路，失败静默兜底
+  }
+}
+
+/** 点赞态与点赞数：进页面按后端查询当前用户是否已赞，点击走 add/cancel 真实链路 */
+const praised = ref(false)
+const praisedCount = ref(Number(media.value.praisedCount || 0))
+const praiseBusy = ref(false)
+
+const loadPraisedState = async () => {
+  if (!mediaId.value) return
+  try {
+    const res = await useIsPraised(mediaId.value)
+    if (String(res?.code) === '200') {
+      praised.value = res.data === true
+    }
+  } catch {
+    // 点赞态拉取失败不阻塞播放
+  }
+}
+
+/** 飘屏气泡：点赞/支持动作后从封面区向上飘出，动画结束后自动回收 */
+interface FloatBubble {
+  id: number
+  emoji: string
+  left: number
+}
+const bubbles = ref<FloatBubble[]>([])
+const BUBBLE_EMOJIS = ['❤️', '💛', '💙', '🔥', '👏', '🎉']
+let bubbleSeq = 0
+
+const spawnBubble = () => {
+  const emoji = BUBBLE_EMOJIS[Math.floor(Math.random() * BUBBLE_EMOJIS.length)]
+  const id = ++bubbleSeq
+  bubbles.value.push({id, emoji, left: 18 + Math.random() * 64})
+  // 与飘屏动画时长一致，结束后移除避免节点累积
+  window.setTimeout(() => {
+    bubbles.value = bubbles.value.filter(b => b.id !== id)
+  }, 1600)
+}
+
+/** 点赞 / 取消点赞：成功后翻转状态并飘一个表情气泡；失败回滚不误导 */
+const togglePraise = async () => {
+  if (praiseBusy.value || !mediaId.value || !creatorMemberId.value) return
+  praiseBusy.value = true
+  const prev = praised.value
+  try {
+    const res = prev
+      ? await useCancelPraised(mediaId.value, creatorMemberId.value)
+      : await useAddPraised(mediaId.value, creatorMemberId.value)
+    if (String(res?.code) === '200') {
+      praised.value = !prev
+      praisedCount.value = Math.max(0, praisedCount.value + (prev ? -1 : 1))
+      if (!prev) spawnBubble()
+    }
+  } catch {
+    // 网络异常保持原态，不翻转
+  } finally {
+    praiseBusy.value = false
+  }
+}
+
+/** 右侧红包福利挂件：独立广告位，无投放整块隐藏，点击上报并跳投放链接 */
+const rewardAd = ref<AdItem | null>(null)
+const loadRewardAd = async () => {
+  const list = await fetchAdsBySlot('audio_detail_reward', 1, 0)
+  rewardAd.value = list[0] || null
+}
+const onRewardAdClick = () => {
+  if (!rewardAd.value) return
+  reportAdClick(rewardAd.value.id, 'audio_detail_reward')
+  const url = rewardAd.value.clickUrl
+  if (url) window.location.href = url
+}
+
+/** 锁定且后端判定可引导开通（排除内容已删除/转码未完成等不可播场景） */
+const payableUnlock = computed(() =>
+  isLocked.value && playAuth.value?.payable !== false
+)
+
+/** 转化条价格文案：仅单张购买(PAID)展示价格，会员(VIP)口径不标单集价 */
+const paywallPriceLabel = computed(() => {
+  if (paywallFeeType.value === 'PAID' && paywallPrice.value > 0) {
+    return `¥${paywallPrice.value} 畅听全集`
+  }
+  return ''
+})
+
+/** 解锁按钮文案：付费专辑引导购买，其余走会员开通 */
+const paywallCtaText = computed(() =>
+  paywallFeeType.value === 'PAID' ? '购买专辑' : '开通会员'
+)
+
+/** 底部转化条：标签 / 主标题 / 按钮 */
+const promoFeeLabel = computed(() =>
+  paywallFeeType.value === 'PAID' ? '付费专辑' : 'VIP 会员'
+)
+const promoTitle = computed(() =>
+  paywallFeeType.value === 'PAID' ? '购买后畅听本专辑全部内容' : '开通会员畅听本专辑全部内容'
+)
+const promoCta = computed(() => paywallCtaText.value)
 
 // 下载/可用性判断也走真实音频（详情接口只回网关 HLS，直接拿去下载会弹登录框）
 const audioSrc = computed(() => {
@@ -1010,24 +1284,6 @@ const loadTranscript = async () => {
   }
 }
 
-const retryTranscript = async () => {
-  if (!mediaId.value) return
-  try {
-    const {code, message} = await useRetryTranscript(mediaId.value)
-    if (code !== 200) {
-      showToast(message || '提交失败')
-      return
-    }
-    showToast('已提交重新转写')
-    transcriptData.value = transcriptData.value
-        ? {...transcriptData.value, status: TRANSCRIPT_STATUS.PENDING}
-        : null
-    loadTranscript()
-  } catch (e: any) {
-    showToast(e?.message || '提交失败')
-  }
-}
-
 const activeLine = computed(() => {
   if (!transcript.value.length) return 0
   let index = 0
@@ -1062,7 +1318,12 @@ const resumeLearnPosition = () => {
 const onSeek = (event: Event) => {
   const value = Number((event.target as HTMLInputElement).value)
   if (!duration.value || !isCurrentTrack.value) return
-  player.seek((value / 1000) * duration.value)
+  let target = (value / 1000) * duration.value
+  // TIME 试听：进度条可拖范围钳到试听上限，避免拖到未解锁段落
+  if (trialMode.value && trialSeconds.value > 0) {
+    target = Math.min(target, trialSeconds.value)
+  }
+  player.seek(target)
 }
 
 const seekTo = async (seconds: number) => {
@@ -1114,6 +1375,34 @@ const togglePlay = async () => {
   await player.ensureSource()
   player.setPlaying(true)
 }
+
+/**
+ * 能否切上/下一曲：播放列表至少 2 集才有意义。
+ * 播放器 store 的 next/prev 是环形取模，只有 1 集时会重播当前曲（看起来像"点了没反应"），所以这里直接禁用。
+ */
+const canSwitchTrack = computed(() => playlist.value.length > 1)
+
+/**
+ * 切上/下一曲（step = ±1）。
+ * 优先交给全局播放器：它持有同一份播放列表，切换时声音连续、自动连播和播放列表弹层的高亮都跟着走；
+ * 还没开始播（深链直接进来）时播放器没有当前曲目、next/prev 会直接 return，所以这里按页面列表算出目标集直接起播。
+ */
+const switchTrackBy = async (step: number) => {
+  if (!canSwitchTrack.value) return
+  // 队列可能是别的专辑（从别处续播进来），先同步成本页的曲目
+  const queueIds = player.playlist.map(t => String(t.id)).join(',')
+  if (queueIds !== playlist.value.map(t => String(t.id)).join(',')) syncPlayerQueue()
+  if (player.track) {
+    step > 0 ? player.next() : player.prev()
+    return
+  }
+  const total = playlist.value.length
+  const idx = Math.max(0, playlist.value.findIndex(item => String(item.id) === mediaId.value))
+  const target = playlist.value[(idx + step + total) % total]
+  if (target) await player.playTrack(buildTrack(target))
+}
+const playPrevTrack = () => switchTrackBy(-1)
+const playNextTrack = () => switchTrackBy(1)
 
 const setSpeed = (speed: number) => {
   player.speed = speed
@@ -1543,6 +1832,7 @@ const loadDetail = async () => {
   loadTranscript()
   try {
     media.value = (await videoStore.queryMediaById(creatorMemberId.value, mediaId.value)) || {}
+    praisedCount.value = Number(media.value.praisedCount || 0)
     // 详情拿到后回显稍后再看选中态；未登录/接口失败都不影响页面
     if (profileStore.token) {
       useWatchLaterCheck(mediaId.value)
@@ -1618,18 +1908,28 @@ const loadDetail = async () => {
 onMounted(async () => {
   if (inLearnMode.value) learnStore.loadChildren().catch(() => undefined)
   await loadDetail()
-  // 只装载曲目，不自动播放；播放交给用户点按（与原来一致）
+  // 专辑页「继续播放/开始播放」主按钮带入 autoplay=1 时，装载后直接起播，不必再点一次播放；
+  // 其他入口（列表点集、直接进详情）不带该参数，保持只装载、不自动播放。
+  autoPlayNext.value = route.query.autoplay === '1'
+  // 只装载曲目；是否起播由上面的 autoplay 标记决定
   if (!isCurrentTrack.value) {
     player.loadTrack(currentTrack())
   }
   if (autoPlayNext.value) {
     autoPlayNext.value = false
-    await player.playTrack(currentTrack())
+    // 已经在播这一集就不再 playTrack：同集分支会被当成"再点一次"而暂停
+    if (!isCurrentTrack.value || !player.playing) {
+      await player.playTrack(currentTrack())
+    }
   }
   resumeLearnPosition()
   // 投票票数以服务端为准：进页面先拉一次，弹层里再刷新
   loadVoteStat()
   loadRewardRecords()
+  loadBarrage()
+  loadPraisedState()
+  loadRewardAd()
+  startOnlineHeartbeat()
 })
 
 // 切换集数：重新拉数据，并保持播放状态
@@ -1637,6 +1937,10 @@ watch(() => route.query.mediaId, async (newId, oldId) => {
   if (!newId || newId === oldId) return
   loadVoteStat()
   loadRewardRecords()
+  reportOnline()
+  loadBarrage()
+  loadPraisedState()
+  praisedCount.value = Number(media.value.praisedCount || 0)
   const shouldPlay = player.playing || autoPlayNext.value
   await loadDetail()
   // 播放器已经在这一集（自动连播切过来的）就不要重复 playTrack，否则会被当成"再点一次"而暂停
@@ -1656,6 +1960,17 @@ watch(() => route.query.mediaId, async (newId, oldId) => {
 // 播放进度驱动学习时长累计
 watch(() => player.currentTime, () => {
   if (isCurrentTrack.value) sampleLearnTime()
+})
+
+// TIME 试听到点锁：到 trialSeconds 暂停并弹付费墙；拖拽越过上限时回退到上限，避免直接听完整段。
+// 口径：当前音源为完整 HLS，该限制由前端执行，拖拽仍可能绕过；服务端按秒截断待转码/切片鉴权改造。
+watch(() => player.currentTime, (t) => {
+  if (!trialMode.value || trialSeconds.value <= 0 || !isCurrentTrack.value) return
+  if (t >= trialSeconds.value) {
+    player.seek(trialSeconds.value)
+    player.pause()
+    showPaywall.value = true
+  }
 })
 
 // 播完/切集：课程模式上报完成
@@ -1708,6 +2023,7 @@ onBeforeUnmount(() => {
   clearSourceRetry()
   clearTimer()
   clearTranscriptTimer()
+  stopOnlineHeartbeat()
   // 注意：这里不暂停播放。播放由全局播放器接管，退出/收起页面后继续播
 })
 </script>
@@ -1742,14 +2058,36 @@ onBeforeUnmount(() => {
   padding: 3rem 0.75rem;
 }
 
-/* ① 播放区：浅色舞台，与其他页面同一套「品牌浅渐变 + 白卡」语言 */
+/* ① 播放区：与下方卡片同一套边距/圆角/白底，避免首屏卡片偏大偏宽 */
 .stage {
-  margin: 0 0 0.85rem;
-  padding: 0.95rem 0.95rem 1rem;
-  border-radius: 0 0 1.2rem 1.2rem;
-  background: linear-gradient(165deg, #fff1ec 0%, #fffdfc 62%, #ffffff 100%);
-  box-shadow: 0 8px 22px rgba(120, 45, 25, 0.08);
+  position: relative;
+  margin: 0 0.7rem 0.75rem;
+  padding: 0.8rem 0.85rem;
+  border-radius: 1rem;
+  /* 干净的浅暖白底，不再透出模糊封面，避免整体发灰 */
+  background: linear-gradient(160deg, #fff6f3 0%, #ffffff 72%);
+  box-shadow: 0 2px 10px rgba(23, 28, 38, 0.04);
   color: #1f2329;
+  overflow: hidden;
+
+  /* 沉浸封面铺底：已改为干净白底，模糊封面不再铺底，避免灰黄观感 */
+  &__bg {
+    display: none;
+  }
+
+  /* 气泡层浮在铺底之上、内容之下，纯展示不拦截点击 */
+  .bubble-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  > *:not(.stage__bg):not(.bubble-layer) {
+    position: relative;
+    z-index: 1;
+  }
 
   &__top {
     display: flex;
@@ -1758,6 +2096,7 @@ onBeforeUnmount(() => {
 
   &__cover {
     flex: none;
+    position: relative;
     width: 6.3rem;
     height: 6.3rem;
     border-radius: 1rem;
@@ -1778,6 +2117,30 @@ onBeforeUnmount(() => {
     }
   }
 
+  /* 封面浮层弹幕：底部一条横向滚动，纯展示不参与点击 */
+  .cover-barrage {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0.3rem;
+    height: 1.1rem;
+    overflow: hidden;
+    pointer-events: none;
+    mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+
+    &__track {
+      display: inline-flex;
+      gap: 1.4rem;
+      white-space: nowrap;
+      animation: barrage-scroll 12s linear infinite;
+    }
+
+    &__item {
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+    }
+  }
+
+  /* 右侧信息区：标题/专辑/收藏/统计纵向排列，占满封面剩余宽度 */
   &__meta {
     flex: 1;
     min-width: 0;
@@ -1803,11 +2166,38 @@ onBeforeUnmount(() => {
     color: #6b7078;
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 0.2rem;
+  }
+
+  /* 标题行内联收藏：弱化文字按钮，与下方收藏按钮状态联动 */
+  &__fav {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.12rem;
+    margin-left: 0.15rem;
+    padding: 0.08rem 0.4rem;
+    border: 1px solid #e5e8ec;
+    border-radius: 999px;
+    background: #fff;
+    color: #6b7078;
+    font-size: 0.62rem;
+    line-height: 1;
+
+    &.is-on {
+      color: #ee5b3f;
+      border-color: #ffd2c7;
+      background: #fff3f0;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+    }
   }
 
   &__stats {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.7rem;
     margin-top: 0.42rem;
     font-size: 0.66rem;
@@ -1818,6 +2208,12 @@ onBeforeUnmount(() => {
       align-items: center;
       gap: 0.15rem;
     }
+  }
+
+  /* 实时在听人数：品牌色强调，与累计播放量区分 */
+  &__online {
+    color: #ee5b3f;
+    font-weight: 600;
   }
 
   &__tip {
@@ -1831,6 +2227,19 @@ onBeforeUnmount(() => {
 @keyframes cover-pulse {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.015); }
+}
+
+/* 封面弹幕从右向左循环横飘 */
+@keyframes barrage-scroll {
+  from { transform: translateX(100%); }
+  to { transform: translateX(-100%); }
+}
+
+/* 点赞气泡从封面区向上飘出后淡出 */
+@keyframes bubble-rise {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateY(-7rem) scale(1.15); opacity: 0; }
 }
 
 /* 文字稿 */
@@ -1910,20 +2319,6 @@ onBeforeUnmount(() => {
     }
   }
 
-  &__retry {
-    margin-left: 0.2rem;
-    padding: 0.12rem 0.45rem;
-    border: 1px solid rgba(31, 35, 41, 0.18);
-    border-radius: 0.5rem;
-    background: #ffffff;
-    color: #1f2329;
-    font-size: 0.62rem;
-
-    &:active {
-      opacity: 0.7;
-    }
-  }
-
   &__teaser {
     margin-top: 0.32rem;
     font-size: 0.76rem;
@@ -1937,6 +2332,52 @@ onBeforeUnmount(() => {
 }
 
 /* 工具行 */
+/* 点赞飘屏气泡：绝对定位在舞台封面区，向上飘出后自动回收 */
+.bubble {
+  position: absolute;
+  bottom: 1.4rem;
+  font-size: 1.4rem;
+  line-height: 1;
+  opacity: 0;
+  animation: bubble-rise 1.6s ease-out forwards;
+  will-change: transform, opacity;
+}
+
+/* 右侧红包福利挂件：悬浮入口，独立广告位无投放时不渲染 */
+.reward-widget {
+  position: fixed;
+  right: 0.75rem;
+  top: 42%;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  width: 3.4rem;
+  padding: 0.6rem 0.35rem;
+  border: none;
+  border-radius: 1rem;
+  background: linear-gradient(160deg, #ff6b57 0%, #ee5b3f 100%);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(238, 91, 63, 0.35);
+
+  img {
+    width: 1.6rem;
+    height: 1.6rem;
+    object-fit: cover;
+    border-radius: 50%;
+  }
+
+  .van-icon {
+    font-size: 1.6rem;
+  }
+
+  &__text {
+    font-size: 0.6rem;
+    line-height: 1.2;
+  }
+}
+
 .toolbar {
   display: flex;
   margin-top: 0.9rem;
@@ -1961,6 +2402,11 @@ onBeforeUnmount(() => {
     &.active {
       color: #ee5b3f;
     }
+  }
+
+  /* 评论角标：包在图标外，角标贴右上角，不挤压文字 */
+  &__badge {
+    display: inline-flex;
   }
 }
 
@@ -2020,6 +2466,52 @@ onBeforeUnmount(() => {
 
     .van-icon {
       font-size: 1rem;
+    }
+  }
+
+  /* 上/下一曲：三角 + 一道竖线拼成 ⏮ / ⏭（vant 没有 track-prev/track-next 图标） */
+  &__track {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.9rem;
+    height: 2.05rem;
+    border: none;
+    background: transparent;
+    color: #23272e;
+
+    .van-icon {
+      font-size: 0.9rem;
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      width: 0.11rem;
+      height: 0.62rem;
+      border-radius: 1px;
+      background: currentColor;
+      transform: translateY(-50%);
+    }
+
+    &--prev {
+      .van-icon {
+        transform: rotate(180deg);
+      }
+
+      &::after {
+        left: 0.24rem;
+      }
+    }
+
+    &:not(&--prev)::after {
+      right: 0.24rem;
+    }
+
+    &:disabled {
+      color: #c8ccd1;
     }
   }
 
@@ -2103,10 +2595,19 @@ onBeforeUnmount(() => {
     color: #b93a24;
   }
 
-  &__text {
+  &__main {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.08rem;
     line-height: 1.35;
+  }
+
+  &__price {
+    font-size: 0.66rem;
+    font-weight: 600;
+    color: #b93a24;
   }
 
   &__btn {
@@ -2118,6 +2619,55 @@ onBeforeUnmount(() => {
     font-weight: 600;
     color: #4a3b1a;
     background: linear-gradient(135deg, #ffe9bd, #ffd08a);
+  }
+}
+
+/* 底部会员/购买转化条：锁定且可引导解锁时常驻，点击打开付费墙 */
+.member-promo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0.7rem 0.7rem 0;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.8rem;
+  background: linear-gradient(135deg, #fff1ec 0%, #ffe3da 100%);
+  cursor: pointer;
+
+  &__info {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  &__tag {
+    flex: none;
+    padding: 0.12rem 0.4rem;
+    border-radius: 0.3rem;
+    background: #ee5b3f;
+    color: #fff;
+    font-size: 0.58rem;
+    font-weight: 600;
+  }
+
+  &__title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.72rem;
+    color: #3a2a24;
+  }
+
+  &__cta {
+    flex: none;
+    padding: 0.3rem 0.7rem;
+    border-radius: 999px;
+    background: #ee5b3f;
+    color: #fff;
+    font-size: 0.66rem;
+    font-weight: 600;
   }
 }
 

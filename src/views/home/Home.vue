@@ -74,6 +74,7 @@ import {computed, onMounted, ref, watch} from "vue";
 import {storeToRefs} from "pinia";
 import {useRoute, useRouter} from "vue-router";
 import {useChannelStore} from "@/stores/channel_store.ts";
+import {useSearchStore} from "@/stores/search_store.ts";
 import {CustomizedMediaChannel} from "@/models/media_channel.ts";
 import {Pages} from "@/router/pages.ts";
 import QuickAccessPanel from "@/views/home/QuickAccessPanel.vue";
@@ -89,6 +90,7 @@ import {
 
 const {listAllChannel, listCustomizedChannels} = useChannelStore();
 const {selectedRealChannels} = storeToRefs(useChannelStore());
+const searchStore = useSearchStore();
 
 const router = useRouter();
 const route = useRoute();
@@ -109,8 +111,8 @@ const showChannelSelectDialog = ref(false);
 const showQuickPanel = ref(false);
 
 /**
- * tab 列表 = 4 个固定导航频道 + 用户定制的真实频道。
- * tab name 用稳定 key（导航频道）或 `real-<id>`（真实频道），
+ * tab 列表 = 4 个固定导航频道 + 用户定制的真实频道 + 热搜词专题入口。
+ * tab name 用稳定 key（导航频道）、`real-<id>`（真实频道）或 `hot-<index>`（热词），
  * 不再像以前那样把 `urlPath,channelId` 拼成一个字符串再 split。
  */
 interface TabChannel {
@@ -118,16 +120,30 @@ interface TabChannel {
   label: string;
   nav?: NavChannel;
   real?: CustomizedMediaChannel;
+  /** 热词 tab：非空时点击跳搜索结果页，按关键词召回 */
+  hotWord?: string;
 }
 
-const tabChannels = computed<TabChannel[]>(() => [
-  ...NAV_CHANNELS.map((nav) => ({name: nav.key, label: nav.label, nav})),
-  ...selectedRealChannels.value.map((real) => ({
+/** 顶部 Tab 混入的热搜词数量：窄屏空间有限，取前若干个热门搜索词做专题入口 */
+const HOT_TAB_LIMIT = 3;
+/** 热搜词 tab（来自后端热搜榜单，空 keyword 时按搜索次数+时间衰减排序） */
+const hotWords = ref<string[]>([]);
+
+const tabChannels = computed<TabChannel[]>(() => {
+  const navTabs = NAV_CHANNELS.map((nav) => ({name: nav.key, label: nav.label, nav}));
+  const realTabs = selectedRealChannels.value.map((real) => ({
     name: realTabName(real.channelId),
     label: real.channelName,
     real,
-  })),
-]);
+  }));
+  // 热词与已有频道重名时跳过，避免顶部出现两个同名 Tab
+  const names = new Set([...navTabs, ...realTabs].map((t) => t.label));
+  const hotTabs = hotWords.value
+    .filter((w) => w && !names.has(w))
+    .slice(0, HOT_TAB_LIMIT)
+    .map((w, index) => ({name: `hot-${index}`, label: w, hotWord: w}));
+  return [...navTabs, ...realTabs, ...hotTabs];
+});
 
 // 由当前路由反推高亮 tab；真实频道要求它确实在 tab 列表里，否则回落到推荐
 const currentKey = ref<string>(DEFAULT_NAV_KEY);
@@ -143,7 +159,7 @@ const syncCurrentKey = () => {
 watch(() => route.fullPath, syncCurrentKey);
 watch(tabChannels, syncCurrentKey);
 
-// tab 点击：导航频道直接跳页面；真实频道跳推荐页并带 channelId 筛选
+// tab 点击：导航频道直接跳页面；真实频道跳推荐页并带 channelId；热词跳搜索结果页
 const handleTabClick = (tab: { name: string }) => {
   const target = tabChannels.value.find((t) => t.name === tab.name);
   if (!target) return;
@@ -151,8 +167,25 @@ const handleTabClick = (tab: { name: string }) => {
     router.push({path: target.nav.path});
     return;
   }
+  if (target.hotWord) {
+    router.push({name: Pages.hotSearch, query: {keyword: target.hotWord, from: 'home'}});
+    return;
+  }
   if (target.real) {
     router.push({path: REAL_CHANNEL_PATH, query: {channelId: String(target.real.channelId)}});
+  }
+};
+
+/** 拉取热搜榜单前 N 个词作为顶部专题入口；接口失败静默留空，不影响频道 Tab */
+const loadHotWords = async () => {
+  try {
+    const list = await searchStore.searchHotDetail('', '');
+    hotWords.value = (list ?? [])
+      .map((item: any) => item?.keywords)
+      .filter(Boolean)
+      .slice(0, HOT_TAB_LIMIT);
+  } catch {
+    hotWords.value = [];
   }
 };
 
@@ -160,8 +193,8 @@ const handleTabClick = (tab: { name: string }) => {
 const isScrollableTabs = computed(() => tabChannels.value.length > FIXED_TAB_LIMIT);
 
 onMounted(async () => {
-  // tab 依赖定制频道，所以这里等两个接口都回来再同步高亮；频道管理的明细状态归 ChannelManagePopup 自己管
-  await Promise.all([listAllChannel(), listCustomizedChannels()]);
+  // tab 依赖定制频道与热搜词，接口回来后再同步高亮；频道管理的明细状态归 ChannelManagePopup 自己管
+  await Promise.all([listAllChannel(), listCustomizedChannels(), loadHotWords()]);
   syncCurrentKey();
 });
 </script>

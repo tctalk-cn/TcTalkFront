@@ -4,7 +4,7 @@
 -->
 <template>
   <div class="purchased">
-    <HeaderTop go-back="true" head-title="我的已购" go-back-url="/comic"/>
+    <HeaderTop go-back="true" head-title="我的已购" go-back-fallback="/comic"/>
 
     <div class="purchased__body">
       <van-loading v-if="loading && !books.length" class="purchased__loading" size="24"/>

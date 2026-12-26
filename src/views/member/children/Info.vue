@@ -1,9 +1,9 @@
 <template>
   <div class="member-info">
     <!-- 顶部标题 -->
-    <!-- 返回固定回「我的」：本页是二级页，若走上一条历史，
-         从子页（如收款账户）退回后会沿着历史在子页之间来回 -->
-    <HeaderTop head-title="会员信息" go-back="true" go-back-url="/member"></HeaderTop>
+    <!-- 返回：有站内来源回来源，深链直开才兜底回「我的」。
+         不用固定落地页，否则从「我的」以外的入口（消息、设置、创作中心）进来会被甩到 /member -->
+    <HeaderTop head-title="会员信息" go-back="true" go-back-fallback="/member"></HeaderTop>
 
     <!-- 资料卡：头像 / 昵称 / VIP / 签名 + 统计 -->
     <section class="hero">

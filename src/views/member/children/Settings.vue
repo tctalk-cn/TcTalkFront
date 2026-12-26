@@ -1,6 +1,6 @@
 <template>
   <div class="settings-page">
-    <HeaderTop head-title="设置" go-back="true" go-back-url="/member"/>
+    <HeaderTop head-title="设置" go-back="true" go-back-fallback="/member"/>
 
     <!-- 通用 -->
     <section class="group-title">通用</section>

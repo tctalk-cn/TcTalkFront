@@ -24,54 +24,82 @@
           </div>
         </div>
 
-        <!-- 已有发票：只给状态与下载，不再给表单，避免一单多票 -->
+        <!-- 已有发票：已开只读；待开允许修正抬头/邮箱，不再开第二张票 -->
         <template v-if="existing">
           <div class="state-card">
             <div class="state-card__icon">
-              <van-icon :name="existing.status === 1 ? 'passed' : 'clock-o'"/>
+              <van-icon :name="isIssued ? 'passed' : 'clock-o'"/>
             </div>
             <div class="state-card__text">
               <div class="state-card__title">{{ statusText(existing.status) }}</div>
               <div class="state-card__desc">
-                {{ existing.status === 1
+                {{ isIssued
                     ? '发票已开具，可下载或前往邮箱查看'
                     : '已提交，开具后会发送到你填写的邮箱' }}
               </div>
             </div>
           </div>
 
+          <!-- 票面金额明细：不含税 / 税率 / 税额 / 价税合计，数据来自后端落库口径；
+               待开态抬头/邮箱在下方表单可改，这里只展示金额 -->
           <div class="form-card">
-            <div class="row">
-              <span class="row__label">发票抬头</span>
-              <span class="row__value">{{ existing.title || '—' }}</span>
+            <template v-if="isIssued">
+              <div class="row">
+                <span class="row__label">发票抬头</span>
+                <span class="row__value">{{ existing.title || '—' }}</span>
+              </div>
+              <div v-if="existing.taxNo" class="row">
+                <span class="row__label">纳税人识别号</span>
+                <span class="row__value">{{ existing.taxNo }}</span>
+              </div>
+              <div class="row">
+                <span class="row__label">接收邮箱</span>
+                <span class="row__value">{{ existing.email || '—' }}</span>
+              </div>
+            </template>
+            <div v-if="existing.amountExclTax != null" class="row">
+              <span class="row__label">不含税金额</span>
+              <span class="row__value">￥{{ fmt(existing.amountExclTax) }}</span>
             </div>
-            <div v-if="existing.taxNo" class="row">
-              <span class="row__label">纳税人识别号</span>
-              <span class="row__value">{{ existing.taxNo }}</span>
+            <div v-if="existing.taxRate != null" class="row">
+              <span class="row__label">税率</span>
+              <span class="row__value">{{ taxRateText(existing.taxRate) }}</span>
             </div>
-            <div class="row">
-              <span class="row__label">接收邮箱</span>
-              <span class="row__value">{{ existing.email || '—' }}</span>
+            <div v-if="existing.taxAmount != null" class="row">
+              <span class="row__label">税额</span>
+              <span class="row__value">￥{{ fmt(existing.taxAmount) }}</span>
+            </div>
+            <div v-if="existing.amountTotal != null" class="row row--total">
+              <span class="row__label">价税合计</span>
+              <span class="row__value">￥{{ fmt(existing.amountTotal) }}</span>
             </div>
           </div>
 
-          <van-button
-              v-if="existing.invoiceUrl"
-              round
-              block
-              type="primary"
-              class="download-btn"
-              tag="a"
-              :href="existing.invoiceUrl"
-              target="_blank"
-          >下载发票</van-button>
-          <div v-else class="tips-card">
-            发票开具后会把 PDF 发送到上面的邮箱，也会同步到本页的下载入口。
-          </div>
+          <!-- 已开：只读，提供下载与重发发票邮件 -->
+          <template v-if="isIssued">
+            <van-button
+                v-if="existing.invoiceUrl"
+                round
+                block
+                type="primary"
+                class="download-btn"
+                tag="a"
+                :href="existing.invoiceUrl"
+                target="_blank"
+            >下载发票</van-button>
+            <van-button
+                round
+                block
+                plain
+                class="resend-btn"
+                :loading="resending"
+                @click="resend"
+            >重发发票邮件</van-button>
+          </template>
         </template>
 
-        <!-- 申请表单 -->
-        <template v-else>
+        <!-- 申请表单 / 待开信息修改 -->
+        <template v-if="!existing || !isIssued">
           <div class="section-title">抬头类型</div>
           <div class="type-switch">
             <div
@@ -121,9 +149,25 @@
         </template>
       </div>
 
-      <!-- 底部操作区固定，内容很长也不用翻回去找按钮 -->
-      <div v-if="!existing" class="popup-footer">
-        <van-button round block plain class="footer-btn" @click="visible = false">取消</van-button>
+      <!-- 底部操作区固定，内容很长也不用翻回去找按钮；已开只读，不在此放操作按钮 -->
+      <div v-if="!isIssued" class="popup-footer">
+        <van-button
+            v-if="existing"
+            round
+            block
+            plain
+            class="footer-btn"
+            :loading="resending"
+            @click="resend"
+        >重发通知</van-button>
+        <van-button
+            v-if="!existing"
+            round
+            block
+            plain
+            class="footer-btn"
+            @click="visible = false"
+        >取消</van-button>
         <van-button
             round
             block
@@ -131,7 +175,7 @@
             class="footer-btn footer-btn--primary"
             :loading="submitting"
             @click="submit"
-        >提交申请</van-button>
+        >{{ existing ? '保存修改' : '提交申请' }}</van-button>
       </div>
     </div>
   </van-popup>
@@ -140,7 +184,7 @@
 <script setup lang="ts">
 import {computed, reactive, ref, watch} from 'vue'
 import {showToast} from 'vant'
-import {useApplyInvoice, useInvoiceByOrder, type InvoiceRecord} from '@/api/order/invoice_api.ts'
+import {useApplyInvoice, useInvoiceByOrder, useResendInvoice, type InvoiceRecord} from '@/api/order/invoice_api.ts'
 
 /**
  * 申请开票弹层（订单详情、「我的订阅」共用）。
@@ -171,9 +215,13 @@ const TITLE_TYPES = [
 ] as const
 
 const submitting = ref(false)
+const resending = ref(false)
 const existing = ref<InvoiceRecord | null>(null)
 const titleType = ref<number>(1)
 const form = reactive({title: '', taxNo: '', email: ''})
+
+/** 已开具：只读视图，不开放修改与再次申请 */
+const isIssued = computed(() => existing.value?.status === 1)
 
 const INVOICE_STATUS_TEXT: Record<number, string> = {
   0: '申请已提交（待开具）',
@@ -192,6 +240,19 @@ const amount = computed(() => {
   const value = Number(props.amount ?? 0)
   return value > 0 ? value.toFixed(2) : ''
 })
+
+/** 票面金额格式化：空值展示占位符 */
+const fmt = (v?: number | string) => {
+  if (v == null || v === '') return '—'
+  return Number(v).toFixed(2)
+}
+
+/** 税率把小数比率（0.06）转成展示文案（6%），去掉多余的 0 */
+const taxRateText = (v?: number | string) => {
+  if (v == null || v === '') return '—'
+  const percent = (Number(v) * 100).toString().replace(/\.?0+$/, '')
+  return percent + '%'
+}
 
 /**
  * 弹层显隐的唯一入口。
@@ -268,7 +329,11 @@ async function submit() {
       showToast(res?.message || '开票申请提交失败')
       return
     }
-    showToast('开票申请已提交，开具后发送到你的邮箱')
+    // 待开保存后用后端返回记录刷新视图，金额/状态以落库口径为准
+    if (res?.data) {
+      existing.value = res.data
+    }
+    showToast(existing.value ? '发票信息已保存，开具后发送到你的邮箱' : '开票申请已提交，开具后发送到你的邮箱')
     // 先关弹层再通知父级刷新：刷新里有远程查询，放前面会让弹层多停一会儿，看起来像"提交成功没反应"
     visible.value = false
     emit('submitted')
@@ -276,6 +341,30 @@ async function submit() {
     showToast(e?.message || '开票申请提交失败')
   } finally {
     submitting.value = false
+  }
+}
+
+/**
+ * 重发邮件：待开发受理通知，已开发已开具发票邮件；不改变开票状态。
+ */
+async function resend() {
+  if (resending.value) return
+  if (!props.orderId) {
+    showToast('缺少订单信息，无法重发')
+    return
+  }
+  resending.value = true
+  try {
+    const res = await useResendInvoice(props.orderId)
+    if (res?.code !== 200) {
+      showToast(res?.message || '重发失败，请稍后再试')
+      return
+    }
+    showToast('已重新发送到邮箱')
+  } catch (e: any) {
+    showToast(e?.message || '重发失败，请稍后再试')
+  } finally {
+    resending.value = false
   }
 }
 </script>
@@ -457,6 +546,14 @@ async function submit() {
         color: #1a1a1a;
         word-break: break-all;
       }
+
+      &--total {
+        .row__label,
+        .row__value {
+          font-weight: 600;
+          color: #1a1a1a;
+        }
+      }
     }
   }
 
@@ -518,6 +615,12 @@ async function submit() {
 
   .download-btn {
     margin-top: 14px;
+  }
+
+  .resend-btn {
+    margin-top: 12px;
+    color: #ee5b3f;
+    border-color: #f0c9c1;
   }
 
   .popup-footer {

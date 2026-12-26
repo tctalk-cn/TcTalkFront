@@ -75,6 +75,10 @@ export class CsSession {
      */
     aiMode?: number;
     /**
+     * 0 否 1 是：AI 兜底排队等待坐席跟进（坐席接入后清零）
+     */
+    handoffPending?: number;
+    /**
      * AI 已自动回复轮次
      */
     aiRounds?: number;
@@ -136,6 +140,50 @@ export class CustomerSessionDetail {
     agent?: CsAgent;
     memberOnline?: boolean;
     websocketUrl?: string;
+    /**
+     * 人工客服服务时间文案，如「09:30~18:30」
+     */
+    humanWorkText?: string;
+    /**
+     * 当前是否处于人工服务时段内
+     */
+    humanOnline?: boolean;
+    /**
+     * 排队位次，未计算时为 undefined
+     */
+    queuePosition?: number;
+}
+
+/**
+ * C 端 FAQ 条目（数据源复用后台知识库，仅返回已发布生效条目）
+ */
+export interface FaqItem {
+    id: number;
+    category?: string;
+    question: string;
+    answer?: string;
+    keywords?: string;
+    priority?: number;
+    hitCount?: number;
+}
+
+/**
+ * 会员意见反馈记录
+ */
+export interface FeedbackItem {
+    id: number;
+    type?: string;
+    content: string;
+    contact?: string;
+    images?: string;
+    sessionId?: number;
+    /**
+     * 0待处理 1处理中 2已回复 3已关闭
+     */
+    status: number;
+    replyContent?: string;
+    replyTime?: string;
+    createTime?: string;
 }
 
 /**

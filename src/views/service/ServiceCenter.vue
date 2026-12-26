@@ -105,7 +105,9 @@
           <p class="feedback-panel__tip">提交后客服会在 1 个工作日内通过站内消息回复</p>
         </div>
         <div class="feedback-panel__footer">
-          <button type="button" class="feedback-panel__submit" @click="onSubmitFeedback">提交反馈</button>
+          <button type="button" class="feedback-panel__submit" :disabled="feedbackSubmitting" @click="onSubmitFeedback">
+            {{ feedbackSubmitting ? '提交中…' : '提交反馈' }}
+          </button>
         </div>
       </div>
     </van-popup>
@@ -119,18 +121,20 @@
 </template>
 
 <script setup lang="ts">
-import {computed, reactive, ref} from 'vue'
+import {computed, onMounted, reactive, ref, watch} from 'vue'
 import {Collapse as VanCollapse, CollapseItem as VanCollapseItem, showToast} from 'vant'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import CustomerChatPopup from '@/views/order/components/CustomerChatPopup.vue'
 import RewardAppealSheet from '@/views/order/components/RewardAppealSheet.vue'
 import {SERVICE_CONTACT, SERVICE_FAQ, SERVICE_FAQ_CATEGORIES} from '@/constants/service_center.ts'
+import {useFaqHot, useFaqSearch, useSubmitFeedback} from '@/api/customer/customer_api.ts'
+import type {FaqItem} from '@/models/customer.ts'
 
 type EntryAction = 'chat' | 'feedback' | 'hotline' | 'account' | 'vip' | 'pay' | 'creation' | 'faq'
 
 const keyword = ref('')
 const activeCategory = ref('common')
-const activeFaq = ref<number | null>(null)
+const activeFaq = ref<number | undefined>(undefined)
 const faqRef = ref<HTMLElement | null>(null)
 const showFeedback = ref(false)
 // 在线客服对话（服务中心入口，无订单上下文）
@@ -139,6 +143,21 @@ const showChat = ref(false)
 const showRewardAppeal = ref(false)
 
 const feedback = reactive({content: '', contact: ''})
+/** 反馈提交中：防止连点重复提交 */
+const feedbackSubmitting = ref(false)
+
+/** 后端 FAQ 列表（已发布生效）；为空时回退到本地常量兜底 */
+const faqList = ref<FaqItem[]>([])
+/** 搜索防抖定时器 */
+let faqSearchTimer: number | undefined
+
+/** 本地常量兜底：后端暂无 FAQ 时保证页面不空 */
+const fallbackFaqs: FaqItem[] = SERVICE_FAQ.map((item) => ({
+    id: item.id,
+    category: item.category,
+    question: item.question,
+    answer: item.answer,
+}))
 
 const serviceEntries: { text: string; icon: string; action: EntryAction }[] = [
     {text: '在线客服', icon: 'service-o', action: 'chat'},
@@ -152,12 +171,46 @@ const serviceEntries: { text: string; icon: string; action: EntryAction }[] = [
 ];
 
 const visibleFaqs = computed(() => {
+    const source = faqList.value.length ? faqList.value : fallbackFaqs
     const kw = keyword.value.trim()
     if (kw) {
-        return SERVICE_FAQ.filter((item) => item.question.includes(kw) || item.answer.includes(kw))
+        return source.filter((item) => item.question.includes(kw) || (item.answer || '').includes(kw))
     }
-    return SERVICE_FAQ.filter((item) => item.category === activeCategory.value)
+    return source.filter((item) => item.category === activeCategory.value)
 })
+
+/** 进页面先拉热门问题作为默认展示；后端无数据时页面自动回退本地常量 */
+async function loadHotFaq() {
+    try {
+        const res = await useFaqHot(0, 20)
+        if (String(res?.code) === '200' && Array.isArray(res.data)) {
+            faqList.value = res.data
+        }
+    } catch (e) {
+        console.debug('热门问题加载失败', e)
+    }
+}
+
+/** 关键词防抖搜索：有输入走后端检索，清空时回到热门/分类列表 */
+watch(keyword, (value) => {
+    window.clearTimeout(faqSearchTimer)
+    const kw = value.trim()
+    if (!kw) {
+        return
+    }
+    faqSearchTimer = window.setTimeout(async () => {
+        try {
+            const res = await useFaqSearch(kw, 20)
+            if (String(res?.code) === '200' && Array.isArray(res.data)) {
+                faqList.value = res.data
+            }
+        } catch (e) {
+            console.debug('FAQ 搜索失败', e)
+        }
+    }, 200)
+})
+
+onMounted(loadHotFaq)
 
 const scrollToFaq = () => {
     faqRef.value?.scrollIntoView({behavior: 'smooth', block: 'start'})
@@ -204,28 +257,34 @@ const onCallHotline = async () => {
     }
 }
 
-const onSubmitFeedback = () => {
+const onSubmitFeedback = async () => {
     const content = feedback.content.trim()
     if (content.length < 5) {
         showToast('请至少输入 5 个字的反馈内容')
         return
     }
+    if (feedbackSubmitting.value) {
+        return
+    }
+    feedbackSubmitting.value = true
     try {
-        const key = 'service_feedback_records'
-        const records = JSON.parse(localStorage.getItem(key) || '[]')
-        records.unshift({
+        const res = await useSubmitFeedback({
             content,
             contact: feedback.contact.trim(),
-            createTime: new Date().toISOString(),
         })
-        localStorage.setItem(key, JSON.stringify(records))
-    } catch (e) {
-        // 本地存档失败不影响提交结果提示
+        if (String(res?.code) !== '200') {
+            showToast(res?.message || '提交失败，请稍后再试')
+            return
+        }
+        feedback.content = ''
+        feedback.contact = ''
+        showFeedback.value = false
+        showToast('反馈已提交，感谢你的建议')
+    } catch (e: any) {
+        showToast(e?.message || '提交失败，请稍后再试')
+    } finally {
+        feedbackSubmitting.value = false
     }
-    feedback.content = ''
-    feedback.contact = ''
-    showFeedback.value = false
-    showToast('反馈已提交，感谢你的建议')
 }
 </script>
 

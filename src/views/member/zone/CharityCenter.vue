@@ -1,6 +1,6 @@
 <template>
   <div class="charity">
-    <HeaderTop go-back="true" head-title="同辰公益" go-back-url="/member"/>
+    <HeaderTop go-back="true" head-title="同辰公益" go-back-fallback="/member"/>
 
     <!-- 公益概览：参与场次 / 志愿时长 / 助力金额，数据来自报名表与助力流水 -->
     <section class="hero">

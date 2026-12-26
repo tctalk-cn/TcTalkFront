@@ -1,6 +1,6 @@
 <template>
   <div class="read-history">
-    <HeaderTop go-back="true" head-title="历史记录" go-back-url="/member">
+    <HeaderTop go-back="true" head-title="历史记录" go-back-fallback="/member">
       <template #actions>
         <van-icon v-if="records.length" name="delete-o" @click="clearAll"/>
       </template>

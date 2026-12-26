@@ -18,13 +18,21 @@ export interface InvoiceRecord {
     status?: number;
     /** 发票下载地址，已开票时才有 */
     invoiceUrl?: string;
+    /** 价税合计（元） */
+    amountTotal?: number | string;
+    /** 不含税金额（元） */
+    amountExclTax?: number | string;
+    /** 税额（元） */
+    taxAmount?: number | string;
+    /** 税率（小数比率，0.06 表示 6%） */
+    taxRate?: number | string;
     createTime?: string;
     updateTime?: string;
 }
 
 /**
- * 申请开票（电子普票）。
- * 幂等：同一订单重复申请直接返回已有发票（后端一单一票），前端不拦截，以后端为准。
+ * 申请/保存开票（电子普票）。
+ * 幂等：同一订单已存在待开记录时后端更新抬头/税号/邮箱，已开记录只读；不会开出第二张票。
  */
 export async function useApplyInvoice(params: {
     orderId: number | string;
@@ -38,6 +46,17 @@ export async function useApplyInvoice(params: {
         message: string,
         data: InvoiceRecord
     }>("/oms_api/invoice/apply", {invoiceType: 1, ...params});
+}
+
+/**
+ * 按订单重发发票邮件（待开发受理通知，已开发已开具邮件；不改变开票状态）。
+ */
+export async function useResendInvoice(orderId: number | string) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: boolean
+    }>("/oms_api/invoice/resend", {}, {params: {orderId}});
 }
 
 /**

@@ -1,6 +1,7 @@
 <template>
   <div class="my-benefit">
-    <HeaderTop go-back="true" head-title="我的权益" go-back-url="/member"/>
+    <!-- 多入口页（我的 / 限时福利等）：返回回真实来源，深链直开才回「我的」 -->
+    <HeaderTop go-back="true" head-title="我的权益" go-back-fallback="/member"/>
 
     <!-- 会员总览：多类型可叠加，这里给"共 N 类生效中 + 最近到期的那一类"，而不是只讲一个身份 -->
     <section class="benefit-hero" :class="isVip ? 'is-vip' : 'is-free'">

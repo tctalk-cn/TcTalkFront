@@ -1,6 +1,6 @@
 <template>
   <div class="curriculum-page">
-    <HeaderTop go-back="true" variant="light" head-title="课程详情" go-back-url="/learn">
+    <HeaderTop go-back="true" variant="light" head-title="课程详情" go-back-fallback="/learn">
       <template #actions>
         <van-icon
             :name="favorite ? 'star' : 'star-o'"

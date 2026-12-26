@@ -1,6 +1,6 @@
 <template>
   <div class="my-balance">
-    <HeaderTop go-back="true" head-title="我的余额" go-back-url="/member"/>
+    <HeaderTop go-back="true" head-title="我的余额" go-back-fallback="/member"/>
 
     <!-- 余额卡 -->
     <section class="balance-hero">

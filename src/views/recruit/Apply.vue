@@ -2,7 +2,7 @@
   <div class="recruit-apply" :class="{'has-bar': phase === 'form'}">
     <!-- 返回交给 history：入驻页现在有首页面板、我的页、站内消息三条入口，
          写死 go-back-url=/discover 会让用户从消息点进来后退回发现页 -->
-    <HeaderTop go-back="true" head-title="招商入驻" variant="light"/>
+    <HeaderTop go-back="true" head-title="招商入驻" variant="brand"/>
 
     <!-- 顶部说明：把"入驻能拿到什么"讲清楚，否则作者不知道为什么要点进来 -->
     <section class="apply-hero">

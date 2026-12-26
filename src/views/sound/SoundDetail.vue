@@ -754,12 +754,33 @@ const showPlayer = () => {
 };
 
 /**
- * 顶部返回：回到上一层（作品通常从专辑/列表进入），不留死链
+ * 顶部返回：有站内上一页就回来源（专辑/搜索/首页都能进作品详情）。
+ *
+ * 为什么要改掉原来的 `window.history.length > 1` + `window.history.back()`：
+ * 1. history.length 含浏览器外部历史，分享链接在新标签打开时通常已经 >1，
+ *    于是 back() 会退出应用落到 about:blank，返回按钮看着"点了就白了"；
+ * 2. 直接操作 window.history 绕开 vue-router，栈里记的 back/current 会和实际页面脱节，
+ *    后续再点返回就会跳回错误的页面；
+ * 3. 只有一条历史时原来什么都不做，返回按钮等于失灵。
+ * 现在统一走 vue-router 的判断：没有上一页（深链直开）就回所属专辑，连专辑都拿不到才回首页。
  */
 const goBackToAlbum = () => {
-  if (window.history.length > 1) {
-    window.history.back();
+  if (window.history.state?.back) {
+    router.back();
+    return;
   }
+  const fallbackAlbumId = route.query.albumId as string;
+  if (fallbackAlbumId) {
+    router.replace({
+      path: '/album/albumDetail',
+      query: {
+        albumId: fallbackAlbumId,
+        albumCreatorMemberId: (route.query.creatorMemberId as string) || '',
+      },
+    });
+    return;
+  }
+  router.replace('/');
 };
 
 /**

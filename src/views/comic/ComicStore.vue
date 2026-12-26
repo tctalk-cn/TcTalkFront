@@ -1,6 +1,7 @@
 <template>
   <div class="comic-store">
-    <HeaderTop go-back="true" head-title="漫画" go-back-url="/member"/>
+    <!-- 多入口页（我的 / 限时福利 / 首页活动位等）：返回回真实来源，深链直开才回「我的」 -->
+    <HeaderTop go-back="true" head-title="漫画" go-back-fallback="/member"/>
 
     <!-- 搜索：书架的书不多，搜索直接打书名/作者/标签 -->
     <section class="comic-store__search">

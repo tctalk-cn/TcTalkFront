@@ -85,6 +85,10 @@ export interface AlbumPlayAuth {
     reason: string;
     trialEpisodeCount: number;
     episodeIndex: number;
+    /** 试听方式：NONE / EPISODE / TIME，取自专辑收费配置 */
+    trialType?: string;
+    /** TIME 方式下的单集试听秒数；0/缺省表示不按时长试听 */
+    trialSeconds?: number;
     /** 专辑收费方式：FREE / PAID / VIP，付费墙据此决定引导文案 */
     feeType?: string;
     /** 单张购买价格，仅 PAID 有值 */

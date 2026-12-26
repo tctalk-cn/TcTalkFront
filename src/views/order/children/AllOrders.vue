@@ -38,29 +38,28 @@
       </div>
     </div>
 
-    <!-- 首屏骨架 -->
-    <div v-if="firstLoading" class="skeleton-list">
-      <div v-for="i in 3" :key="i" class="skeleton-card">
-        <div class="skeleton-line w50"></div>
-        <div class="skeleton-main">
-          <div class="skeleton-thumb"></div>
-          <div class="skeleton-body">
-            <div class="skeleton-line w80"></div>
-            <div class="skeleton-line w40"></div>
-          </div>
-        </div>
-        <div class="skeleton-line w30 right"></div>
-      </div>
-    </div>
-
+    <!-- 订单列表：van-list 常驻，骨架作为其内部占位，避免 list 被 v-if/v-else 卸载重挂载导致重复请求与加载态残留 -->
     <van-list
-        v-else
         v-model:loading="loading"
         :finished="finished"
         :finished-text="orderList.length ? '没有更多订单了' : ''"
-        :immediate-check="false"
         @load="loadOrderData('load')"
     >
+      <!-- 首屏骨架 -->
+      <div v-if="firstLoading" class="skeleton-list">
+        <div v-for="i in 3" :key="i" class="skeleton-card">
+          <div class="skeleton-line w50"></div>
+          <div class="skeleton-main">
+            <div class="skeleton-thumb"></div>
+            <div class="skeleton-body">
+              <div class="skeleton-line w80"></div>
+              <div class="skeleton-line w40"></div>
+            </div>
+          </div>
+          <div class="skeleton-line w30 right"></div>
+        </div>
+      </div>
+
       <OrderItem
           v-for="order in orderList"
           :key="order.id"
@@ -229,7 +228,7 @@ const buildTimeParams = () => {
 const refreshSummary = async () => {
   try {
     const res = await loadOrderStatusSummary();
-    if (res?.code === "200" && res.data) {
+    if (res?.code && String(res.code) === "200" && res.data) {
       summary.value = {
         waitPayCount: Number(res.data.waitPayCount || 0),
         paidCount: Number(res.data.paidCount || 0),
@@ -243,13 +242,13 @@ const refreshSummary = async () => {
 };
 
 const loadOrderData = async (type: "refresh" | "load" = "refresh") => {
-  if (loading.value) {
-    return;
+  // 列表为空时兜底按首屏刷新，避免自动首屏 @load 误走 concat 分支
+  if (type === "load" && orderList.value.length === 0) {
+    type = "refresh";
   }
   if (type === "refresh") {
     searchParam.beginOrderId = "0";
     finished.value = false;
-    refreshing.value = true;
   }
 
   loading.value = true;
@@ -261,7 +260,8 @@ const loadOrderData = async (type: "refresh" | "load" = "refresh") => {
         {keyword: appliedKeyword.value || undefined, ...buildTimeParams()}
     );
 
-    if (!res?.code || res.code !== "200") {
+    // 兼容后端 code 为数字或字符串两种序列化形态
+    if (!res?.code || String(res.code) !== "200") {
       showToast(res?.message || "获取订单列表失败");
       finished.value = true;
       return;
@@ -293,11 +293,10 @@ const loadOrderData = async (type: "refresh" | "load" = "refresh") => {
 };
 
 /**
- * 首屏：先出数量统计，再出列表
+ * 首屏列表由 van-list @load 自动触发；这里只先拉取顶部状态统计
  */
 onMounted(async () => {
   await refreshSummary();
-  await loadOrderData("refresh");
 });
 
 // 下拉刷新
@@ -376,7 +375,7 @@ const handleCancel = async (order: OrderDTO) => {
     return;
   }
   const res = await closeOrderBy(order.id, order.orderNo);
-  if (!res?.code || res.code !== "200" || res.data === false) {
+  if (!res?.code || String(res.code) !== "200" || res.data === false) {
     showToast(res?.message || "取消失败，请稍后重试");
     return;
   }
@@ -430,7 +429,7 @@ const handleRefundSubmit = async (payload: {
   refundLoading.value = true;
   try {
     const res = await applyRefund(refundOrder.value.id, refundOrder.value.orderNo, payload);
-    if (!res?.code || res.code !== "200") {
+    if (!res?.code || String(res.code) !== "200") {
       showToast(res?.message || (isReward ? "申诉提交失败" : "退款申请提交失败"));
       return;
     }

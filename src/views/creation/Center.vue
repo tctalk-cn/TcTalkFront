@@ -1,6 +1,6 @@
 <template>
   <div class="center-container">
-    <HeaderTop go-back="true" :head-title="profileTitle" go-back-url="/member">
+    <HeaderTop go-back="true" :head-title="profileTitle" go-back-fallback="/member">
       <!-- 其他插槽内容... -->
       <template #actions>
         <van-badge :content="teamPendingCount" :show-zero="false">
@@ -186,7 +186,12 @@ const onTabClick = (tab: TabClickEvent) => {
   if (route.name === target.routeName) {
     return;
   }
-  router.push({name: target.routeName}).catch(() => {
+  // 切 tab 用 replace，不能 push：这些 tab 是同一页里的并列视图（专辑/声音/视频/漫画…），
+  // push 会把每个 tab 都压进历史栈，顶栏返回读的是 history.state.back，
+  // 于是「返回」只会退回上一个 tab（从漫画点返回先回到成片、再点才回到视频…），
+  // 物理返回键也要按好几次才出得去。replace 只换当前这条记录：
+  // 地址照样跟着 tab 走（可分享/可刷新），但历史栈里创作中心始终只有一条，返回直接回来源页。
+  router.replace({name: target.routeName}).catch(() => {
     showToast('页面跳转失败');
     rollback();
   });

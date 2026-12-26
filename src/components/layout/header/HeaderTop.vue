@@ -41,10 +41,16 @@ const props = defineProps<{
   signinUp?: string;
   headTitle?: string;
   goBack?: string;
+  /**
+   * 固定落地页：不管有没有上一页，返回都去这里（目标恰好是上一页时改走 back 免得压栈）。
+   * 只给"流程终点页"用 —— 比如支付结果页，后面那一步是收银台/确认订单页，
+   * 退回去会让用户重复下单。普通二级页请用 goBackFallback。
+   */
   goBackUrl?: string;
   /**
-   * 无 goBackUrl 时的兜底落地页：只在 history 里没有上一页（深链/新窗口直接打开）时使用。
-   * 有来源时一律 back() 回真实来源页，避免把从发现页进入的用户甩到首页推荐。
+   * 兜底落地页（普通二级页的标准写法）：有站内上一页就 back() 回真实来源，
+   * 只有深链/新窗口直开（history 里没有上一页）才 replace 到这个兜底页。
+   * 多入口公共页必须用它，写死固定页会把从别的入口进来的用户甩到错误的页面。
    */
   goBackFallback?: string;
   /**
@@ -143,7 +149,9 @@ function backHome() {
     // 没有站内上一页（深链/新窗口打开）才用兜底页，避免直接打开时退回浏览器外部历史
     router.replace(props.goBackFallback);
   } else {
-    router.push("/");
+    // 必须用 replace：深链进入时当前页是历史栈的第一条，push('/') 会把首页压成第二条，
+    // 用户到了首页再按返回（App 物理返回键/浏览器后退）又被送回刚才那个详情页，来回打转
+    router.replace("/");
   }
 }
 
@@ -311,11 +319,35 @@ defineExpose({headerHeight});
     }
   }
 
+  /* 沉浸式顶栏（glass/dark）浮在封面图/深色舞台上：裸箭头压在花哨的图上几乎看不见，
+     而且右侧动作按钮是圆底、左侧是光箭头，两边不对称。这里给返回箭头配同款半透明圆底。 */
+  &.head--glass .head_goback :deep(.van-icon),
+  &.head--dark .head_goback :deep(.van-icon) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background: var(--hd-icon-bg);
+    backdrop-filter: blur(2px);
+    font-size: 0.82rem;
+
+    &:active { background: var(--hd-icon-active); }
+  }
+
   .head_goback {
     display: flex;
     align-items: center;
     justify-content: center;
     margin-right: 0.3rem;
+    /* 图标本身只有 18px，手指很难点中：补内边距把热区撑到约 30px 见方，
+       再用负的左边距/上下外边距抵掉，视觉位置和顶栏高度都不变 */
+    padding: 0.3rem;
+    margin-left: -0.3rem;
+    margin-top: -0.3rem;
+    margin-bottom: -0.3rem;
+    cursor: pointer;
 
     :deep(.van-icon) {
       font-size: 18px;

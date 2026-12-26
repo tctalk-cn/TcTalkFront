@@ -1,22 +1,44 @@
 <template>
   <div class="album-detail-container">
-    <HeaderTop go-back="true" variant="brand" :head-title="headerTitle">
+    <!-- 沉浸式头图：顶栏用 glass 变体透明悬浮在封面舞台上，滚动后自动变深色毛玻璃 -->
+    <HeaderTop go-back="true" variant="glass" head-title="">
       <!-- 其他插槽内容... -->
       <template #actions>
         <van-icon class="action-button" name="more-o" @click="showAlbumShare=true"/>
       </template>
     </HeaderTop>
-    <!-- 与「声音详情」同一套浅色调：品牌浅渐变舞台 + 白卡，不再用深色模糊封面做底 -->
+    <!-- 沉浸式大封面舞台：封面放大模糊做底 + 深色遮罩，文字全部走白色层级 -->
     <header class="album-hero">
+      <div class="album-hero__bg" aria-hidden="true">
+        <img v-if="albumInfo.coverUrl" :src="albumInfo.coverUrl" alt=""/>
+      </div>
       <div class="album-hero__top">
         <div class="album-hero__cover">
           <img :src="albumInfo.coverUrl" alt=""/>
         </div>
         <div class="album-hero__meta">
           <h1 class="album-hero__title">{{ albumInfo.name }}</h1>
+          <!-- 读者第一眼要判断"要不要追这张专辑"：更新状态 + 总集数 + 分类，比"分享数"有用得多 -->
+          <div class="album-hero__state">
+            <span class="album-hero__chip" :class="{'is-done': albumInfo.finished}">
+              {{ albumInfo.finished ? '已完结' : '连载中' }}
+            </span>
+            <span v-if="albumInfo.worksCount" class="album-hero__chip">共 {{ albumInfo.worksCount }} 集</span>
+            <!-- 榜单名次：按分类命中真实榜单后回查名次，查不到就不展示，不编造名次 -->
+            <button
+                v-if="albumRank"
+                type="button"
+                class="album-hero__chip album-hero__chip--rank"
+                @click.stop="goRankBoard"
+            >
+              <van-icon name="award-o"/>
+              {{ albumRank.boardName }} NO.{{ albumRank.rank }}
+            </button>
+            <span v-if="categoryText" class="album-hero__chip album-hero__chip--cat">{{ categoryText }}</span>
+          </div>
           <p class="album-hero__author">
             <img :src="creatorMember.avatarUrl" alt=""/>
-            <span>听友 {{ creatorMember.nickname }}({{ creatorMember.uid }})</span>
+            <span>{{ creatorMember.nickname }}</span>
             <!-- 入驻达人标识：来自搜推达人索引，未入驻不展示，避免每张专辑都占一个空位 -->
             <span v-if="creatorTag" class="album-hero__creator-tag">
               <van-icon name="medal-o"/>
@@ -35,7 +57,8 @@
               <span>{{ authorFollowed ? '已关注' : '关注' }}</span>
             </button>
           </p>
-          <p class="album-hero__desc">{{ albumInfo.sellPoint }}</p>
+          <!-- 卖点与简介文字相同时不重复展示：简介卡就在下方，头部再抄一遍只是浪费首屏 -->
+          <p v-if="albumInfo.sellPoint && albumInfo.sellPoint !== albumInfo.description" class="album-hero__desc">{{ albumInfo.sellPoint }}</p>
         </div>
       </div>
       <!-- 收费条：付费/会员专享专辑必须在这里说清楚"要钱"，否则用户点进来看不出是付费内容 -->
@@ -59,26 +82,52 @@
         </span>
       </div>
       <div class="album-hero__stats">
-        <p><b>{{ albumInfo.commentCount }}</b><span>评论数</span></p>
-        <p><b>{{ albumInfo.shareCount }}</b><span>分享数</span></p>
-        <p><b>{{ albumInfo.viewsCount }}</b><span>播放量</span></p>
-        <p><b>{{ albumInfo.subscriptionCount }}</b><span>订阅量</span></p>
+        <!-- 四项都给读者真实决策信息：多少人听、多少人在追、多少条评价、一共多少集 -->
+        <p><b>{{ formatCount(albumInfo.viewsCount) }}</b><span>播放量</span></p>
+        <p><b>{{ formatCount(albumInfo.subscriptionCount) }}</b><span>订阅量</span></p>
+        <p><b>{{ formatCount(albumInfo.commentCount) }}</b><span>评论数</span></p>
+        <p><b>{{ albumInfo.worksCount || '—' }}</b><span>总集数</span></p>
       </div>
-      <div v-if="albumInfo.attributeValues?.length" class="album-hero__tags">
-        <van-tag v-for="(attrWithVal, index) in albumInfo.attributeValues"
-                 :key="index"
-                 mark
-                 color="#fff2ee" text-color="#d9432c"
-                 type="primary">
-          {{ attrWithVal.attributeValueName }}
-        </van-tag>
+      <div v-if="albumTags.length" class="album-hero__tags">
+        <span v-for="tag in albumTags" :key="tag" class="album-hero__tag">{{ tag }}</span>
+      </div>
+      <!-- 会员促销 + 活动入口放在舞台内：下方就是浮起的播放面板，放在面板外会被遮住；
+           去向都是已上线的会员卡 / 限时福利 / 领券中心 -->
+      <div class="album-hero__promo">
+        <button type="button" class="album-hero__vip" :class="{'is-vip': isVip}" @click="goVipCard">
+          <span class="album-hero__vip-icon">
+            <van-icon :name="isVip ? 'diamond' : 'diamond-o'"/>
+          </span>
+          <span class="album-hero__vip-text">{{ vipTitle }}</span>
+          <span class="album-hero__vip-cta">{{ isVip ? '续费' : '立即开通' }}</span>
+        </button>
+        <button
+            v-for="act in promoActs"
+            :key="act.name"
+            type="button"
+            class="album-hero__act"
+            @click="router.push({name: act.name})"
+        >
+          <van-icon :name="act.icon"/>
+          <span>{{ act.label }}</span>
+        </button>
       </div>
     </header>
     <section class="album-brief">
-      <h2 class="album-brief__title">{{ albumInfo.name }}</h2>
-      <p class="album-brief__text" :style="{fontFamily: descriptionFontFamily}">{{ albumInfo.description }}</p>
+      <h2 class="album-brief__title">专辑简介</h2>
+      <!-- 简介不再重复一遍专辑名（头部已经有了），过长时折叠成 4 行 +「更多」 -->
+      <p
+          class="album-brief__text"
+          :class="{'is-collapsed': !briefExpanded}"
+          :style="{fontFamily: descriptionFontFamily}"
+      >{{ albumInfo.description || '作者还没有填写简介' }}</p>
+      <button v-if="briefLong" type="button" class="album-brief__toggle" @click="briefExpanded = !briefExpanded">
+        {{ briefExpanded ? '收起' : '更多' }}
+        <van-icon :name="briefExpanded ? 'arrow-up' : 'arrow-down'"/>
+      </button>
     </section>
-    <section class="album-team">
+    <!-- 创作团队：只有确实配了团队成员才展示，否则和头部作者行完全重复，白占一屏 -->
+    <section v-if="showTeamBlock" class="album-team">
       <p class="album-team__label">创作团队</p>
       <p class="album-team__member">
         <img :src="creatorMember.avatarUrl" alt=""/>
@@ -89,15 +138,21 @@
     <van-floating-panel v-model:height="height" :anchors="anchors">
       <div class="media-container">
         <div class="media-container__header">
-          <button class="album-action album-action--primary">
-            <van-icon name="play"/>
-            <span>{{ latestListenHistory?.mediaTitle ? '继续播放' : '开始播放' }}</span>
+          <!-- 主按钮带"续播到哪一集"：优先当前播放器里的这一集，其次接口里的收听历史，
+               两者都以播放器为准才不会出现"按钮说 A、下面高亮 B" -->
+          <button class="album-action album-action--primary" :disabled="playBusy" @click="playAlbum">
+            <van-icon :name="resumeTitle ? 'play' : 'play'"/>
+            <span class="album-action__label">
+              {{ resumeTitle ? (resumeIsPlaying ? '正在播放' : '继续播放') : '开始播放' }}
+              <em v-if="resumeTitle" class="album-action__sub">{{ resumeTitle }}</em>
+              <em v-else-if="albumInfo.worksCount" class="album-action__sub">共 {{ albumInfo.worksCount }} 集</em>
+            </span>
           </button>
           <button v-if="!isSubscribed"
                   class="album-action album-action--ghost"
                   @click="addSubscription(albumInfo.creatorMemberId,albumInfo.id)">
             <van-icon name="plus"/>
-            <span>免费订阅</span>
+            <span>免费订阅<em v-if="albumInfo.subscriptionCount" class="album-action__sub">{{ formatCount(albumInfo.subscriptionCount) }} 人已订阅</em></span>
           </button>
           <button v-else
                   class="album-action album-action--ghost is-subscribed"
@@ -114,7 +169,9 @@
               <van-tab v-for="(item) in mediaMenus" :key="item.name" :name="item.name">
                 <template #title>
                   <van-icon v-if="item.icon" :name="item.icon"/>
-                  <div v-if="!item.icon"> {{ item.label }}</div>
+                  <span v-else class="tab-title">
+                    {{ item.label }}<em v-if="tabBadge(item.name)" class="tab-title__badge">{{ tabBadge(item.name) }}</em>
+                  </span>
                 </template>
               </van-tab>
             </van-tabs>
@@ -194,6 +251,15 @@ import {useCreatorDetail, type CreatorCard} from "@/api/recruit/creator_api.ts";
 import AlbumPaywallSheet from "@/components/paywall/AlbumPaywallSheet.vue";
 import {useAlbumAccess} from "@/api/creation/charge_api.ts";
 import type {AlbumAccess} from "@/models/charge.ts";
+import {formatCount} from "@/utils/number.ts";
+import {Pages} from "@/router/pages.ts";
+import {useVipStatus} from "@/composables/useVipStatus.ts";
+import {useAudioPlayerStore} from "@/stores/audio_player_store.ts";
+import {
+  useChildrenRecommendAlbums,
+  useMusicRecommendAlbums,
+  usePopularRecommendAlbums
+} from "@/api/recommend/recommend_api.ts";
 
 // 读者端简介字体：按作者选择的字体 key 还原
 const descriptionFontFamily = computed(() => getDescriptionFontFamily(albumInfo.value?.descriptionFont));
@@ -212,6 +278,7 @@ const {
   addSubscription,
   cancelSubscription,
   lastListenHistory,
+  listMediaByAlbum,
   applyCompleted
 } = useAlbumStore();
 const route = useRoute();
@@ -368,7 +435,7 @@ const mediaMenus: MenuItem[] = [
   }
 ];
 
-const currentActivity = ref<string>(route.meta.menu as string ?? "albumVideoList");
+const currentActivity = ref<string>(route.meta.menu as string ?? "albumShowList");
 watch(
     () => route.meta.menu,
     (menu) => {
@@ -396,6 +463,211 @@ const onTabClick = (tab) => {
   });
 }
 const latestListenHistory = ref<MemberListenHistory>(null);
+
+// ---- 继续播放：有收听历史就接着上一集，没有就从第一集起播 ----
+const playBusy = ref(false);
+
+// 播放器当前曲目（全站单例）：它才是"正在播放"的唯一真相，
+// 接口里的收听历史可能落后一拍（历史是节流写库的），所以 UI 一律先看播放器
+const audioPlayer = useAudioPlayerStore();
+const currentTrack = computed(() => {
+  const track = audioPlayer.track;
+  if (!track?.mediaId) return null;
+  return String(track.albumId || '') === albumId.value ? track : null;
+});
+
+/** 主按钮副标题：播放器里正在听这一集的集名 > 历史的集名 > 空（空则显示"共 N 集"） */
+const resumeTitle = computed(() => currentTrack.value?.title || latestListenHistory.value?.mediaTitle || '');
+const resumeIsPlaying = computed(() => !!currentTrack.value && audioPlayer.playing);
+
+/** 声音详情（音频）与作品详情（视频）是两个页面，按媒体类型分流；autoplay 为 true 时详情页装载后自动起播 */
+const detailPathOf = (mediaType: number) => (Number(mediaType) === 0 ? '/sound/soundDetail' : '/sound/audioDetail');
+
+const gotoMediaDetail = (mediaId: string, mediaType: number, creatorMemberId?: string, autoplay = false) => {
+  router.push({
+    path: detailPathOf(mediaType),
+    query: {
+      albumId: albumId.value,
+      mediaId,
+      // 作者 ID 从作品行取，行上没有就回落专辑作者，避免详情页拿不到作者
+      creatorMemberId: creatorMemberId || albumCreatorMemberId.value || albumInfo.value?.creatorMemberId || '',
+      // 主按钮「继续播放/开始播放」跳过去直接起播，不用再点一次播放；列表行点击不传该参数
+      ...(autoplay ? {autoplay: '1'} : {}),
+    },
+  });
+};
+
+/**
+ * 浮动面板主按钮：继续播放 / 开始播放。
+ * 播放器里就是本专辑这一集时优先回它（和下方列表高亮一致），其次用接口历史；
+ * 都没有才去拉第一页：用和节目列表同一套排序（position 降序、再按 id 倒序）取首条，
+ * 保证"开始播放"播的就是列表第一集；先音频后视频，视频专辑才会命中第二条。
+ */
+const playAlbum = async () => {
+  if (playBusy.value) return;
+  const track = currentTrack.value;
+  if (track?.mediaId) {
+    gotoMediaDetail(String(track.mediaId), 1, track.creatorMemberId, true);
+    return;
+  }
+  const history = latestListenHistory.value;
+  if (history?.mediaId) {
+    gotoMediaDetail(String(history.mediaId), Number(history.mediaType ?? 1), history.creatorMemberId, true);
+    return;
+  }
+  playBusy.value = true;
+  try {
+    for (const mediaType of [1, 0]) {
+      const page = await listMediaByAlbum(albumId.value, '0', 20, mediaType);
+      const first = (page?.list || []).slice().sort((a: any, b: any) => {
+        if (a.position !== b.position) return (b.position || 0) - (a.position || 0);
+        return Number(b.id) - Number(a.id);
+      })[0];
+      if (first?.id) {
+        gotoMediaDetail(String(first.id), Number(first.mediaType ?? mediaType), first.creatorMemberId, true);
+        return;
+      }
+    }
+    showToast('这张专辑还没有可播放的内容');
+  } catch (e) {
+    showToast('播放失败，请稍后再试');
+  } finally {
+    playBusy.value = false;
+  }
+};
+
+/** 是否展示「创作团队」整块：没配团队成员时它与头部作者行完全重复 */
+const showTeamBlock = computed(() => !!String(albumInfo.value?.creatorTeamMemberIds || '').trim());
+
+// ---- 榜单名次：没有"专辑榜单名次"字段，就按分类命中真实榜单 + 回查当前专辑位置 ----
+interface RankBoard {
+  key: string;
+  name: string;
+  /** 分类文本是否命中该榜 */
+  match: (text: string) => boolean;
+  load: () => Promise<any>;
+}
+
+/** 顺序即优先级：分类明确的先查，人气榜兜底；最后一个是全站榜，一定能匹配到文本 */
+const RANK_BOARDS: RankBoard[] = [
+  {
+    key: 'music', name: '音乐榜',
+    match: (text) => text.includes('音乐'),
+    load: () => useMusicRecommendAlbums(1, 50),
+  },
+  {
+    key: 'children', name: '儿童榜',
+    match: (text) => /(儿童|亲子|胎教|童话|儿歌)/.test(text),
+    load: () => useChildrenRecommendAlbums(1, 50),
+  },
+  {
+    key: 'popular', name: '今日人气榜',
+    match: () => true,
+    // 人气榜是全站榜，channelId 传空串（接口签名要求 string）
+    load: () => usePopularRecommendAlbums('', 1, 50),
+  },
+];
+
+const albumRank = ref<{boardKey: string; boardName: string; rank: number} | null>(null);
+
+/**
+ * 回查当前专辑在某榜单里的名次。
+ * 只取第一页（50 条）：名次本来就只对"榜上有名"的内容有意义，靠后不展示比编一个名次更诚实。
+ * 单个榜单接口失败不影响下一个，全部失败则整块不展示。
+ */
+const loadAlbumRank = async () => {
+  const text = [
+    albumInfo.value?.categoryLevel1Name,
+    albumInfo.value?.categoryLevel2Name,
+    albumInfo.value?.channelName,
+  ].filter(Boolean).join(' ');
+  for (const board of RANK_BOARDS.filter((b) => b.match(text))) {
+    try {
+      const res = await board.load();
+      const list: any[] = res?.data?.list || [];
+      const idx = list.findIndex((item) => String(item?.id ?? item?.albumId ?? '') === albumId.value);
+      if (idx >= 0) {
+        albumRank.value = {boardKey: board.key, boardName: board.name, rank: idx + 1};
+        return;
+      }
+    } catch (e) {
+      // 该榜单取不到就继续试下一个，名次是锦上添花，不能拖垮详情页
+    }
+  }
+  albumRank.value = null;
+};
+
+/** 点榜单名次进入完整榜单页 */
+const goRankBoard = () => {
+  if (!albumRank.value) return;
+  router.push({path: `/ranking/${albumRank.value.boardKey}`});
+};
+
+// ---- 会员促销条：按真实会员状态给文案，去的是现成的会员卡页 ----
+const {ensure: ensureVipStatus, isVip, tierName, endDateText} = useVipStatus();
+
+/** 一行文案：会员看到到期日（只留月-日省宽度），非会员看到开通理由 */
+const vipTitle = computed(() => {
+  if (isVip.value) {
+    // endDateText 形如 2026-12-31；年份对续费决策无用，窄条里只保留「12-31」
+    const short = endDateText.value ? endDateText.value.slice(5) : '';
+    return short ? `会员至 ${short}` : `${tierName.value}生效中`;
+  }
+  return '开会员，会员专辑免单听';
+});
+const goVipCard = () => router.push({name: Pages.vipCard});
+
+/** 活动入口：都是已经上线的页面，没上线的不挂 */
+const promoActs = [
+  {label: '限时福利', icon: 'gift-o', name: Pages.welfareCenter},
+  {label: '领券中心', icon: 'coupon-o', name: Pages.couponCenter},
+];
+
+/** 分类面包屑：一级 · 二级，后端没透出时整条不展示 */
+const categoryText = computed(() =>
+    [albumInfo.value?.categoryLevel1Name, albumInfo.value?.categoryLevel2Name]
+        .filter((t) => !!t && String(t).trim())
+        .join(' · '),
+);
+
+/**
+ * 专辑标签：运营标签（tagNames，逗号分隔）+ 作品属性值合并去重。
+ * 两个来源都可能为空，空数组时整块不渲染，避免出现一条空白胶囊行。
+ */
+const albumTags = computed(() => {
+  const list: string[] = [];
+  const push = (raw?: string | null) => {
+    String(raw || '')
+        .split(/[,，]/)
+        .map((t) => t.trim())
+        .filter((t) => !!t && !list.includes(t))
+        .forEach((t) => list.push(t));
+  };
+  push(albumInfo.value?.tagNames);
+  (albumInfo.value?.attributeValues || []).forEach((attr: any) => push(attr?.attributeValueName));
+  // 标签最多展示 6 个，多了换行反而压住下面的简介
+  return list.slice(0, 6);
+});
+
+/** 简介是否展开：长文本默认折叠，短简介不需要「更多」 */
+const briefExpanded = ref(false);
+const briefLong = computed(() => String(albumInfo.value?.description || '').length > 90);
+
+/**
+ * Tab 上的次数角标：节目给总集数、评价给评论数，0 不展示（否则每个 tab 都挂个 0 很脏）。
+ * @param name 子路由名
+ */
+const tabBadge = (name: string): string => {
+  if (name === 'albumShowList') {
+    const count = Number(albumInfo.value?.worksCount || 0);
+    return count > 0 ? String(count) : '';
+  }
+  if (name === 'albumCommentList') {
+    const count = Number(albumInfo.value?.commentCount || 0);
+    return count > 0 ? formatCount(count) : '';
+  }
+  return '';
+};
 /** 加载令牌：连续切换专辑时，旧请求的后续状态不得覆盖新专辑 */
 let loadToken = 0;
 
@@ -416,11 +688,12 @@ const loadAlbumDetail = async () => {
   isSubscribed.value = await isSubscribedByMember(currentCreatorId, currentAlbumId);
   creatorMember.value = await queryMemberById(albumInfo.value.creatorMemberId);
   creatorTag.value = await loadCreatorTag(albumInfo.value.creatorMemberId);
-  latestListenHistory.value = await lastListenHistory(currentAlbumId);
-  // 作者身份依赖专辑详情，放在 queryAlbum 之后再判断关注态
+  latestListenHistory.value = await lastListenHistory(currentAlbumId);  // 作者身份依赖专辑详情，放在 queryAlbum 之后再判断关注态
   await loadAuthorFollowState();
   // 作者身份确定后才能判断要不要拉完结审核态（决定「申请完结」入口是否出现）
   await loadFinishAudit();
+  // 榜单名次依赖分类字段，放最后；会员条只读缓存态，不阻塞首屏
+  loadAlbumRank();
 };
 
 // 初始化加载
@@ -430,6 +703,8 @@ onMounted(async () => {
   if (route.meta.menu) {
     currentActivity.value = route.meta.menu as string;
   }
+  // 会员促销条要真实会员状态，失败按非会员展示
+  ensureVipStatus();
   await loadAlbumDetail();
 });
 
@@ -667,14 +942,47 @@ const onMoreAction = async (key: string) => {
   min-height: 100vh;
 }
 
-/* ① 专辑头图区：品牌浅渐变舞台 */
+/* ① 专辑头图区：沉浸式大封面舞台（封面放大模糊做底 + 深色遮罩 + 悬浮顶栏） */
 .album-hero {
-  margin: 0 0 12px;
-  padding: 16px 14px 14px;
-  border-radius: 0 0 20px 20px;
-  background: linear-gradient(165deg, #fff1ec 0%, #fffdfc 62%, #ffffff 100%);
-  box-shadow: 0 8px 22px rgba(120, 45, 25, 0.08);
-  color: #1f2329;
+  position: relative;
+  overflow: hidden;
+  /* 顶栏是 glass 透明态，用负 margin 把舞台顶到页面最上方，让封面从状态栏下一直铺下来 */
+  margin: calc(-1 * var(--header-h, 34px)) 0 12px;
+  padding: calc(var(--header-h, 34px) + 8px) 14px 16px;
+  border-radius: 0 0 26px 26px;
+  color: #fff;
+  background: #22262d;
+
+  /* 封面放大 + 模糊做底：同色系延展，比纯色舞台更有"专辑感" */
+  &__bg {
+    position: absolute;
+    inset: -14%;
+    z-index: 0;
+
+    img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+      filter: blur(26px) saturate(118%);
+      transform: scale(1.08);
+    }
+  }
+
+  /* 遮罩：上浅下深，保证顶部返回箭头和底部白卡过渡都能读清 */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(180deg, rgba(12, 15, 20, 0.34) 0%, rgba(12, 15, 20, 0.55) 46%, rgba(12, 15, 20, 0.82) 100%);
+  }
+
+  // 内容统一压到遮罩之上，背景层不参与布局
+  > *:not(.album-hero__bg) {
+    position: relative;
+    z-index: 2;
+  }
 
   &__top {
     display: flex;
@@ -683,13 +991,13 @@ const onMoreAction = async (key: string) => {
 
   &__cover {
     flex: none;
-    width: 86px;
-    height: 86px;
-    border-radius: 14px;
+    width: 96px;
+    height: 96px;
+    border-radius: 16px;
     overflow: hidden;
-    border: 2px solid #ffffff;
-    background: #f0f2f5;
-    box-shadow: 0 6px 16px rgba(31, 35, 41, 0.16);
+    border: 2px solid rgba(255, 255, 255, 0.86);
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.34);
 
     img {
       width: 100%;
@@ -709,22 +1017,75 @@ const onMoreAction = async (key: string) => {
 
   &__title {
     margin: 0;
-    font-size: 17px;
+    font-size: 18px;
     font-weight: 700;
     line-height: 1.35;
+    color: #fff;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.28);
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
 
+  /* 更新状态 / 总集数 / 榜单名次 / 分类：读者判断"要不要追"的关键信息，做成玻璃胶囊压在标题下 */
+  &__state {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 6px;
+  }
+
+  &__chip {
+    flex: none;
+    max-width: 100%;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    line-height: 17px;
+    font-weight: 600;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+
+    /* 已完结：降透明度弱化，避免和"连载中"的活跃感混在一起 */
+    &.is-done {
+      color: rgba(255, 255, 255, 0.72);
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+
+    &--cat {
+      max-width: 9.2rem;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.86);
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+
+    /* 榜单名次：金色胶囊是"上榜"的荣誉感，可点进完整榜单 */
+    &--rank {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      color: #5a3a00;
+      background: linear-gradient(135deg, #ffe9b0 0%, #ffcb61 100%);
+      border-color: rgba(255, 255, 255, 0.5);
+      cursor: pointer;
+    }
+  }
+
   &__author {
-    margin: 6px 0 0;
+    margin: 7px 0 0;
     display: flex;
     align-items: center;
     gap: 6px;
     font-size: 12.5px;
-    color: #6b7078;
+    color: rgba(255, 255, 255, 0.84);
     min-width: 0;
 
     img {
@@ -733,7 +1094,7 @@ const onMoreAction = async (key: string) => {
       border-radius: 50%;
       flex: none;
       object-fit: cover;
-      background: #f0f2f5;
+      background: rgba(255, 255, 255, 0.2);
     }
 
     // 只作用于昵称本身：按钮里的文字不能继承省略样式
@@ -755,7 +1116,7 @@ const onMoreAction = async (key: string) => {
     padding: 1px 6px;
     font-size: 10.5px;
     line-height: 16px;
-    color: #8a5a00;
+    color: #5a3a00;
     background: linear-gradient(135deg, #fff0c9 0%, #ffe0a1 100%);
     border-radius: 8px;
     overflow: visible;
@@ -763,7 +1124,7 @@ const onMoreAction = async (key: string) => {
     text-overflow: clip;
   }
 
-  // 关注按钮：小号描边胶囊，不抢标题层级
+  // 关注按钮：玻璃描边胶囊，不抢标题层级
   &__follow {
     flex: none;
     display: inline-flex;
@@ -772,10 +1133,10 @@ const onMoreAction = async (key: string) => {
     height: 25px;
     padding: 0 9px;
     margin-left: 4px;
-    border: 1px solid #ffd9cc;
+    border: 1px solid rgba(255, 255, 255, 0.55);
     border-radius: 999px;
-    background: #fff4ef;
-    color: #ee5b3f;
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
     font-size: 12px;
     font-weight: 600;
     line-height: 1;
@@ -797,18 +1158,18 @@ const onMoreAction = async (key: string) => {
 
     // 已关注：弱化为可取消态
     &.is-followed {
-      color: #8a9099;
-      background: #f6f7f9;
-      border-color: #eceef2;
+      color: rgba(255, 255, 255, 0.72);
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.24);
       font-weight: 500;
     }
   }
 
   &__desc {
-    margin: 6px 0 0;
+    margin: 7px 0 0;
     font-size: 12.5px;
     line-height: 1.55;
-    color: #93989f;
+    color: rgba(255, 255, 255, 0.72);
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -827,23 +1188,23 @@ const onMoreAction = async (key: string) => {
       flex-direction: column;
       align-items: center;
       gap: 3px;
-      padding: 8px 2px;
+      padding: 7px 2px;
       border-radius: 10px;
-      // 极淡的品牌色底：和播放区同色系，又不抢标题
-      background: rgba(238, 91, 63, 0.06);
+      background: rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(6px);
     }
 
     b {
       font-size: 15px;
       font-weight: 700;
-      color: #ee5b3f;
+      color: #fff;
       line-height: 1.15;
       font-variant-numeric: tabular-nums;
     }
 
     span {
       font-size: 11px;
-      color: #93989f;
+      color: rgba(255, 255, 255, 0.66);
     }
   }
 
@@ -852,12 +1213,104 @@ const onMoreAction = async (key: string) => {
     flex-wrap: wrap;
     gap: 6px;
     margin-top: 12px;
+  }
 
-    :deep(.van-tag) {
-      font-size: 11px;
-      padding: 2px 8px;
-      border-radius: 6px;
-    }
+  /* 运营标签：半透明白玻璃，比实心 tag 更轻，不抢数据区 */
+  &__tag {
+    max-width: 8rem;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    line-height: 16px;
+    color: rgba(255, 255, 255, 0.9);
+    background: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* ①-1 舞台内的会员促销 + 活动入口：玻璃底、白字、金色 CTA，和头图同属一层，不会被浮起的面板盖住 */
+.album-hero__promo {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.album-hero__vip {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 6px 0 8px;
+  border: 1px solid rgba(255, 230, 184, 0.28);
+  border-radius: 10px;
+  background: linear-gradient(100deg, rgba(255, 230, 184, 0.2) 0%, rgba(255, 230, 184, 0.08) 100%);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease;
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  &-icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    font-size: 14px;
+    color: #ffd77a;
+  }
+
+  &-text {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: #ffe6b8;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &-cta {
+    flex: none;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #ffe9b0 0%, #ffcb61 100%);
+    color: #5a3a00;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 16px;
+  }
+}
+
+.album-hero__act {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  .van-icon {
+    font-size: 12px;
+    color: #ffd77a;
+  }
+
+  &:active {
+    background: rgba(255, 255, 255, 0.24);
   }
 }
 
@@ -968,6 +1421,31 @@ const onMoreAction = async (key: string) => {
     line-height: 1.75;
     color: #4a5058;
     white-space: pre-wrap;
+    /* 长简介先收成 4 行，"更多"再展开，避免把播放区和节目列表顶到屏幕外 */
+    &.is-collapsed {
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+  }
+
+  &__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-top: 6px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    font-size: 12px;
+    color: #ee5b3f;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+
+    .van-icon {
+      font-size: 11px;
+    }
   }
 }
 
@@ -1087,8 +1565,10 @@ const onMoreAction = async (key: string) => {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 38px;
-  padding: 0 10px;
+  min-height: 38px;
+  /* 高度放开：主按钮里要放"继续播放 + 集名"两行 */
+  height: auto;
+  padding: 5px 10px;
   border: none;
   border-radius: 999px;
   font-size: 13.5px;
@@ -1100,6 +1580,34 @@ const onMoreAction = async (key: string) => {
 
   .van-icon {
     font-size: 15px;
+    flex: none;
+  }
+
+  /* 主按钮里的"续播到哪一集"：主文案 + 小字集名上下排，窄屏也能读全 */
+  &__label {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    text-align: left;
+  }
+
+  &__sub {
+    max-width: 100%;
+    margin-top: 2px;
+    font-size: 10.5px;
+    font-style: normal;
+    font-weight: 500;
+    line-height: 1.2;
+    color: rgba(255, 255, 255, 0.86);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* 订阅按钮里的"多少人已订阅"用弱化灰字，不抢按钮文字 */
+  &--ghost &__sub {
+    color: #a08d86;
   }
 
   &:active {
@@ -1127,6 +1635,21 @@ const onMoreAction = async (key: string) => {
 }
 
 // 「更多」操作面板
+/* Tab 上的次数角标：节目/评价带数字，灰底小胶囊，不吃 tab 高度 */
+.tab-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+
+  &__badge {
+    font-size: 10px;
+    font-style: normal;
+    font-weight: 500;
+    line-height: 14px;
+    color: #93989f;
+  }
+}
+
 .album-more-sheet {
   padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
   background: #fff;

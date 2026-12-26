@@ -154,6 +154,13 @@ const router = createRouter({
                         component: () => import("@/views/creation/compose/QuickCompose.vue"),
                         meta: {showTabBar: false},
                     },
+                    // AI 创作工作台（本地大模型：封面生成 / 智能剪辑 / 声音画像）
+                    {
+                        path: '/creative/aiStudio',
+                        name: Pages.aiStudio,
+                        component: () => import("@/views/creation/ai/AiStudio.vue"),
+                        meta: {showTabBar: false},
+                    },
                     // 声音创作（我要录音 / 读短文 / 声音小记）
                     {
                         path: '/creative/voiceCreate',
@@ -450,7 +457,8 @@ const router = createRouter({
                         path: '/album/albumDetail',
                         name: Pages.albumDetail,
                         component: () => import("@/views/album/AlbumDetail.vue"),
-                        redirect: {name: Pages.albumVideoList},
+                        // 专辑默认落在「节目」：绝大多数专辑是音频，先落视频会看到一屏空态
+                        redirect: {name: Pages.albumShowList},
                         children: [
                             {
                                 path: 'albumVideoList',

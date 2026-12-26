@@ -1,7 +1,7 @@
 <template>
   <div class="recycle-bin">
     <!-- 入口统一在创作中心页头，返回就回创作中心，不用再猜用户是从哪个 Tab 进来的 -->
-    <HeaderTop go-back="true" head-title="回收站" go-back-url="/creative/center/myAlbum" variant="light"/>
+    <HeaderTop go-back="true" head-title="回收站" go-back-fallback="/creative/center/myAlbum" variant="light"/>
 
     <div class="recycle-bin__tip">
       <van-icon name="clock-o"/>

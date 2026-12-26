@@ -1,6 +1,6 @@
 <template>
   <div class="manuscript-page" :class="{'is-managing': managing}">
-    <HeaderTop go-back="true" head-title="稿件管理" go-back-url="/member">
+    <HeaderTop go-back="true" head-title="稿件管理" go-back-fallback="/member">
       <template #actions>
         <!-- 管理态：切换批量选择；退出管理态时清空已选，避免残留选中项误删。
              文字按钮走 header-pill，和右侧圆形「+」保持同高同底，否则一高一低很不协调 -->

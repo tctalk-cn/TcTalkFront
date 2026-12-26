@@ -1,6 +1,6 @@
 <template>
   <div class="my-fans">
-    <HeaderTop go-back="true" head-title="我的粉丝" go-back-url="/creative/center/myVideo"/>
+    <HeaderTop go-back="true" head-title="我的粉丝" go-back-fallback="/creative/center/myVideo"/>
     <RelationList mode="fans"/>
   </div>
 </template>

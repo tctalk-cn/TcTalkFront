@@ -119,34 +119,39 @@ interface AiAd {
   desc: string;
   cta: string;
   theme: 'blue' | 'purple' | 'mint';
+  /** 点击后打开的 AI 工作台 Tab */
+  tab: 'cover' | 'clip' | 'voice';
 }
 
-// AI 能力宣传位：内容全部为产品能力介绍，点击给出上线提示
+// AI 能力入口：全部由本机 Ollama + ffmpeg 驱动，点击直达 AI 创作工作台对应 Tab
 const aiAds: AiAd[] = [
   {
-    tag: 'AI 声音克隆',
-    title: '30 秒复刻你的音色',
-    desc: '上传一段样本，批量生成整本有声书，保持同一个人声',
+    tag: 'AI 声音画像',
+    title: '30 秒读懂你的音色',
+    desc: '分析声音样本，生成音色画像与有声书开篇脚本',
     cta: '立即体验',
     theme: 'blue',
+    tab: 'voice',
   },
   {
     tag: 'AI 智能剪辑',
     title: '一句话剪出高潮片段',
-    desc: '自动识别精彩段落，配字幕与背景音乐，1 分钟出片',
+    desc: '自动识别精彩段落，配字幕与背景音乐，一键出片',
     cta: '去看看',
     theme: 'purple',
+    tab: 'clip',
   },
   {
     tag: 'AI 封面生成',
     title: '标题一键变封面',
-    desc: '输入标题生成 4 张风格封面，点击率提升看得见',
+    desc: '输入标题生成 4 张风格封面，可下载或直接发布',
     cta: '免费试用',
     theme: 'mint',
+    tab: 'cover',
   },
 ];
 
-const onAdClick = (ad: AiAd) => showToast(`${ad.tag}即将上线，敬请期待`);
+const onAdClick = (ad: AiAd) => goPage(`/creative/aiStudio?tab=${ad.tab}`);
 </script>
 
 <style scoped lang="scss">

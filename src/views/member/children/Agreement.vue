@@ -1,6 +1,6 @@
 <template>
   <div class="agreement-page">
-    <HeaderTop :head-title="doc.title" go-back="true" :go-back-url="backUrl"/>
+    <HeaderTop :head-title="doc.title" go-back="true" :go-back-fallback="backUrl"/>
 
     <article class="doc">
       <p class="doc__meta">生效日期：{{ doc.effectiveDate }}　|　更新日期：{{ doc.updatedDate }}</p>

@@ -22,7 +22,7 @@
       </div>
     </header>
 
-    <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
+    <van-pull-refresh v-model="refreshing" @refresh="onRefresh" class="discover__refresh">
       <!-- 分类入口：横滑胶囊，区别于首页的六格图标网格；点击进独立分类页，路由只带英文 code -->
       <nav class="discover__chips">
         <button
@@ -255,6 +255,16 @@ onMounted(async () => {
 
   > *:last-child {
     margin-bottom: 0;
+  }
+
+  /* 下拉刷新包裹层：外层 `> *` 的 margin 只作用到这个包裹层自身，内部分区会贴在一起；
+     插槽内容实际落在内部 `.van-pull-refresh__track`，故把纵向 flex 间隙挂到该层，统一各区块节奏，避免逐组件加 margin 叠加 */
+  &__refresh {
+    :deep(.van-pull-refresh__track) {
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+    }
   }
 
   /* 深色氛围头图：区别于首页橙色运营位，承担发现页品牌感 */

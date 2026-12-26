@@ -1,6 +1,6 @@
 <template>
   <div class="my-likes">
-    <HeaderTop go-back="true" head-title="获赞明细" go-back-url="/creative/center/myVideo"/>
+    <HeaderTop go-back="true" head-title="获赞明细" go-back-fallback="/creative/center/myVideo"/>
 
     <!-- 汇总 -->
     <section class="likes-summary">

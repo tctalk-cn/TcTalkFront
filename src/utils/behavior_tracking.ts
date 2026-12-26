@@ -115,8 +115,34 @@ export function trackClick(payload: PlaybackBehaviorPayload) {
   void reportMemberBehavior(enrich(payload)).catch(() => undefined);
 }
 
-/** 元素进入视口一次后上报曝光，并返回清理函数。 */
-export function observeExposure(
+/**
+ * 上报「不感兴趣」：显式强负反馈，召回侧按长窗口硬过滤。
+ * 与播放中途跳过（MEMBER_PLAY_SKIP_EVENT）区分开——那个是隐式短窗口降权，这个是用户主动表态。
+ * 埋点是旁路，失败只影响这次表态能否被记住，不能阻塞列表交互。
+ */
+export function trackDislike(payload: {
+  albumId: string | number;
+  creatorMemberId?: string | number;
+  scene?: string;
+  position?: number;
+}) {
+  const albumId = String(payload.albumId ?? "");
+  if (!albumId) return;
+  // 后端校验：非曝光/点击事件必须带 creatorMemberId，缺了会被判「行为参数不完整」直接丢弃
+  if (!payload.creatorMemberId) {
+    console.warn("trackDislike 缺少 creatorMemberId，后端会拒收这条负反馈", albumId);
+    return;
+  }
+  void reportMemberBehavior(enrich({
+    event: "MEMBER_DISLIKE_EVENT",
+    albumId,
+    creatorMemberId: String(payload.creatorMemberId),
+    scene: payload.scene,
+    position: payload.position,
+  })).catch(() => undefined);
+}
+
+/** 元素进入视口一次后上报曝光，并返回清理函数。 */export function observeExposure(
     element: HTMLElement,
     albumId: string,
     scene: string,

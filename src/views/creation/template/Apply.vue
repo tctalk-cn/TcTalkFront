@@ -1,6 +1,6 @@
 <template>
   <div class="template-apply">
-    <HeaderTop go-back="true" :head-title="isComic ? '漫画模板' : '一键成片'" go-back-url="/creative/center/myTemplate"/>
+    <HeaderTop go-back="true" :head-title="isComic ? '漫画模板' : '一键成片'" go-back-fallback="/creative/center/myTemplate"/>
 
     <van-loading v-if="pageLoading" class="template-apply__loading" vertical>模板加载中…</van-loading>
 

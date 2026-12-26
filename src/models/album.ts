@@ -113,6 +113,12 @@ export interface Album {
     subscriptionCount: number;
 
     /**
+     * 专辑总集数（作品数）。album/query 会返回，老数据可能是 0/undefined，
+     * 前端只在有值时展示「共 N 集」，不自行猜测。
+     */
+    worksCount?: number;
+
+    /**
      * 权限,0-无限制；1-仅自己可见；2-仅好友可见；3-仅指定人群可见
      */
     permissions: number;

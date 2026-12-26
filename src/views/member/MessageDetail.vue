@@ -1,7 +1,7 @@
 <template>
   <div class="msg-detail">
     <!-- 返回回消息中心：详情是从列表点进来的，退到「我的」等于跳过了一层 -->
-    <HeaderTop head-title="消息详情" goBack="true" goBackUrl="/messageCenter" variant="light"/>
+    <HeaderTop head-title="消息详情" goBack="true" goBackFallback="/messageCenter" variant="light"/>
 
     <div v-if="loading" class="msg-detail__state">
       <van-loading size="20" vertical>加载中…</van-loading>

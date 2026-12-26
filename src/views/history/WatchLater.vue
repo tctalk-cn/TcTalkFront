@@ -1,6 +1,6 @@
 <template>
   <div class="watch-later">
-    <HeaderTop go-back="true" head-title="稍后再看" go-back-url="/member">
+    <HeaderTop go-back="true" head-title="稍后再看" go-back-fallback="/member">
       <template #actions>
         <van-icon v-if="visibleRecords.length" name="delete-o" @click="clearAll"/>
       </template>

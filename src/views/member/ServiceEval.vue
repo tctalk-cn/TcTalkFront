@@ -1,6 +1,6 @@
 <template>
   <div class="service-eval">
-    <HeaderTop head-title="服务评价" goBack="true" goBackUrl="/messageCenter" variant="light"/>
+    <HeaderTop head-title="服务评价" goBack="true" goBackFallback="/messageCenter" variant="light"/>
 
     <div v-if="loading" class="service-eval__state">
       <van-loading size="20" vertical>加载中…</van-loading>

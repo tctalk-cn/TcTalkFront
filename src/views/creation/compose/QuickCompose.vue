@@ -1349,7 +1349,9 @@ const onPublish = async () => {
 };
 
 const goBack = () => {
-  if (window.history.length > 1) {
+  // 用 vue-router 记录的上一页判断，而不是 window.history.length：
+  // 后者含浏览器外部历史，新标签直接打开时也会 >1，back() 会退出应用到空白页
+  if (window.history.state?.back) {
     router.back();
     return;
   }

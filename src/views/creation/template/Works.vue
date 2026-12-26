@@ -1,6 +1,6 @@
 <template>
   <div class="template-works">
-    <HeaderTop go-back="true" head-title="我的成片" go-back-url="/creative/center/myTemplate"/>
+    <HeaderTop go-back="true" head-title="我的成片" go-back-fallback="/creative/center/myTemplate"/>
 
     <div class="works-filter">
       <button

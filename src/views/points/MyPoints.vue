@@ -1,6 +1,7 @@
 <template>
   <div class="my-points">
-    <HeaderTop go-back="true" head-title="我的积分" go-back-url="/member"/>
+    <!-- 「我的」和「限时福利」两个入口都会进这里：返回回真实来源，深链直开才回「我的」 -->
+    <HeaderTop go-back="true" head-title="我的积分" go-back-fallback="/member"/>
 
     <!-- 积分卡 -->
     <section class="points-hero">

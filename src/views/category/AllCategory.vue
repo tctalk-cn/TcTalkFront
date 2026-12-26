@@ -1,9 +1,13 @@
 <template>
-  <div class="all-category">
+  <div
+    class="all-category"
+    :style="{ '--channel-color': channelTheme.color, '--channel-tint': channelTheme.tint }"
+  >
     <!-- 全部分类页从分类页/频道宫格多入口进入：有来源就 back()，只在深链打开时兜底回首页推荐 -->
     <HeaderTop
         go-back="true"
-        variant="light"
+        variant="brand"
+        accent="#ee5b3f"
         head-title="全部分类"
         go-back-fallback="/home/recommend"
     />
@@ -65,6 +69,16 @@ const channelId = computed(() => {
   return /^[1-9]\d*$/.test(raw) ? raw : '';
 });
 
+/**
+ * 分类页主题色统一走全站品牌橙系：不再按频道渲染冷色（如小说频道的紫），
+ * 避免与全站橙红品牌色脱节。优先跟随个性装扮写入的 dress 品牌变量，兜底默认珊瑚橙。
+ * tint 为选中项/按压态的浅橙底。
+ */
+const channelTheme = computed(() => ({
+  color: 'var(--van-primary-color, #ee5b3f)',
+  tint: '#ffefe7',
+}));
+
 const tree = ref<CategoryWithChildrenItem[]>([]);
 const loading = ref(false);
 const activeL1Id = ref('');
@@ -116,6 +130,8 @@ onMounted(loadTree);
   display: flex;
   flex-direction: column;
   height: 100%;
+  /* 全站列表浅灰底，让右侧白卡片自然浮起，避免白一片贴边 */
+  background: #f5f6f8;
 
   &__body {
     display: flex;
@@ -123,44 +139,34 @@ onMounted(loadTree);
     min-height: 0;
   }
 
-  /* 左侧树：窄列竖滚，当前选中项橙色竖条 + 浅橙底 */
+  /* 左侧一级分类：透明底竖列，选中项用频道浅 tint 块 + 主题色字，不再用白块加硬竖条 */
   &__tree {
-    flex: 0 0 5.2rem;
+    flex: 0 0 5.6rem;
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
+    gap: 0.4rem;
     overflow-y: auto;
-    padding: 0.5rem 0.35rem;
-    background: #f5f6f8;
+    padding: 0.7rem 0.4rem;
 
     &-item {
-      position: relative;
-      padding: 0.6rem 0.3rem;
+      padding: 0.72rem 0.3rem;
       border: 0;
-      border-radius: 0.5rem;
+      border-radius: 0.6rem;
       background: transparent;
-      color: #4a5563;
-      font-size: 0.72rem;
+      color: #4e5461;
+      font-size: 0.75rem;
       line-height: 1.3;
       text-align: center;
       cursor: pointer;
 
       &.is-active {
-        background: #fff;
-        color: #ff7a45;
+        background: var(--channel-tint);
+        color: var(--channel-color);
         font-weight: 600;
+      }
 
-        &::before {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: 50%;
-          transform: translateY(-50%);
-          width: 0.18rem;
-          height: 1rem;
-          border-radius: 0.2rem;
-          background: #ff7a45;
-        }
+      &:active {
+        opacity: 0.85;
       }
     }
   }
@@ -169,49 +175,50 @@ onMounted(loadTree);
   &__panel {
     flex: 1;
     min-width: 0;
-    padding: 0.6rem 0.6rem 1rem;
+    padding: 0.7rem 0.7rem 1.2rem;
     overflow-y: auto;
   }
 
   &__group-title {
-    margin: 0 0.1rem 0.5rem;
-    font-size: 0.78rem;
+    margin: 0.15rem 0.2rem 0.6rem;
+    font-size: 0.82rem;
     font-weight: 700;
-    color: #8d97a6;
+    color: #2c3138;
   }
 
   &__grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.5rem;
+    gap: 0.6rem;
   }
 
   &__cell {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
-    padding: 0.6rem 0.6rem;
-    border: 1px solid #f0f1f4;
-    border-radius: 0.6rem;
+    gap: 0.28rem;
+    padding: 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--channel-color) 10%, #fff);
+    border-radius: 0.8rem;
     background: #fff;
+    box-shadow: 0 2px 10px rgba(17, 35, 60, 0.06);
     text-align: left;
     cursor: pointer;
 
     &:active {
-      background: #f7f8fa;
+      background: var(--channel-tint);
     }
   }
 
   &__cell-name {
-    font-size: 0.78rem;
+    font-size: 0.8rem;
     font-weight: 600;
-    color: #212121;
+    color: #1f2329;
   }
 
   &__cell-tags {
-    font-size: 0.6rem;
-    color: #8d97a6;
-    line-height: 1.4;
+    font-size: 0.62rem;
+    color: #7b828e;
+    line-height: 1.5;
   }
 }
 </style>

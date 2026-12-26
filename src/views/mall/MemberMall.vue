@@ -1,6 +1,7 @@
 <template>
   <div class="member-mall">
-    <HeaderTop go-back="true" head-title="会员购中心" go-back-url="/member"/>
+    <!-- 多入口页（我的 / 限时福利等）：返回回真实来源，深链直开才回「我的」 -->
+    <HeaderTop go-back="true" head-title="会员购中心" go-back-fallback="/member"/>
 
     <div class="scroll-content">
       <!-- 会员购头图：只做氛围，不放运营位，避免首屏把书单挤到折叠线以下 -->

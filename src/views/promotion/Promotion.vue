@@ -1,6 +1,6 @@
 <template>
   <div class="promotion-page">
-    <HeaderTop go-back="true" head-title="必火推广" go-back-url="/member"/>
+    <HeaderTop go-back="true" head-title="必火推广" go-back-fallback="/member"/>
     <div class="promotion-page__body">
       <!-- 顶部推广概览 -->
       <section class="promo-hero">

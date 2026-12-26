@@ -1,6 +1,6 @@
 <template>
   <div class="benefit-albums">
-    <HeaderTop go-back="true" head-title="会员免费听" go-back-url="/benefit"/>
+    <HeaderTop go-back="true" head-title="会员免费听" go-back-fallback="/benefit"/>
 
     <!-- 统计条：先把"到底多少部"说清楚，数字来自后台实时聚合，不是套餐里的手填文案 -->
     <section class="summary">

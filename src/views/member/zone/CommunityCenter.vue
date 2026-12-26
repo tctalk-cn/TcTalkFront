@@ -1,6 +1,6 @@
 <template>
   <div class="community">
-    <HeaderTop go-back="true" head-title="社区中心" go-back-url="/member"/>
+    <HeaderTop go-back="true" head-title="社区中心" go-back-fallback="/member"/>
 
     <!-- 概览：网点/活动/动态数量都来自后台真实数据 -->
     <section class="hero">

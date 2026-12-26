@@ -33,7 +33,7 @@ export async function useCreateRewardOrder(params: CreateRewardOrderParams) {
     }>("/oms_api/order/reward/create", params);
 }
 
-/** 一条打赏记录（只含已支付成功的流水） */
+/** 一条打赏记录（仅作品作者本人可见；后端对非作者不下发任何记录） */
 export interface RewardRecord {
     /** 打赏人会员ID */
     memberId?: string | number;
@@ -42,8 +42,7 @@ export interface RewardRecord {
     /** 打赏人 UID（跳转主页用） */
     uid?: string;
     /**
-     * 打赏金额（元）。仅"我自己打赏的那笔"和"作者看自己作品"时才有值，
-     * 其他人的金额后端不下发，为 null —— 别人的消费金额不属于公开信息
+     * 打赏金额（元）。仅作者视角返回真实金额；非作者后端不下发记录。
      */
     amount?: string | number | null;
     /** 是否是我打赏的那一笔 */
@@ -55,8 +54,8 @@ export interface RewardRecord {
 /**
  * 声音详情页「打赏记录」：按专辑/声音查已支付成功的打赏流水。
  *
+ * 可见性：作者私有，仅作品作者本人可见；其他登录用户、游客、打赏人本人均不下发。
  * mediaId 为空时按专辑维度汇总；两者都为空后端返回空列表（不做全站榜单）。
- * totalAmount 只对作者返回，普通用户为 null。
  */
 export async function useRewardRecords(params: { albumId?: string | number; mediaId?: string | number; limit?: number }) {
     const query = new URLSearchParams();

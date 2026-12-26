@@ -1,6 +1,6 @@
 <template>
   <div class="member-card">
-    <HeaderTop head-title="名片" go-back="true" go-back-url="/member"></HeaderTop>
+    <HeaderTop head-title="名片" go-back="true" go-back-fallback="/member"></HeaderTop>
 
     <section v-if="loading" class="card card--state">
       <van-loading size="22">名片加载中…</van-loading>

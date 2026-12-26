@@ -1,6 +1,7 @@
 <template>
   <div class="pay-result-page">
-    <!-- 顶部 NavBar -->
+    <!-- 支付结果页是本项目的"流程终点页"，这里必须用固定落地页而不是 go-back-fallback：
+         上一页通常是确认订单页/收银台，退回去会让用户重复下单 -->
     <HeaderTop go-back="true"  head-title="支付结果" go-back-url="/orderCenter/orders">
     </HeaderTop>
     <div class="content">

@@ -1,5 +1,5 @@
 import http from "@/utils/http.ts";
-import {CsMessage, CsSession, CustomerSessionDetail, EnterSessionParams} from "@/models/customer.ts";
+import {CsMessage, CsSession, CustomerSessionDetail, EnterSessionParams, FaqItem, FeedbackItem} from "@/models/customer.ts";
 
 /**
  * 进入客服会话
@@ -121,4 +121,58 @@ export async function useSubmitSessionEval(params: {
             comment?: string;
         }
     }>("/customer_api/customer/session/eval", params);
+}
+
+/**
+ * 热门问题（offset 用于「换一换」翻页）
+ */
+export async function useFaqHot(offset = 0, limit = 5) {
+    return await http.get<{ code: string, message: string, data: FaqItem[] }>(
+        "/customer_api/customer/faq/hot", {offset, limit});
+}
+
+/**
+ * 关键词联想/搜索
+ */
+export async function useFaqSearch(keyword: string, limit = 10) {
+    return await http.get<{ code: string, message: string, data: FaqItem[] }>(
+        "/customer_api/customer/faq/search", {keyword, limit});
+}
+
+/**
+ * 相关问题
+ */
+export async function useFaqRelated(id: number, limit = 5) {
+    return await http.get<{ code: string, message: string, data: FaqItem[] }>(
+        `/customer_api/customer/faq/${id}/related`, {limit});
+}
+
+/**
+ * 记录一次前台 FAQ 点击，参与热门排序
+ */
+export async function useFaqClick(id: number) {
+    return await http.post<{ code: string, message: string, data: boolean }>(
+        `/customer_api/customer/faq/${id}/click`);
+}
+
+/**
+ * 提交意见反馈
+ */
+export async function useSubmitFeedback(params: {
+    type?: string;
+    content: string;
+    contact?: string;
+    images?: string[];
+    sessionId?: number;
+}) {
+    return await http.post<{ code: string, message: string, data: FeedbackItem }>(
+        "/customer_api/customer/feedback", params);
+}
+
+/**
+ * 我的反馈列表
+ */
+export async function useMyFeedback(beginId?: string, limit = 20) {
+    return await http.get<{ code: string, message: string, data: FeedbackItem[] }>(
+        "/customer_api/customer/feedback/my", {beginId, limit});
 }

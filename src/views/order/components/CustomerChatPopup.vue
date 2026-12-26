@@ -38,6 +38,9 @@
             <span class="dot" :class="connectionClass"></span>
             {{ headerStatus }}
           </p>
+          <p v-if="detail?.humanWorkText" class="chat-header__worktime" :class="{ 'chat-header__worktime--off': detail.humanOnline === false }">
+            {{ detail.humanOnline === false ? '当前非服务时段，可留言' : '服务时间' }} {{ detail.humanWorkText }}
+          </p>
         </div>
         <div class="chat-header__actions">
           <span v-if="aiMode" class="text-btn text-btn--human" @click="requestHuman">转人工</span>
@@ -84,8 +87,20 @@
       <div ref="messageListRef" class="message-list" @scroll.passive="onListScroll">
         <div ref="messageListBodyRef" class="message-list__body">
         <div v-if="loading" class="list-tip">正在接入客服…</div>
-        <div v-else-if="!messages.length" class="list-tip">
-          {{ contextMeta.emptyTip }}
+        <div v-else-if="!messages.length" class="welcome-panel">
+          <p class="welcome-title">您好，{{ session?.memberNickname || '会员' }}，{{ contextMeta.aiName }}为您服务</p>
+          <p class="welcome-sub">{{ contextMeta.emptyTip }}</p>
+          <template v-if="hotFaq.length">
+            <p class="welcome-label">热门问题 <span class="welcome-refresh" @click="refreshHotFaq">换一换</span></p>
+            <div class="welcome-faqs">
+              <span
+                  v-for="faq in hotFaq"
+                  :key="faq.id"
+                  class="welcome-faq"
+                  @click="onFaqQuestion(faq)"
+              >{{ faq.question }}</span>
+            </div>
+          </template>
         </div>
 
         <template v-for="(message, index) in messages" :key="messageKey(message, index)">
@@ -180,7 +195,27 @@
                 fit="cover"
                 @click="previewImage(message.content)"
             />
-            <div v-else class="bubble bubble--agent" :class="{ 'bubble--streaming': message.streaming }" v-html="renderMessage(message)"></div>
+            <div
+                v-else
+                class="bubble bubble--agent"
+                :class="{ 'bubble--streaming': message.streaming, 'bubble--folded': !message.streaming && isFolded(message) }"
+                v-html="renderMessage(message)"
+            ></div>
+            <!-- 长文折叠：回答超长时默认折叠为数行，点「查看全部/收起」切换，流式打字过程中不打断 -->
+            <div
+                v-if="!message.streaming && isLongMessage(message)"
+                class="bubble-fold"
+                @click="toggleFold(message)"
+            >{{ isFolded(message) ? '查看全部' : '收起' }}</div>
+            <!-- 相关问题：点选直接作为一句话继续咨询 -->
+            <div v-if="relatedMap[Number(message.id)]?.length" class="related-questions">
+              <span
+                  v-for="faq in relatedMap[Number(message.id)]"
+                  :key="faq.id"
+                  class="related-item"
+                  @click="onFaqQuestion(faq)"
+              >{{ faq.question }}</span>
+            </div>
           </div>
 
           <!-- 我的消息 -->
@@ -247,6 +282,22 @@
           <span class="text-btn" @click="reopenSession">重新发起</span>
         </div>
         <template v-else>
+          <!-- 输入联想：按关键词下拉命中知识库问题，点选直接发送 -->
+          <div v-if="suggestions.length" class="suggest-panel">
+            <div v-for="faq in suggestions" :key="faq.id" class="suggest-item" @click="pickSuggestion(faq)">
+              <van-icon name="search" class="suggest-icon"/>
+              <span class="suggest-text">{{ faq.question }}</span>
+            </div>
+          </div>
+          <!-- 输入区上方推荐问题条：仅在输入框为空、且还没主动发过消息时展示；开始打字或发过消息后自然收起，不持续打扰 -->
+          <div v-if="footerQuickList.length && !draft.trim() && !hasSent" class="footer-quick">
+            <span
+                v-for="(item, idx) in footerQuickList"
+                :key="idx"
+                class="footer-quick__item"
+                @click="sendQuickReply(item)"
+            >{{ item }}</span>
+          </div>
           <!-- 表情面板 -->
           <div v-if="emojiVisible" class="emoji-panel">
             <span
@@ -274,6 +325,7 @@
                 placeholder="请输入咨询内容，客服会尽快回复…"
                 :disabled="loading"
                 @keydown.enter.exact.prevent="sendMessage"
+                @input="onDraftInput"
                 @blur="rememberCursor"
             />
             <van-icon
@@ -335,11 +387,15 @@ import { useUploadChatImage } from '@/api/member/member_api.ts'
 import {
   useCloseCustomerSession,
   useEnterCustomerSession,
+  useFaqClick,
+  useFaqHot,
+  useFaqRelated,
+  useFaqSearch,
   useLoadCustomerMessages,
   useRequestHumanAgent,
   useSendCustomerMessage,
 } from '@/api/customer/customer_api.ts'
-import type { CsMessage, CsSession, CustomerSessionDetail } from '@/models/customer.ts'
+import type { CsMessage, CsSession, CustomerSessionDetail, FaqItem } from '@/models/customer.ts'
 import { CustomerWsClient, type CustomerWsStatus } from '@/utils/customer_ws.ts'
 import CustomerOrderCard from '@/views/order/components/CustomerOrderCard.vue'
 import CustomerAlbumCard from '@/views/order/components/CustomerAlbumCard.vue'
@@ -359,6 +415,8 @@ const props = defineProps<{
   payAmount?: string
   /** 进线来源：order_detail 订单 / album_detail 专辑详情 / album_play 专辑播放页 */
   entrySource?: string
+  /** 发送消息拿到回执后是否自动收起弹窗：默认关闭；仅单轮即走入口显式开启，多轮咨询场景不要传，避免打断连续对话 */
+  closeOnSend?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -374,6 +432,12 @@ const messages = ref<CsMessage[]>([])
 const draft = ref('')
 const loading = ref(false)
 const sending = ref(false)
+/** 会话内是否已主动发出过消息：发出后输入区推荐条不再常驻，避免持续打扰 */
+const hasSent = ref(false)
+/** 等待回执后自动关闭弹窗的那条本地消息 clientMsgId；空表示本次发送不触发自动关闭 */
+let pendingCloseMsgId: string | undefined
+/** 自动关闭弹窗定时器，组件销毁/手动关闭时清理 */
+let closeOnSendTimer: number | undefined
 const wsStatus = ref<CustomerWsStatus>('CONNECTING')
 const typingTip = ref('')
 const messageListRef = ref<HTMLElement | null>(null)
@@ -391,6 +455,23 @@ const cameraInputRef = ref<HTMLInputElement | null>(null)
 /** 上传中：避免连点重复上传、重复发图 */
 const imageUploading = ref(false)
 
+/** 热门问题（进会话首屏与输入区上方推荐条共用） */
+const hotFaq = ref<FaqItem[]>([])
+/** 热门问题翻页游标，供「换一换」翻下一批 */
+const faqOffset = ref(0)
+/** 输入联想下拉命中的问题 */
+const suggestions = ref<FaqItem[]>([])
+/** 每条 AI 回答下挂的相关问题：key=messageId */
+const relatedMap = ref<Record<number, FaqItem[]>>({})
+/** 长文折叠状态：key=messageId，true=已折叠；未记录时默认折叠 */
+const foldedMap = ref<Record<string, boolean>>({})
+/** 纯文本超过该字数视为长文，默认折叠为数行 */
+const FOLD_TEXT_LENGTH = 160
+/** 输入联想防抖定时器 */
+let suggestTimer: number | undefined
+/** 联想输入防抖时长，避免每敲一个字都打一次搜索 */
+const SUGGEST_DEBOUNCE = 200
+
 /** 图片体积上限（与后端 /member/uploadImage 的 5MB 校验对齐） */
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024
 /** 压缩后的长边像素：手机原图 4000px 上传又慢又占存储，1600 足够客服看清订单号 */
@@ -407,11 +488,17 @@ const BOTTOM_THRESHOLD = 80
 /** 人工排队时，用户发言后多久没有任何回复就抛兜底话术 */
 const FALLBACK_DELAY = 8000
 
+/** AI 托管下机器人迟迟未回复时的等待安抚：正常秒回，超过该时长且无“正在输入/流式输出”再安抚 */
+const AI_FALLBACK_DELAY = 12000
+
 /** 排队中的第一句通用提示（进入会话时立刻给出，避免面对空白） */
 const QUEUE_TIP = '已为您接入人工客服排队，客服接入后会尽快回复，可先描述您遇到的问题～'
 
 /** 客服迟迟未响应时的兜底话术 */
 const FALLBACK_TIP = '客服当前接待较多，正在为您加急接入，您的消息已送达。补充订单号或售后单号可以让客服更快定位问题。'
+
+/** AI 正在理解、暂时未回复时的安抚话术 */
+const AI_WAITING_TIP = 'AI 正在理解您的问题，请稍候片刻～如仍未回复，可把订单号或售后单号补充完整后再次发送。'
 
 /** 兜底提示附带的常见问题，点击即发送 */
 const QUICK_REPLIES = ['退款什么时候能到账？', '帮我催一下退款进度', '怎么修改收货地址？']
@@ -534,6 +621,11 @@ const sessionClosed = computed(() => session.value?.status === 2)
 const canClose = computed(() => !!session.value && session.value.status !== 2)
 /** AI 托管中：头部展示机器人身份，并允许一键转人工 */
 const aiMode = computed(() => Number(session.value?.aiMode) === 1 && !sessionClosed.value)
+/**
+ * AI 兜底待跟进：明确转人工但坐席忙碌/离线，会话仍由 AI 继续应答，
+ * 诉求已落工单，坐席上线后跟进（后端 handoff_pending=1）。
+ */
+const handoffPending = computed(() => Number(session.value?.handoffPending) === 1 && !sessionClosed.value)
 
 /**
  * 进线语境：与后端「entrySource → 技能」的映射保持一致。
@@ -609,6 +701,13 @@ const chatContext = computed<ChatContextCode>(() => {
 })
 const contextMeta = computed(() => CONTEXT_META[chatContext.value])
 const activeQuickReplies = computed(() => contextMeta.value.quickReplies)
+/** 输入区推荐条：优先后端热门问题，无数据回退语境内置快捷问题 */
+const footerQuickList = computed(() => {
+  if (hotFaq.value.length) {
+    return hotFaq.value.map((faq) => faq.question)
+  }
+  return activeQuickReplies.value
+})
 const agentAvatar = computed(() => session.value?.agentAvatar || '')
 
 /**
@@ -641,10 +740,23 @@ const headerStatus = computed(() => {
   }
   switch (wsStatus.value) {
     case 'AUTHED':
+      if (handoffPending.value) {
+        // 兜底待跟进：坐席忙碌/离线，诉求已记录，AI 继续应答，上线后跟进
+        const pos = detail.value?.queuePosition
+        const base = '客服忙碌或暂不在线，已为您记录诉求，客服上线后跟进'
+        return pos && pos > 1 ? `${base}，排队第 ${pos} 位；AI 先为您解答` : `${base}；AI 先为您解答`
+      }
       if (aiMode.value) {
         return 'AI 正在为您服务，需要人工可点「转人工」'
       }
-      return session.value?.agentId && session.value.agentId !== '0' ? '在线，正在为您服务' : '排队中，客服稍后接入'
+      if (session.value?.agentId && session.value.agentId !== '0') {
+        return '在线，正在为您服务'
+      }
+      const pos = detail.value?.queuePosition
+      if (pos && pos > 1) {
+        return `排队中，前面还有 ${pos - 1} 位客服接待`
+      }
+      return '排队中，客服稍后接入'
     case 'RECONNECTING':
       return '网络不稳定，正在重连…'
     case 'CONNECTED':
@@ -731,7 +843,14 @@ function applyDetail(data: CustomerSessionDetail) {
   detail.value = data
   session.value = data.session
   messages.value = data.messages || []
+  // 复用进行中会话时，历史里已有会员消息即视为已发起过对话，推荐条不再常驻
+  hasSent.value = messages.value.some((item) => item.senderType === 'MEMBER')
   emit('session-updated', data.session)
+  // 首屏热门问题
+  void loadHotFaq()
+  messages.value.forEach((message) => {
+    void ensureRelated(message)
+  })
   notifyNewContent()
 }
 
@@ -825,6 +944,11 @@ function onIncomingMessage(message?: CsMessage) {
     if (localIndex > -1) {
       messages.value.splice(localIndex, 1, {...message})
       notifyNewContent()
+      // 服务端 MESSAGE 回执同样视为发送落库，触发发送后自动关闭
+      if (pendingCloseMsgId === message.clientMsgId) {
+        pendingCloseMsgId = undefined
+        scheduleAutoClose()
+      }
       return
     }
   }
@@ -836,6 +960,7 @@ function onIncomingMessage(message?: CsMessage) {
   if (message.senderType === 'AGENT') {
     // 客服已回复：撤掉兜底计时，下次用户发言再重新计时
     clearFallbackTimer()
+    void ensureRelated(message)
   }
   notifyNewContent()
 }
@@ -854,6 +979,7 @@ function onStreamDelta(data?: { streamId?: string, delta?: string, done?: boolea
   const index = messages.value.findIndex((item) => item.clientMsgId === streamId)
   // abort：本轮作废（意图改写 / 护栏拦截 / 转人工），把半截气泡抹掉
   if (data?.abort) {
+    clearFallbackTimer()
     if (index > -1) {
       messages.value.splice(index, 1)
       notifyNewContent()
@@ -867,6 +993,8 @@ function onStreamDelta(data?: { streamId?: string, delta?: string, done?: boolea
     }
     if (data?.done) {
       current.streaming = false
+      // 流式已收尾：撤掉等待兜底，正式消息回执到达前不再误弹安抚
+      clearFallbackTimer()
     }
   } else if (data?.delta) {
     messages.value.push({
@@ -894,6 +1022,30 @@ function applyAck(data?: { clientMsgId?: string, message?: CsMessage }) {
   if (index > -1) {
     messages.value.splice(index, 1, {...data.message})
   }
+  // 该条正是等待回执后要自动关闭的消息：回执已确认落库，延迟收起弹窗
+  if (pendingCloseMsgId === data.clientMsgId) {
+    pendingCloseMsgId = undefined
+    scheduleAutoClose()
+  }
+}
+
+/**
+ * 发送成功后自动收起弹窗。
+ * <p>
+ * 仅 closeOnSend 开启的入口生效；延迟一小段时间让气泡与回执渲染完，再通知父级关闭，
+ * 会话本身不结束，下次从订单页进来仍可继续聊。
+ */
+function scheduleAutoClose() {
+  if (!props.closeOnSend) {
+    return
+  }
+  if (closeOnSendTimer) {
+    clearTimeout(closeOnSendTimer)
+  }
+  closeOnSendTimer = window.setTimeout(() => {
+    closeOnSendTimer = undefined
+    emit('update:show', false)
+  }, 500)
 }
 
 function updateSession(next?: CsSession) {
@@ -907,12 +1059,13 @@ function updateSession(next?: CsSession) {
   if (wasAi && !isAi) {
     showToast('已为您转接人工客服，客服接入后会第一时间回复')
   }
-  if (isManualMode()) {
+  if (sessionClosed.value) {
+    // 会话已结束：撤掉兜底计时，避免多余的等待提示
+    clearFallbackTimer()
+  } else {
+    // 排队人工才补排队提示；AI 托管与人工等待统一走兜底计时
     pushQueueTipIfNeeded()
     scheduleFallback()
-  } else {
-    // AI 托管中或会话已结束：撤掉兜底计时，避免多余的排队提示
-    clearFallbackTimer()
   }
   emit('session-updated', next)
 }
@@ -968,25 +1121,48 @@ function clearFallbackTimer() {
 }
 
 /**
- * 人工排队时启动兜底计时：到点仍无客服回复就抛通用话术 + 常见问题
+ * 当前是否仍在等待回复：会话未结束、最后一条是会员消息、且没有回复在途（正在输入 / AI 流式输出）。
+ * AI 托管与人工排队、离线忙碌都纳入兜底覆盖。
+ */
+function waitingForReply() {
+  if (sessionClosed.value) {
+    return false
+  }
+  // 对方正在输入或 AI 正在逐条输出，不打扰
+  if (typingTip.value) {
+    return false
+  }
+  if (messages.value.some((m) => m.senderType === 'AGENT' && m.streaming)) {
+    return false
+  }
+  const last = [...messages.value].reverse().find((item) => !item.local)
+  return !!last && last.senderType === 'MEMBER'
+}
+
+/**
+ * 等待回复超时兜底：到点仍无回复就抛一句安抚 + 常见问题。
+ * AI 托管用 AI 等待话术（12s）；人工排队 / 离线忙碌用加急接入话术（8s）；人工已接入暂未回复用一般等待话术。
+ * 只提醒一次：再次发消息会重新计时；收到回复即撤掉兜底计时。
  */
 function scheduleFallback() {
   clearFallbackTimer()
-  if (!isManualMode()) {
+  if (!waitingForReply()) {
     return
   }
-  // 只有“用户刚说完、客服还没吭声”才需要兜底
-  const last = [...messages.value].reverse().find((item) => !item.local)
-  if (!last || last.senderType !== 'MEMBER') {
-    return
-  }
+  const delay = aiMode.value ? AI_FALLBACK_DELAY : FALLBACK_DELAY
   fallbackTimer = window.setTimeout(() => {
     fallbackTimer = undefined
-    if (!isManualMode()) {
+    if (!waitingForReply()) {
       return
     }
-    pushLocalTip(isAgentPending() ? FALLBACK_TIP : WAITING_TIP, activeQuickReplies.value)
-  }, FALLBACK_DELAY)
+    let tip = WAITING_TIP
+    if (aiMode.value) {
+      tip = AI_WAITING_TIP
+    } else if (isAgentPending() || handoffPending.value) {
+      tip = FALLBACK_TIP
+    }
+    pushLocalTip(tip, activeQuickReplies.value)
+  }, delay)
 }
 
 /** 排队中且没有人工/接入类提示时，进入会话就给一句通用说明 */
@@ -1003,13 +1179,109 @@ function pushQueueTipIfNeeded() {
   scheduleFallback()
 }
 
-function sendQuickReply(text: string) {
+/**
+ * 把推荐/联想问题填入输入框供用户再编辑，不直接发送。
+ * 后台带出的提示词不是必须接受的答案，用户可改可删；填完聚焦输入框方便继续输入。
+ */
+function fillDraft(text: string) {
   if (sessionClosed.value) {
     showToast('会话已结束，请重新发起')
     return
   }
   draft.value = text
-  void sendMessage()
+  // 填入候选后收起联想下拉，避免遮挡后续输入
+  suggestions.value = []
+  nextTick(() => {
+    const target = textareaEl()
+    if (target) {
+      target.focus()
+      target.setSelectionRange(text.length, text.length)
+    }
+  })
+}
+
+/** 点击消息下快捷问题：填入输入框待编辑，不自动发送 */
+function sendQuickReply(text: string) {
+  fillDraft(text)
+}
+
+/**
+ * 拉取热门问题作为首屏欢迎区与输入区推荐条；后端无数据时静默回退到语境内置快捷问题
+ */
+async function loadHotFaq() {
+  try {
+    const res = await useFaqHot(faqOffset.value, 5)
+    if (String(res?.code) === '200' && Array.isArray(res.data)) {
+      hotFaq.value = res.data
+    }
+  } catch (e) {
+    // 热门问题属于增强能力，拉取失败不阻塞对话
+    console.debug('热门问题加载失败', e)
+  }
+}
+
+/** 换一换：翻到下一批热门问题，到底了回到第一页 */
+async function refreshHotFaq() {
+  faqOffset.value += 5
+  try {
+    const res = await useFaqHot(faqOffset.value, 5)
+    if (String(res?.code) === '200' && Array.isArray(res.data) && res.data.length) {
+      hotFaq.value = res.data
+    } else {
+      // 已到末批：回到第一页
+      faqOffset.value = 0
+      await loadHotFaq()
+    }
+  } catch (e) {
+    faqOffset.value = 0
+    console.debug('热门问题换一批失败', e)
+  }
+}
+
+/**
+ * 输入框内容变化：防抖后做关键词联想，无命中则收起下拉
+ */
+function onDraftInput() {
+  window.clearTimeout(suggestTimer)
+  const keyword = draft.value.trim()
+  if (!keyword) {
+    suggestions.value = []
+    return
+  }
+  suggestTimer = window.setTimeout(async () => {
+    try {
+      const res = await useFaqSearch(keyword, 8)
+      suggestions.value = String(res?.code) === '200' && Array.isArray(res.data) ? res.data : []
+    } catch (e) {
+      suggestions.value = []
+    }
+  }, SUGGEST_DEBOUNCE)
+}
+
+/** 点选联想问题：填入输入框待编辑，不自动发送 */
+function pickSuggestion(faq: FaqItem) {
+  fillDraft(faq.question)
+  void useFaqClick(faq.id).catch(() => undefined)
+}
+
+/** 首条 AI 回答拉取相关问题并缓存，避免每次渲染重复请求 */
+async function ensureRelated(message: CsMessage) {
+  const id = Number(message.id)
+  if (!id || relatedMap.value[id] || !isAiMessage(message)) {
+    return
+  }
+  try {
+    const res = await useFaqRelated(id, 4)
+    relatedMap.value[id] = String(res?.code) === '200' && Array.isArray(res.data) ? res.data : []
+  } catch (e) {
+    relatedMap.value[id] = []
+  }
+}
+
+/** 点击热门/相关问题：记录点击量后填入输入框待编辑，不自动发送 */
+function onFaqQuestion(faq: FaqItem) {
+  void useFaqClick(faq.id).catch(() => undefined)
+  sendQuickReply(faq.question)
 }
 
 /**
@@ -1023,7 +1295,10 @@ async function requestHuman() {
     const res = await useRequestHumanAgent(String(session.value.id))
     if (String(res?.code) === '200' && res.data) {
       updateSession(res.data)
-      showToast('已为您转接人工客服，请稍候')
+      // 兜底待跟进：坐席忙碌/离线时并未真正接入，避免「已转接」误导会员
+      showToast(Number(res.data.handoffPending) === 1
+        ? '当前客服忙碌或暂不在线，已为您记录诉求，AI 继续为您解答'
+        : '已为您转接人工客服，请稍候')
     } else {
       showToast(res?.message || '转人工失败，请稍后再试')
     }
@@ -1066,8 +1341,13 @@ async function dispatchMessage(content: string, msgType: 'TEXT' | 'IMAGE') {
   }
   messages.value.push(localMessage)
   notifyNewContent(true)
+  // 用户已主动发言：之后推荐问题条/联想不再常驻打扰
+  hasSent.value = true
+  suggestions.value = []
   // 人工排队中发言后没有任何人回复，兜底给一句通用说明与常见问题
   scheduleFallback()
+  // 开启发送后自动关闭的入口：记下这条消息，等回执确认落库再收起弹窗
+  pendingCloseMsgId = props.closeOnSend ? clientMsgId : undefined
 
   if (wsClient?.isReady()) {
     wsClient.sendChat(content, clientMsgId, msgType)
@@ -1102,6 +1382,8 @@ async function dispatchMessage(content: string, msgType: 'TEXT' | 'IMAGE') {
       current.sending = false
       current.failed = true
     }
+    // 发送失败不自动关闭，留在弹窗让用户重试
+    pendingCloseMsgId = undefined
     showToast(msgType === 'IMAGE' ? '图片发送失败，长按可重发' : '消息发送失败，请重试')
   } finally {
     sending.value = false
@@ -1288,6 +1570,11 @@ function dispose() {
   clearTyping()
   clearFallbackTimer()
   unobserveListSize()
+  if (closeOnSendTimer) {
+    clearTimeout(closeOnSendTimer)
+    closeOnSendTimer = undefined
+  }
+  pendingCloseMsgId = undefined
   window.removeEventListener('resize', onViewportResize)
   window.visualViewport?.removeEventListener('resize', onViewportResize)
   if (wsClient) {
@@ -1516,6 +1803,51 @@ function isEvalCard(message: CsMessage) {
   } catch (e) {
     return false
   }
+}
+
+/** 去掉富文本标签并还原转义字符，得到用于长度判断的纯文本 */
+function plainText(message: CsMessage) {
+  const raw = message.content || ''
+  return raw
+      .replace(/<[^>]*>/g, '')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/\s+/g, '')
+}
+
+/** 是否长文：仅对坐席文本消息判断，结构化卡片/图片/订单不折叠 */
+function isLongMessage(message: CsMessage) {
+  if (message.senderType !== 'AGENT') {
+    return false
+  }
+  if (message.msgType === 'IMAGE' || message.msgType === 'ALBUM' || message.msgType === 'ORDER') {
+    return false
+  }
+  return plainText(message).length > FOLD_TEXT_LENGTH
+}
+
+/** 是否处于折叠态：只有真正的长文才折叠，且默认折叠（避免长答案一上来占满整屏） */
+function isFolded(message: CsMessage) {
+  // 关键：短消息不能套折叠样式。折叠态是 display:-webkit-box + max-height 裁剪，
+  // 一旦套在短气泡上，而「查看全部」按钮又因为 isLongMessage=false 不显示，
+  // 会员看到的就是被裁掉半句、且无处展开的正文（线上截图即此）。
+  if (!isLongMessage(message)) {
+    return false
+  }
+  return foldedMap.value[foldKey(message)] !== false
+}
+
+/** 折叠态记录键：流式占位气泡没有数字 id，用 clientMsgId 兜底，避免所有占位气泡挤在同一个 NaN 键上互相串 */
+function foldKey(message: CsMessage) {
+  return String(message.id || message.clientMsgId || '')
+}
+
+/** 切换长文折叠/展开 */
+function toggleFold(message: CsMessage) {
+  const key = foldKey(message)
+  foldedMap.value[key] = !isFolded(message)
 }
 
 /**
@@ -1773,7 +2105,8 @@ function generateClientMsgId() {
 
     .system-message {
       text-align: center;
-      margin: 8px 0;
+      // 与上下气泡留出呼吸感：系统提示条紧贴 AI 回复时，视觉上像把正文压住了
+      margin: 10px 0;
 
       // 系统下发的订单卡片 / 评价卡：整行展示，不再套灰色气泡
       &.system-message--card {
@@ -1903,6 +2236,23 @@ function generateClientMsgId() {
       .bubble--agent {
         background: #fff;
         color: #323233;
+      }
+
+      /* 长文折叠：默认只露出三行，超出部分隐藏，点「查看全部」移除折叠态 */
+      .bubble--folded {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        max-height: 66px;
+        overflow: hidden;
+      }
+
+      .bubble-fold {
+        margin-top: 4px;
+        font-size: 12px;
+        color: #7b61ff;
+        cursor: pointer;
+        width: fit-content;
       }
 
       /* 流式答复：气泡末尾跟一个闪烁光标，表示还在往下说 */
@@ -2134,6 +2484,140 @@ function generateClientMsgId() {
       text-align: center;
       font-size: 13px;
       color: #969799;
+    }
+
+    /* 头部服务时间：离线态用橙色提示可留言 */
+    .chat-header__worktime {
+      font-size: 11px;
+      color: #969799;
+      line-height: 1.3;
+
+      &--off {
+        color: #ed6a0c;
+      }
+    }
+
+    /* 首屏欢迎面板 */
+    .welcome-panel {
+      padding: 12px 4px 8px;
+
+      .welcome-title {
+        font-size: 15px;
+        font-weight: 600;
+        color: #323233;
+      }
+
+      .welcome-sub {
+        margin-top: 6px;
+        font-size: 13px;
+        color: #969799;
+        line-height: 1.5;
+      }
+
+      .welcome-label {
+        margin-top: 14px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #323233;
+      }
+
+      .welcome-refresh {
+        margin-left: 8px;
+        font-size: 12px;
+        font-weight: 400;
+        color: #7b61ff;
+      }
+
+      .welcome-faqs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      .welcome-faq {
+        padding: 7px 12px;
+        border-radius: 16px;
+        background: #fff;
+        font-size: 13px;
+        color: #323233;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+      }
+    }
+
+    /* 相关问题标签 */
+    .related-questions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+      padding-left: 2px;
+
+      .related-item {
+        padding: 5px 10px;
+        border: 1px solid #ebedf0;
+        border-radius: 14px;
+        font-size: 12px;
+        color: #7b61ff;
+        background: #f7f8fa;
+      }
+    }
+
+    /* 输入区上方推荐问题条，横向可滑动 */
+    .footer-quick {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 6px 0;
+      scrollbar-width: none;
+
+      &::-webkit-scrollbar {
+        display: none;
+      }
+
+      &__item {
+        flex: 0 0 auto;
+        padding: 6px 11px;
+        border-radius: 14px;
+        background: #f2f3f5;
+        font-size: 12px;
+        color: #646566;
+        white-space: nowrap;
+      }
+    }
+
+    /* 输入联想下拉浮层 */
+    .suggest-panel {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 72px;
+      z-index: 10;
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+      overflow: hidden;
+
+      .suggest-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 14px;
+
+        & + .suggest-item {
+          border-top: 1px solid #f2f3f5;
+        }
+
+        .suggest-icon {
+          font-size: 15px;
+          color: #969799;
+        }
+
+        .suggest-text {
+          font-size: 14px;
+          color: #323233;
+        }
+      }
     }
   }
 }

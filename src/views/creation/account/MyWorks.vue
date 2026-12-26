@@ -1,6 +1,6 @@
 <template>
   <div class="my-works">
-    <HeaderTop go-back="true" head-title="我的作品" go-back-url="/creative/center/myVideo"/>
+    <HeaderTop go-back="true" head-title="我的作品" go-back-fallback="/creative/center/myVideo"/>
 
     <van-tabs v-model:active="activeType" class="type-tabs" shrink>
       <van-tab title="视频" name="video"/>

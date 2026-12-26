@@ -1,6 +1,6 @@
 <template>
   <div class="dress-page">
-    <HeaderTop go-back="true" head-title="个性装扮" go-back-url="/member"/>
+    <HeaderTop go-back="true" head-title="个性装扮" go-back-fallback="/member"/>
     <div class="dress-page__body">
       <!-- 当前装扮预览 -->
       <section class="dress-preview">

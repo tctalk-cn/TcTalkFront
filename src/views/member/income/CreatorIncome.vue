@@ -1,6 +1,6 @@
 <template>
   <div class="creator-income">
-    <HeaderTop go-back="true" head-title="创作收益" go-back-url="/member"/>
+    <HeaderTop go-back="true" head-title="创作收益" go-back-fallback="/member"/>
 
     <!-- 收益概览卡 -->
     <section class="income-hero">

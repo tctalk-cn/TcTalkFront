@@ -64,7 +64,7 @@
         </ul>
       </section>
 
-      <!-- 消息与团队入口 -->
+      <!-- 消息与团队入口：紧跟统计行，未读红点常驻，避免被下方最近收听/服务入口挤出首屏 -->
       <section class="msg-team">
         <div class="msg-team__item" @click="goMessageCenter">
           <span class="msg-team__icon"><van-icon name="bell"/></span>
@@ -77,6 +77,28 @@
           <span class="msg-team__label">团队邀请</span>
           <span v-if="teamInviteCount > 0" class="msg-team__count">{{ teamInviteCount > 99 ? '99+' : teamInviteCount }}</span>
           <van-icon name="arrow" class="msg-team__arrow"/>
+        </div>
+      </section>
+
+      <!-- 最近收听：横向封面轨，避免纵向长列表把消息/服务入口挤出首屏；无记录整块隐藏 -->
+      <section v-if="recentHistory.length" class="recent-zone">
+        <div class="recent-zone__head">
+          <span class="recent-zone__title">最近收听</span>
+          <span v-if="listenStatsText" class="recent-zone__stats">{{ listenStatsText }}</span>
+          <span class="recent-zone__all" @click="router.push('/readHistory')">
+            全部 <van-icon name="arrow" size="11"/>
+          </span>
+        </div>
+        <div class="recent-track">
+          <div v-for="item in recentHistory" :key="item.id" class="recent-track__item" @click="goRecentPlay(item)">
+            <div class="recent-track__cover">
+              <van-image :src="item.mediaCoverUrl" fit="cover"/>
+              <span class="recent-track__bar">
+                <span :style="{ width: recentProgressPercent(item) + '%' }"/>
+              </span>
+            </div>
+            <p class="recent-track__title">{{ item.mediaTitle || '未命名音频' }}</p>
+          </div>
         </div>
       </section>
 
@@ -143,6 +165,10 @@ import defaultAvatarUrl from "@/assets/images/avatar_default.png";
 import {useUnreadCount} from "@/api/member/member_message_api.ts";
 import {useMemberPointsSummary} from "@/api/member/asset_api.ts";
 import {useTeamInvitePendingCount} from "@/api/creation/creator_team_api.ts";
+import {useListListenHistory, useListenStats} from "@/api/member/listen_history_api.ts";
+import type {ListenStats} from "@/api/member/listen_history_api.ts";
+import type {MemberListenHistory} from "@/models/member_listen_history.ts";
+import {normalizeListenDuration} from "@/utils/listen_duration.ts";
 import {countOfflineTracks} from "@/utils/offline_cache.ts";
 import {useDressStore} from "@/stores/dress_store.ts";
 
@@ -207,6 +233,58 @@ const loadOfflineBadge = async () => {
   const target = navItems.value.find((item) => item.text === "离线缓存") as { badge?: string } | undefined;
   if (target) target.badge = count > 0 ? String(count) : "";
 };
+
+// 最近收听：复用收听历史接口取前 5 条，首屏直接续听；拉取失败/无记录整块隐藏
+const recentHistory = ref<MemberListenHistory[]>([])
+const recentStats = ref<ListenStats | null>(null)
+
+const recentProgressPercent = (item: MemberListenHistory) => {
+  const { total, listened } = normalizeListenDuration(item.mediaTotalDuration, item.mediaListenTo)
+  if (total <= 0) return 0
+  return Math.min(100, Math.round((listened / total) * 100))
+}
+
+// 近 7 天收听时长 + 听过专辑数：仅在有记录、且统计有非零值时拼到标题右侧
+const listenStatsText = computed(() => {
+  const s = recentStats.value
+  if (!s) return ''
+  const parts: string[] = []
+  if (s.weekSeconds > 0) {
+    const hours = Math.floor(s.weekSeconds / 3600)
+    const mins = Math.round((s.weekSeconds % 3600) / 60)
+    parts.push(hours > 0 ? `近7天听 ${hours} 小时` : `近7天听 ${mins} 分钟`)
+  }
+  if (s.yearAlbums > 0) parts.push(`${s.yearAlbums} 张专辑`)
+  return parts.join(' · ')
+})
+
+const loadRecent = async () => {
+  try {
+    const { data } = await useListListenHistory('0', 6)
+    recentHistory.value = data?.list ?? []
+  } catch (e) {
+    recentHistory.value = []
+  }
+  try {
+    const res = await useListenStats()
+    recentStats.value = res?.data ?? null
+  } catch (e) {
+    recentStats.value = null
+  }
+}
+
+const goRecentPlay = (item: MemberListenHistory) => {
+  // 按作品类型分流：0=视频进作品详情，音频进声音详情，与收听历史页同口径
+  const isVideo = item.mediaType == null || Number(item.mediaType) === 0
+  router.push({
+    path: isVideo ? '/sound/soundDetail' : '/sound/audioDetail',
+    query: {
+      mediaId: String(item.mediaId),
+      albumId: String(item.albumId ?? ''),
+      creatorMemberId: item.creatorMemberId ? String(item.creatorMemberId) : '',
+    },
+  })
+}
 
 // 头像：资料请求中给骨架，用户未设置或图片加载失败时统一回退到默认头像
 const avatarFailed = ref(false);
@@ -431,6 +509,7 @@ onMounted(async () => {
   loadTeamInviteCount();
   loadWelfareBadge();
   loadOfflineBadge();
+  loadRecent();
 });
 
 </script>
@@ -458,7 +537,7 @@ onMounted(async () => {
 .msg-team {
   display: flex;
   gap: 0.24rem;
-  margin: 0.2rem 0.35rem 0;
+  margin: 0.35rem 0.35rem 0;
   background: $surface;
   border-radius: 0.55rem;
   border: 1px solid #f0f1f3;
@@ -759,5 +838,110 @@ onMounted(async () => {
   font-weight: 600;
   vertical-align: middle;
   text-shadow: 0 0.02rem 0.06rem rgba(0, 0, 0, 0.18);
+}
+
+/* ---------- 最近收听 ---------- */
+.recent-zone {
+  margin: 0.6rem 0.35rem 0;
+  padding: 0.5rem 0.6rem;
+  border-radius: 0.6rem;
+  background: $surface;
+  box-shadow: 0 2px 8px rgba(20, 40, 70, 0.05);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-bottom: 0.35rem;
+  }
+
+  &__title {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: $ink-900;
+  }
+
+  &__stats {
+    flex: 1;
+    font-size: 0.56rem;
+    color: $ink-500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__all {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1rem;
+    font-size: 0.6rem;
+    color: $ink-500;
+    flex: none;
+  }
+}
+
+.recent-track {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding-bottom: 0.1rem;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  &__item {
+    flex: none;
+    width: 4.4rem;
+    scroll-snap-align: start;
+
+    &:active {
+      opacity: 0.85;
+    }
+  }
+
+  &__cover {
+    position: relative;
+    width: 4.4rem;
+    height: 4.4rem;
+    border-radius: 0.5rem;
+    overflow: hidden;
+    background: #e7e7e7;
+
+    :deep(.van-image),
+    :deep(img) {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &__bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 0.16rem;
+    background: rgba(0, 0, 0, 0.18);
+
+    span {
+      display: block;
+      height: 100%;
+      background: $blue;
+    }
+  }
+
+  &__title {
+    margin: 0.22rem 0 0;
+    font-size: 0.58rem;
+    line-height: 1.3;
+    color: $ink-900;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 </style>

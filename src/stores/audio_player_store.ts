@@ -3,6 +3,8 @@ import {useIncrPlayCount, useListMediaByAlbum, useQueryMediaById} from "@/api/cr
 import {usePlayAuth} from "@/api/creation/charge_api.ts";
 import type {AlbumPlayAuth} from "@/models/charge.ts";
 import {reportMemberBehavior} from "@/api/member/behavior_api.ts";
+import {useAddListenHistory} from "@/api/member/listen_history_api.ts";
+import type {MemberListenHistoryCreator} from "@/models/member_listen_history.ts";
 import {getBehaviorAttribution, type BehaviorAttribution} from "@/utils/behavior_tracking.ts";
 import {normalizeMediaSrc} from "@/utils/media_url.ts";
 import {useProfileStore} from "@/stores/member_store.ts";
@@ -12,6 +14,15 @@ const reportedPlayIds = new Set<string>();
 
 /** 播放鉴权结果缓存：同一集短时间内只问一次后端，会员状态变化后最多 60 秒自动失效 */
 const playAuthCache = new Map<string, { auth: AlbumPlayAuth; expireAt: number }>();
+
+/**
+ * 收听历史写库节流（模块级，不进 persist）。
+ * 音频播放原先不写历史，导致专辑页「继续播放」一直停留在很久以前那一集，
+ * 和下方「正在播放」对不上；这里按 15 秒 + 换集/暂停/停止各补写一次。
+ */
+const HISTORY_THROTTLE_MS = 15_000;
+let lastHistoryMediaId = '';
+let lastHistoryWriteAt = 0;
 const PLAY_AUTH_CACHE_MILLIS = 60_000;
 
 /**
@@ -150,6 +161,10 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
       this.native = v;
     },
     async playTrack(track: AudioTrack) {
+      // 换集前先把上一集的进度落到历史，否则切曲后这段进度就丢了
+      if (this.track && String(this.track.mediaId) !== String(track.mediaId)) {
+        void this.syncListenHistory(true);
+      }
       // 付费内容先过一遍播放鉴权：列表/详情接口里的原始音源不能成为绕开付费墙的入口
       const auth = await getPlayAuthCached(track.albumId, track.mediaId);
       if (auth?.authType === 'DENY') {
@@ -398,13 +413,21 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
     },
     setTime(t: number) {
       this.currentTime = t;
+      // 边听边写：节流到 15 秒一次，刷新/换页后「继续播放」才跟得上真实进度
+      void this.syncListenHistory();
     },
     setDuration(d: number) {
       if (Number.isFinite(d) && d > 0) this.duration = d;
     },
     setPlaying(v: boolean) {
       this.playing = v;
-      if (v) void this.markPlayed();
+      if (v) {
+        void this.markPlayed();
+        // 起播立刻落一次历史：专辑页返回时能马上看到这一集是"正在/上次听到"
+        void this.syncListenHistory(true);
+      } else {
+        void this.syncListenHistory(true);
+      }
     },
     /**
      * 播放数上报。
@@ -448,7 +471,44 @@ export const useAudioPlayerStore = defineStore("audioPlayer", {
     toggleExpanded(v?: boolean) {
       this.expanded = v ?? !this.expanded;
     },
+    /**
+     * 写/续写收听历史（后端按 albumId + mediaId 覆盖进度）。
+     * - force=false 时按 15 秒节流，避免每次 timeupdate 都打接口；
+     * - 换集、暂停、停止这类"离开这一刻"的时机传 force，保证进度落到最新；
+     * - 未登录、演示播放、缺 albumId/mediaId 时静默跳过，历史属于旁路能力。
+     */
+    async syncListenHistory(force = false) {
+      const track = this.track;
+      if (!track?.mediaId || !track.albumId) return;
+      const now = Date.now();
+      const mediaId = String(track.mediaId);
+      const sameTrack = mediaId === lastHistoryMediaId;
+      if (!force && sameTrack && now - lastHistoryWriteAt < HISTORY_THROTTLE_MS) return;
+      lastHistoryMediaId = mediaId;
+      lastHistoryWriteAt = now;
+      try {
+        const memberId = Number(useProfileStore().memberInfo?.id ?? 0);
+        if (!memberId || memberId <= 0) return;
+        const creatorMemberId = track.creatorMemberId || '';
+        const payload = {
+          albumId: String(track.albumId),
+          mediaId,
+          creatorMemberId,
+          // 与本页展示口径一致：非 0 表示音频
+          mediaType: 1,
+          mediaTitle: track.title || '',
+          mediaCoverUrl: track.cover || '',
+          mediaListenTo: Math.max(0, Math.floor(this.currentTime || 0)),
+          mediaTotalDuration: Math.max(0, Math.floor(this.duration || track.duration || 0)),
+        } as MemberListenHistoryCreator;
+        await useAddListenHistory(payload);
+      } catch {
+        // 历史写入失败不影响播放，下次节流窗口再试
+        lastHistoryWriteAt = 0;
+      }
+    },
     stop() {
+      void this.syncListenHistory(true);
       this.track = null;
       this.playing = false;
       this.currentTime = 0;

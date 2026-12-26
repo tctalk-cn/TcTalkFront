@@ -1,6 +1,6 @@
 <template>
   <div class="my-following">
-    <HeaderTop go-back="true" head-title="我的关注" go-back-url="/creative/center/myVideo"/>
+    <HeaderTop go-back="true" head-title="我的关注" go-back-fallback="/creative/center/myVideo"/>
     <RelationList mode="following"/>
   </div>
 </template>

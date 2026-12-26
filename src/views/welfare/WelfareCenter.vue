@@ -1,6 +1,9 @@
 <template>
   <div class="welfare">
-    <HeaderTop head-title="限时福利" goBack="true" goBackUrl="/member" variant="light"/>
+    <!-- 多入口页（我的 / 专辑详情的「限时福利」/ 首页活动位都能进）：
+         返回走 history.back() 回真实来源，只有深链直开（没有上一页）才回「我的」，
+         不要写死 go-back-url，否则从专辑页点进来一返回就被甩到「我的」 -->
+    <HeaderTop head-title="限时福利" goBack="true" go-back-fallback="/member" variant="light"/>
 
     <!-- 顶部总览：今日倒计时 + 我的积分，一眼看出"还剩多久、我手上多少分" -->
     <section class="hero">
