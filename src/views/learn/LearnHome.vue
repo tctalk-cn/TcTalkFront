@@ -1,6 +1,7 @@
 <template>
   <div class="learn-page">
-    <HeaderTop go-back="true" variant="light" head-title="儿童学习" go-back-url="/home/recommend">
+    <!-- 儿童学习可从首页快捷面板、发现页等多处进入：有来源就 back()，只把首页推荐当深链兜底 -->
+    <HeaderTop go-back="true" variant="light" head-title="儿童学习" go-back-fallback="/home/recommend">
       <template #actions>
         <van-icon name="notes-o" @click="goRecords"/>
         <van-icon name="coupon-o" @click="goEntitlements"/>

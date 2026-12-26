@@ -50,6 +50,25 @@
 
       <OrderBaseInfoCard :order="vipOrder"/>
 
+      <!--
+        发票入口：只对已支付且未退款的订单展示。
+        放在基础信息卡之后，是因为用户查看"订单号/支付方式"时会顺带想到开票；
+        待支付/已退款订单不显示，避免开出一张随后要红冲的票。
+      -->
+      <div v-if="showInvoiceEntry" class="invoice-entry">
+        <div class="invoice-entry__row">
+          <span class="invoice-entry__title"><van-icon name="description"/>发票</span>
+          <span class="invoice-entry__action" @click="invoiceVisible = true">
+            {{ invoiceRecord ? invoiceActionText : '申请开票' }}
+          </span>
+        </div>
+        <p class="invoice-entry__note">
+          {{ invoiceRecord
+              ? `抬头：${invoiceRecord.title || '—'}　接收邮箱：${invoiceRecord.email || '—'}`
+              : '支持开具电子普通发票，提交后发送到你的邮箱。' }}
+        </p>
+      </div>
+
       <!-- 联系客服 -->
       <CustomerServiceEntry @click="openCustomerService"/>
 
@@ -101,6 +120,16 @@
         :submit-loading="rewardAppealLoading"
         @submit="handleRewardAppealSubmit"
     />
+
+    <!-- 开票（与「我的订阅」共用同一组件，规则只维护一份） -->
+    <InvoiceApplyPopup
+        v-model:show="invoiceVisible"
+        :order-id="vipOrder?.id"
+        :invoice="invoiceRecord"
+        :order-name="vipOrder?.productName"
+        :amount="vipOrder?.orderItemDTO?.payAmount ?? vipOrder?.amountPaid"
+        @submitted="loadInvoice"
+    />
   </div>
 </template>
 
@@ -118,6 +147,8 @@ import AutoRenewNotice from '@/views/order/components/AutoRenewNotice.vue'
 import OrderBaseInfoCard from '@/views/order/components/OrderBaseInfoCard.vue'
 import OrderAmountDetail from '@/views/order/components/OrderAmountDetail.vue'
 import OrderDeliveryCard from '@/views/order/components/OrderDeliveryCard.vue'
+import InvoiceApplyPopup from '@/views/order/components/InvoiceApplyPopup.vue'
+import {useInvoiceByOrder, type InvoiceRecord} from '@/api/order/invoice_api.ts'
 import OrderDetailActionBar from '@/views/order/components/OrderDetailActionBar.vue'
 import CustomerServiceEntry from '@/views/order/components/CustomerServiceEntry.vue'
 import CustomerChatPopup from '@/views/order/components/CustomerChatPopup.vue'
@@ -290,6 +321,41 @@ const productImgUrl = computed(
     () => vipOrder.value?.orderItemDTO?.skuImgUrl || vipOrder.value?.orderImgUrl || '',
 )
 
+// ================== 发票 ===================
+/** 已存在的发票（已开票时直接给下载入口，不再走申请流程） */
+const invoiceRecord = ref<InvoiceRecord | null>(null)
+const invoiceVisible = ref(false)
+
+/**
+ * 只有"已支付成功、且没有退款/售后"的订单才允许开票：
+ * 待支付开票没有实付金额；已退款开票等于给自己制造一张必然要红冲的票。
+ */
+const showInvoiceEntry = computed(() => {
+  if (!vipOrder.value) return false
+  // chatRefundStatus 是售后状态码（undefined 表示没有售后），这里只在"无售后"时开票
+  return displayStatus.value === 'SUCCESS' && chatRefundStatus.value === undefined
+})
+
+const INVOICE_TEXT: Record<number, string> = {0: '查看开票进度', 1: '查看发票'}
+const invoiceActionText = computed(() => {
+  const status = invoiceRecord.value?.status
+  if (status == null) return '申请开票'
+  return INVOICE_TEXT[status] || '查看开票进度'
+})
+
+/** 查询该订单的发票状态（进页面查一次，开票成功后再刷新） */
+async function loadInvoice() {
+  const orderId = vipOrder.value?.id
+  if (!orderId || displayStatus.value !== 'SUCCESS') return
+  try {
+    const res = await useInvoiceByOrder(orderId)
+    invoiceRecord.value = res?.data ?? null
+  } catch (e) {
+    // 发票查询失败不影响订单页其余功能，用户仍可点"申请开票"由后端兜底
+    invoiceRecord.value = null
+  }
+}
+
 // ================== 倒计时 ===================
 const remainingSeconds = ref(0)
 const countdownText = ref('')
@@ -374,6 +440,8 @@ const loadOrder = async () => {
   vipOrder.value = res.data
   initCountdown()
   loadLatestAfterSale(orderNo)
+  // 发票与售后都只有已支付订单才有意义，放在主单拿到之后再查，避免无谓请求
+  void loadInvoice()
 }
 
 /**
@@ -495,6 +563,45 @@ const handleCancel = async (order: VipOrderDTO) => {
 
       &:active {
         color: $brand-600;
+      }
+    }
+
+    &__note {
+      margin: 6px 0 0;
+      font-size: 11px;
+      line-height: 1.6;
+      color: $ink-300;
+    }
+  }
+
+  /* 发票入口：与订单信息卡同色系，弱化成一个可点的行 */
+  .invoice-entry {
+    margin: 10px 2px 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #fff;
+
+    &__row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    &__title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: $ink-700;
+    }
+
+    &__action {
+      font-size: 12.5px;
+      color: $brand-600;
+
+      &:active {
+        opacity: 0.7;
       }
     }
 

@@ -43,6 +43,11 @@ const props = defineProps<{
   goBack?: string;
   goBackUrl?: string;
   /**
+   * 无 goBackUrl 时的兜底落地页：只在 history 里没有上一页（深链/新窗口直接打开）时使用。
+   * 有来源时一律 back() 回真实来源页，避免把从发现页进入的用户甩到首页推荐。
+   */
+  goBackFallback?: string;
+  /**
    * 顶栏样式，默认 solid（沿用原来的蓝色实底），不同页面按内容气质挑选：
    * - solid    蓝色实底，管理型/工具型页面默认值
    * - brand    跟随页面主色实底（如分类页的类目色）
@@ -134,6 +139,9 @@ function backHome() {
   }
   if (historyBack) {
     router.back();
+  } else if (props.goBackFallback) {
+    // 没有站内上一页（深链/新窗口打开）才用兜底页，避免直接打开时退回浏览器外部历史
+    router.replace(props.goBackFallback);
   } else {
     router.push("/");
   }

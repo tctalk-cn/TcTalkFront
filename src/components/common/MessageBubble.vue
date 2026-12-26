@@ -22,7 +22,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onMounted, ref} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import {storeToRefs} from "pinia";
 import {useProfileStore} from "@/stores/member_store.ts";
@@ -38,13 +38,20 @@ const {memberInfo} = storeToRefs(useProfileStore());
 const unread = ref(0);
 const invites = ref(0);
 const visible = ref(false);
+// 首页快捷面板是否铺开：面板打开时底部「个人中心」按钮会被气泡压住，需要临时抬高
+const panelOpen = ref(false);
+const onPanelToggle = (e: Event) => {
+  panelOpen.value = !!(e as CustomEvent).detail;
+};
 
 // 底部有 tabbar 的页面抬高，避免遮挡
 const withTabbarPages = ["home", "discover", "subscriber", "member"];
-// 没有 tabbar 但有固定底部操作栏（购买/支付）的页面：气泡压在上面会挡住按钮，
+// 没有 tabbar 但有固定底部操作栏（购买/支付、入驻提交）的页面：气泡压在上面会挡住按钮，
 // 单独抬高到操作栏之上；两处都用 rem，跟随根字号，不必按像素硬算
-const withBottomBarPages = ["bookDetail", "bookOrderConfirm"];
+const withBottomBarPages = ["bookDetail", "bookOrderConfirm", "recruitApply"];
 const bubbleBottom = computed(() => {
+    // 快捷面板是全屏弹层，底部按钮在 1.6~4rem 区间，抬到 6.6rem 才真正让开
+    if (panelOpen.value) return "6.6rem";
     const name = route.name as string;
     if (withTabbarPages.includes(name)) return "5.6rem";
     if (withBottomBarPages.includes(name)) return "4.8rem";
@@ -93,14 +100,19 @@ const goInvites = () => {
   router.push('/teamInvitations');
 };
 
-onMounted(() => showIfNeeded());
+onMounted(() => {
+  window.addEventListener('tc-quick-panel', onPanelToggle);
+  showIfNeeded();
+});
+onBeforeUnmount(() => window.removeEventListener('tc-quick-panel', onPanelToggle));
 </script>
 
 <style lang="scss" scoped>
 .msg-bubble {
   position: fixed;
   right: 0.7rem;
-  z-index: 3000;
+  // 低于 vant 弹层（popup/overlay 默认 2000）：抽屉、底部弹层打开时气泡被遮罩压住，不会压住弹层里的输入框和按钮
+  z-index: 1900;
   width: 15rem;
   box-sizing: border-box;
   padding: 0.7rem 0.8rem 0.6rem;

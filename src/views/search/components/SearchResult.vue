@@ -152,6 +152,8 @@ const {
 const props = defineProps<{
   title: string,
   doRealQuery: string,
+  /** 可选频道限定：发现页等内容语境下限定频道召回，空串表示全站 */
+  channelId?: string,
 }>();
 
 const {
@@ -182,7 +184,7 @@ const loadSearchResultData = async (type = 'refresh') => {
   // 开始加载数据
   loading.value = true;
   try {
-    const albums = await realSearchByKeyword(props.doRealQuery, "", searchParam.pageNum, searchParam.pageSize);
+    const albums = await realSearchByKeyword(props.doRealQuery, props.channelId || "", searchParam.pageNum, searchParam.pageSize);
     if (type === 'refresh') {
       realSearchResult.value = albums;
     } else {
@@ -363,7 +365,7 @@ watch(
       }
       // 最佳匹配优先展示，不等待会员信息接口（后端不可用时可能长时间挂起）
       try {
-        bestMatchAlbum.value = await bestSearchByKeyword(newVal, "");
+        bestMatchAlbum.value = await bestSearchByKeyword(newVal, props.channelId || "");
       } catch {
         bestMatchAlbum.value = null;
       }

@@ -130,7 +130,7 @@ import {computed, markRaw, onMounted, ref} from "vue";
 import {MEMBER_AVATAR_SKELETON, useProfileStore} from "@/stores/member_store.ts";
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {storeToRefs} from "pinia";
-import {Application, Balance, Like, Order, Phone, Right, SixPoints, Vip} from "@icon-park/vue-next";
+import {Application, Balance, GoldMedal, Like, Order, Phone, Right, SixPoints, Vip} from "@icon-park/vue-next";
 import IconPark from "@/components/common/IconPark.vue";
 import {useRoute, useRouter} from "vue-router";
 import {showToast} from "vant";
@@ -385,10 +385,16 @@ const communityItems = ref([
 // 「同辰公益」放在这里而不是九宫格：它是低频入口，放网格里会把最后一行撑成孤零零一个
 const actionList = ref([
   {to: '/orderCenter/orders', icon: markRaw(Order), text: '我的订单', isLink: true, isSvg: true},
+  // 「我的订阅」是自动续费的唯一自助出口（关闭开关在这里），必须在会员卡旁边有明显入口，
+  // 只挂在服务中心的 FAQ 文案里等于用户找不到，属于自动续费的合规硬伤
+  {to: '/member/subscriptions', icon: markRaw(Vip), text: '我的订阅', isLink: true, isSvg: true},
   {to: '/shop', icon: markRaw(SixPoints), text: '积分商城', isLink: true, isSvg: true},
   {to: '/benefit', icon: markRaw(Balance), text: '我的权益', isLink: true, isSvg: true},
   {to: '/vipcard', icon: markRaw(Vip), text: '会员卡', isLink: true, isSvg: true},
   {to: '/charity', icon: markRaw(Like), text: '同辰公益', isLink: true, isSvg: true},
+  // 招商入驻：之前只有首页招募 banner 一个入口，banner 轮换下去用户就再也找不到，
+  // 入驻申请/进度都没法回看，这里常驻一个
+  {to: '/recruit/apply', icon: markRaw(GoldMedal), text: '招商入驻', isLink: true, isSvg: true},
   {to: '/service', icon: markRaw(Application), text: '服务中心', isLink: true, isSvg: true},
 ]);
 

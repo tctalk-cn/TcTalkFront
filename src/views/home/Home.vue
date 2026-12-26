@@ -92,8 +92,8 @@ const {selectedRealChannels} = storeToRefs(useChannelStore());
 
 const router = useRouter();
 const route = useRoute();
-// 首页搜索框：点击打开搜索页
-const goSearch = () => router.push({name: Pages.search});
+// 首页搜索框：点击打开搜索页，带 from=home 让搜索页取消时回到首页推荐而不是重置到首页
+const goSearch = () => router.push({name: Pages.search, query: {from: "home"}});
 // 上传入口：视频/音频，进入统一上传页
 const showUploadSheet = ref(false);
 const uploadActions: any[] = [

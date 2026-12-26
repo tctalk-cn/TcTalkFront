@@ -39,8 +39,100 @@ export async function useMemberVipList() {
     }>("/member_api/member/subscription/list-current");
 }
 
-export async function useMemberStatisticsInfo() {
+/** 首月优惠 / 免费试用资格 */
+export interface MemberOfferEligibility {
+    /** 是否付费首单（true 才能用首月价） */
+    firstVipOrder: boolean;
+    /** 是否用过免费试用 */
+    trialUsed: boolean;
+    /** 当前能否发起免费试用 */
+    trialAvailable: boolean;
+    /** 是否有生效中的会员 */
+    hasActiveVip: boolean;
+    /** 兜底首月价（元） */
+    firstMonthPrice?: number | string | null;
+    /** 兜底试用天数 */
+    trialDays?: number | null;
+    /** 承接种用的方案ID */
+    trialPlanId?: number | string | null;
+    /** 上次试用到期日 */
+    trialEndTime?: string | null;
+}
+
+/**
+ * 查询首月优惠/免费试用资格（会员页、收银台）。
+ * 未登录时后端返回全 false，不报错，游客也能正常浏览套餐。
+ */
+export async function useOfferEligibility() {
     return await http.get<{
+        code: number,
+        message: string,
+        data: MemberOfferEligibility | null,
+    }>("/member_api/member/offer/eligibility");
+}
+
+/**
+ * 开通免费试用（0 元、不绑卡、到期不自动扣费）。
+ * 一人一次由服务端判重，重复调用返回 code!=200 且 message 带原因，前端直接 toast。
+ */
+export async function useStartTrial(planId?: number | string | null) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: {
+            categoryCode?: string;
+            days?: number;
+            planId?: number | string;
+            planName?: string;
+            startTime?: string;
+            endTime?: string;
+            remainingDays?: number;
+        } | null,
+    }>("/member_api/member/offer/trial", null, {params: {planId}});
+}
+
+
+/**
+ * 我的订阅（含已过期/已取消的历史记录），供「我的订阅」页。
+ * 与 useMemberVipList 的区别：那份只返回生效中的，用户看不到"买过什么/哪天到期/哪条退款了"。
+ */
+export async function useMySubscriptions(limit = 50) {
+    return await http.get<{
+        code: number,
+        message: string,
+        data: MemberVipCurrent[] | null,
+    }>("/member_api/member/subscription/my-list", {limit});
+}
+
+/**
+ * 开启/关闭某条订阅的自动续费。
+ * 关闭只影响下一周期是否扣款，当前已付周期的权益不受影响。
+ */
+export async function useSetAutoRenew(subscriptionId: number | string, enabled: boolean) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: boolean,
+    }>("/member_api/member/subscription/auto-renew", null, {
+        params: {subscriptionId, enabled},
+    });
+}
+
+/**
+ * 注销账号。
+ * 后端会做二次闸门校验（仍有生效中的会员时拒绝），失败信息通过 message 返回，前端直接展示。
+ */
+export async function useCancelAccount(reason?: string) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: boolean,
+    }>("/member_api/member/account/cancel", null, {
+        params: {reason: reason || undefined, source: "H5"},
+    });
+}
+
+export async function useMemberStatisticsInfo() {    return await http.get<{
         code: number,
         message: string,
         data: MemberStatisticsInfo,

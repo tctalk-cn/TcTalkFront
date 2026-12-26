@@ -66,6 +66,10 @@ const iconOf = (type: string) => {
   if (type === MESSAGE_TYPE.TEAM_INVITE) return "friends-o";
   if (type === MESSAGE_TYPE.CONTENT_AUDIT) return "certificate";
   if (type === MESSAGE_TYPE.CS_EVAL) return "comment-o";
+  // 续费提醒用"余额/钱包"类图标，和审核、客服消息区分开，用户一眼能看出是"要扣款了"
+  if (type === MESSAGE_TYPE.VIP_RENEW) return "gold-coin-o";
+  // 招商入驻进度用"奖章"：和内容审核、客服、续费三类都不撞图标
+  if (type === MESSAGE_TYPE.RECRUIT_AUDIT) return "medal-o";
   return "volume-o";
 };
 

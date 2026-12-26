@@ -1,11 +1,12 @@
 <template>
   <div class="board-page">
+    <!-- 榜单从首页推荐/发现页等入口进入：有来源就 back()，只把首页推荐当深链兜底 -->
     <HeaderTop
         go-back="true"
         variant="light"
         :head-title="board.title"
         :accent="board.accent"
-        go-back-url="/home/recommend"
+        go-back-fallback="/home/recommend"
     />
 
     <!-- 榜单头部：浅底 + 主题色点缀，和其它二级页保持同一套视觉 -->

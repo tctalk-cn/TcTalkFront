@@ -75,6 +75,8 @@ const typeText = computed(() => {
   if (t === MESSAGE_TYPE.TEAM_INVITE) return "团队邀请";
   if (t === MESSAGE_TYPE.CONTENT_AUDIT) return "审核结果";
   if (t === MESSAGE_TYPE.CS_EVAL) return "服务评价";
+  if (t === MESSAGE_TYPE.VIP_RENEW) return "续费提醒";
+  if (t === MESSAGE_TYPE.RECRUIT_AUDIT) return "招商入驻";
   return "系统通知";
 });
 
@@ -83,6 +85,9 @@ const tagClass = computed(() => {
   if (t === MESSAGE_TYPE.TEAM_INVITE) return "invite";
   if (t === MESSAGE_TYPE.CONTENT_AUDIT) return "audit";
   if (t === MESSAGE_TYPE.CS_EVAL) return "eval";
+  if (t === MESSAGE_TYPE.VIP_RENEW) return "renew";
+  // 招商入驻进度：用金色系，和"合作/分成"的语义一致，也不与审核、评价、续费撞色
+  if (t === MESSAGE_TYPE.RECRUIT_AUDIT) return "recruit";
   return "system";
 });
 
@@ -166,13 +171,33 @@ const actionPath = computed(() => {
     const sid = ext.value?.sessionId || message.value?.bizId;
     return sid ? `/serviceEval?sessionId=${encodeURIComponent(String(sid))}` : "";
   }
+  // 续费提醒：直接落到「我的订阅」，用户打开这条消息的诉求基本就是"去关掉自动续费"
+  if (t === MESSAGE_TYPE.VIP_RENEW) return "/member/subscriptions";
+  // 招商入驻进度：回到入驻页——四个状态（初审通过/面谈/已入驻/被拒）都在同一页渲染，
+  // 落地页不用再分状态猜路由
+  if (t === MESSAGE_TYPE.RECRUIT_AUDIT) return "/recruit/apply";
   return "";
+});
+
+/**
+ * 入驻消息的按钮文案：按 extJson.status 区分，让用户一眼知道点进去是"继续"还是"查看"。
+ * 后端没给 status 时用通用文案兜底。
+ */
+const recruitActionText = computed(() => {
+  const status = Number(ext.value?.status);
+  if (status === 10) return "去完善资料 / 看面谈安排";
+  if (status === 20) return "查看面谈试播进度";
+  if (status === 30) return "查看我的入驻权益";
+  if (status === 40) return "去修改资料重新提交";
+  return "查看入驻进度";
 });
 
 const actionText = computed(() => {
   const t = message.value?.type;
   if (t === MESSAGE_TYPE.TEAM_INVITE) return "去处理邀请";
   if (t === MESSAGE_TYPE.CS_EVAL) return "去评价本次服务";
+  if (t === MESSAGE_TYPE.VIP_RENEW) return "去管理自动续费";
+  if (t === MESSAGE_TYPE.RECRUIT_AUDIT) return recruitActionText.value;
   return "去我的专辑处理";
 });
 
@@ -308,6 +333,18 @@ if (!id) {
     &--eval {
       color: #d9432c;
       background: #ffede8;
+    }
+
+    /* 续费提醒：用金色，和"钱要出去了"的语义一致，也与审核/评价类消息区分 */
+    &--renew {
+      color: #b8791f;
+      background: #fdf3e2;
+    }
+
+    /* 招商入驻：深金 + 浅金底，和"合作/分成"语义一致 */
+    &--recruit {
+      color: #94631a;
+      background: #fbf1dc;
     }
 
     &--system {

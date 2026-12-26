@@ -460,8 +460,9 @@ const navigateToDetail = () => {
   }
 
   &__action {
-    flex: 1;
-    min-width: 0;
+    /* 次级按钮（编辑/分享）按文案宽度自适应，不撑满整行；只有主按钮占剩余空间，更多按钮固定宽度 */
+    flex: 0 1 auto;
+    min-width: 2.8rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -497,9 +498,10 @@ const navigateToDetail = () => {
       box-shadow: 0 2px 6px rgba(238, 91, 63, 0.22);
     }
 
-    /* "···"只留图标宽度，把横向空间让给上传作品 */
+    /* "···"只留图标宽度，把横向空间让给上传作品；无主按钮的卡片把它顶到行尾 */
     &--more {
       flex: 0 0 1.7rem;
+      margin-left: auto;
       padding: 0;
       font-size: 0.95rem;
       letter-spacing: 0.04rem;

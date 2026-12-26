@@ -27,4 +27,13 @@ export interface MemberVipCurrent {
     validStatus?: number | null;
     /** 权益JSON快照 */
     benefitsJson?: string | null;
+    /**
+     * 产生这条订阅的订单ID。
+     * 「我的订阅」页的"申请开票/申请退款"都要按订单走，后端已下发。
+     */
+    orderId?: number | null;
+    /** 续费通道：wechat/alipay/apple/manual（manual=账户余额代扣） */
+    renewChannel?: string | null;
+    /** 续费价（元）；套餐未配置时为空，前端按现价展示 */
+    renewPrice?: number | null;
 }

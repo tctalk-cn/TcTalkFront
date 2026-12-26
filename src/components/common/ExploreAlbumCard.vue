@@ -14,6 +14,11 @@
     </div>
     <!-- 标题固定两行：单行会被截得太短（“普…”），两行能容纳大部分有声专辑名 -->
     <div class="explore-card__title">{{ album.albumTitle }}</div>
+    <div class="explore-card__sub" v-if="worksText || percentText || finishedText">
+      <span v-if="worksText" class="explore-card__works">{{ worksText }}</span>
+      <span v-if="percentText" class="explore-card__rate">好评 {{ percentText }}</span>
+      <span v-if="finishedText" class="explore-card__finished">{{ finishedText }}</span>
+    </div>
     <div class="explore-card__meta">
       <span class="explore-card__tag">{{ album.categoryLevel1Name || '有声节目' }}</span>
       <span class="explore-card__views">
@@ -43,6 +48,18 @@ const props = defineProps<{
 }>();
 
 const player = useAudioPlayerStore();
+
+/** 集数文案：后端未透出或为 0 时不展示 */
+const worksText = computed(() => (props.album.worksCount ? `共 ${props.album.worksCount} 集` : ""));
+/** 好评率文案：后端口径 0~100，兼容历史 0~1 小数；无数据不展示 */
+const percentText = computed(() => {
+  const raw = Number(props.album.recommendPercent ?? 0);
+  if (!Number.isFinite(raw) || raw <= 0) return "";
+  const pct = raw > 0 && raw <= 1 ? raw * 100 : raw;
+  return `${Math.round(pct)}%`;
+});
+/** 完结角标：仅明确完结时展示；连载中/无数据不标 */
+const finishedText = computed(() => (props.album.finished === true ? "完结" : ""));
 
 const detailLink = computed(() => ({
   path: "/album/albumDetail",
@@ -178,6 +195,24 @@ const play = () => {
     font-weight: 600;
     color: #1f2b3d;
     word-break: break-all;
+  }
+
+  /* 集数 / 好评率行：标题下、播放数上一行，缺数据不占行 */
+  &__sub {
+    margin-top: 0.16rem;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.56rem;
+    color: #8b857d;
+  }
+
+  &__rate {
+    color: #ee5b3f;
+  }
+
+  &__finished {
+    color: #2e8b57;
   }
 
   &__meta {

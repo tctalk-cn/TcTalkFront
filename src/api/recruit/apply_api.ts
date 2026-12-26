@@ -32,6 +32,16 @@ export interface RecruitApplication {
     applyChannel?: string;
     expectCommissionRate?: number;
     status?: number;
+    /** 面谈/试播约定时间（yyyy-MM-dd HH:mm） */
+    interviewTime?: string;
+    /** 面谈形式：ONLINE 线上视频 / OFFLINE 线下来访 */
+    interviewType?: string;
+    /** 试播/代表作链接（可多行，一行一个） */
+    sampleUrl?: string;
+    /** 预约附件 JSON 字符串：[{type:video|image,name,url}] */
+    attachments?: string;
+    /** 预约备注 */
+    interviewNote?: string;
     rejectReason?: string;
     partnerId?: number;
     createTime?: string;
@@ -117,6 +127,19 @@ export async function useWithdrawRecruitApplication(id: number) {
         message: string,
         data: boolean,
     }>("/recruit_api/recruit/apply/withdraw?id=" + id);
+}
+
+/**
+ * 预约 / 改约面谈试播（初审通过后自助提交，提交即进入面谈阶段）
+ *
+ * @param form id + interviewTime（yyyy-MM-dd HH:mm）+ interviewType / sampleUrl / interviewNote
+ */
+export async function useBookRecruitInterview(form: RecruitApplication) {
+    return await http.post<{
+        code: number,
+        message: string,
+        data: boolean,
+    }>("/recruit_api/recruit/apply/interview", form);
 }
 
 /**

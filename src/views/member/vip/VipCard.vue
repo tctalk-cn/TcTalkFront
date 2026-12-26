@@ -100,7 +100,11 @@
       <div class="section-title"><h3>会员说明</h3></div>
       <ol>
         <li>会员权益自开通成功起生效，到期后未续费将自动失效。</li>
-        <li v-if="hasAutoRenew">当前已开启自动续费，如需关闭请前往「服务中心 - 支付与退款」联系客服处理。</li>
+        <li v-if="hasAutoRenew">
+          当前已开启自动续费，可在
+          <span class="vip-notes__link" @click="router.push('/member/subscriptions')">「我的 - 我的订阅」</span>
+          中关闭；关闭后当前周期结束不再扣费，已生效权益不受影响。
+        </li>
         <li v-else>当前未开启自动续费，到期前续费可继续享受会员权益。</li>
         <li>虚拟会员服务一经开通，非服务不可用等特殊情况不支持退款，请确认后再购买。</li>
       </ol>
@@ -706,6 +710,12 @@ onMounted(fetchSubscriptions)
     ol {
         margin: 0.2rem 0 0;
         padding-left: 0.95rem;
+    }
+
+    /* 可点击的"我的订阅"：做成品牌色文字链，用户一眼知道这里能点进去关续费 */
+    &__link {
+        color: var(--brand-600, #d9432c);
+        text-decoration: underline;
     }
 
     li {

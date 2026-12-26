@@ -127,10 +127,24 @@
 
     <!--内容设置-->
     <section class="album-create__card">
+      <header class="form-row" @click="showUpdateContentTypePicker = true">
+        <span class="form-row__label">内容类型</span>
+        <span class="form-row__value ellipsis" :class="{placeholder: !draftAlbumInfo.contentTypeText}">
+          {{ draftAlbumInfo.contentTypeText || '请选择' }}
+        </span>
+        <van-icon name="arrow" class="form-row__arrow"/>
+      </header>
       <header class="form-row" @click="showUpdateVoicePicker = true">
         <span class="form-row__label">声音类型</span>
         <span class="form-row__value ellipsis" :class="{placeholder: !draftAlbumInfo.voiceTypeText}">
           {{ draftAlbumInfo.voiceTypeText || '请选择' }}
+        </span>
+        <van-icon name="arrow" class="form-row__arrow"/>
+      </header>
+      <header class="form-row" @click="showUpdateSpeechPicker = true">
+        <span class="form-row__label">播讲形式</span>
+        <span class="form-row__value ellipsis" :class="{placeholder: !draftAlbumInfo.speechTypeText}">
+          {{ draftAlbumInfo.speechTypeText || '请选择' }}
         </span>
         <van-icon name="arrow" class="form-row__arrow"/>
       </header>
@@ -170,6 +184,10 @@
       <header class="form-row">
         <span class="form-row__label">是否原创</span>
         <van-switch v-model="draftAlbumInfo.original" size="1.1rem"/>
+      </header>
+      <header class="form-row">
+        <span class="form-row__label">参与限免活动</span>
+        <van-switch v-model="draftAlbumInfo.isFreeLimit" size="1.1rem" :disabled="!isCharge"/>
       </header>
       <header class="form-row" @click="showPermissions = !showPermissions">
         <span class="form-row__label">设为私密</span>
@@ -235,7 +253,13 @@
 
     <section class="album-create__confirm">
       <p>预览</p>
-      <p @click="create">{{ isEdit ? '保存' : '创建' }}</p>
+      <button
+          type="button"
+          class="album-create__submit"
+          :disabled="submitting"
+          :class="{'is-loading': submitting}"
+          @click="create"
+      >{{ submitting ? '提交中…' : (isEdit ? '保存' : '创建') }}</button>
     </section>
     <loading v-if="showLoading"></loading>
     <alert-tip v-if="showAlert" @closeTip="showAlert = false" :alertText="alertText"></alert-tip>
@@ -503,6 +527,26 @@
           :columns="voiceTypeOptions"
           @confirm="onUpdateVoiceTypeConfirm"
           @cancel="showUpdateVoicePicker = false"
+      />
+    </van-popup>
+    <!--内容类型选择-->
+    <van-popup v-model:show="showUpdateContentTypePicker" position="bottom" round :style="{height: '40%'}">
+      <van-picker
+          title="选择内容类型"
+          v-model="selectedContentType"
+          :columns="contentTypeOptions"
+          @confirm="onUpdateContentTypeConfirm"
+          @cancel="showUpdateContentTypePicker = false"
+      />
+    </van-popup>
+    <!--播讲形式选择-->
+    <van-popup v-model:show="showUpdateSpeechPicker" position="bottom" round :style="{height: '40%'}">
+      <van-picker
+          title="选择播讲形式"
+          v-model="selectedSpeechType"
+          :columns="speechTypeOptions"
+          @confirm="onUpdateSpeechTypeConfirm"
+          @cancel="showUpdateSpeechPicker = false"
       />
     </van-popup>
     <!--时长类型选择-->
@@ -788,6 +832,8 @@ const profileTitle = ref(isEdit.value ? "编辑专辑" : "创建专辑");
 const fileList = ref([]);
 const showAlert = ref(false);
 const showLoading = ref(false);
+/** 提交在途标记：请求未返回前忽略重复点击，避免连点产生两条专辑/两次保存 */
+const submitting = ref(false);
 const alertText = ref("");
 const showPermissions = ref(false);
 // 是否显示分类对话框
@@ -825,6 +871,24 @@ const voiceTypeOptions = [
 const showUpdateVoicePicker = ref(false);
 // 初始值必须落在 options 里，否则 vant picker 的 selectedIndex 为 -1、点“确认”拿不到值
 const selectedVoiceType = ref([draftAlbumInfo.value.voiceType || voiceTypeOptions[0].value]);
+// 内容类型
+const contentTypeOptions = [
+  {text: '有声书', value: 'audiobook'},
+  {text: '广播剧', value: 'broadcastDrama'},
+  {text: '播客', value: 'podcast'},
+  {text: '相声', value: 'crosstalk'},
+  {text: '新闻', value: 'news'},
+];
+const showUpdateContentTypePicker = ref(false);
+const selectedContentType = ref([draftAlbumInfo.value.contentType || contentTypeOptions[0].value]);
+// 播讲形式
+const speechTypeOptions = [
+  {text: '单人', value: 'single'},
+  {text: '双人', value: 'duet'},
+  {text: '多人', value: 'multi'},
+];
+const showUpdateSpeechPicker = ref(false);
+const selectedSpeechType = ref([draftAlbumInfo.value.speechType || speechTypeOptions[0].value]);
 // 时长类型
 const durationTypeOptions = [
   {text: '超短篇', value: 'micro'},
@@ -1222,6 +1286,22 @@ const onUpdateVoiceTypeConfirm = ({selectedValues}) => {
   showUpdateVoicePicker.value = false; // 关闭 Picker
 }
 
+const onUpdateContentTypeConfirm = ({selectedValues}) => {
+  const value = selectedValues?.[0] ?? contentTypeOptions[0].value;
+  draftAlbumInfo.value.contentType = value;
+  const selected = contentTypeOptions.find(item => item.value === value);
+  draftAlbumInfo.value.contentTypeText = selected?.text || '';
+  showUpdateContentTypePicker.value = false;
+}
+
+const onUpdateSpeechTypeConfirm = ({selectedValues}) => {
+  const value = selectedValues?.[0] ?? speechTypeOptions[0].value;
+  draftAlbumInfo.value.speechType = value;
+  const selected = speechTypeOptions.find(item => item.value === value);
+  draftAlbumInfo.value.speechTypeText = selected?.text || '';
+  showUpdateSpeechPicker.value = false;
+}
+
 const onUpdateDurationTypeConfirm = ({selectedValues}) => {
   const value = selectedValues?.[0] ?? durationTypeOptions[0].value;
   draftAlbumInfo.value.durationType = value; // 保存选择结果
@@ -1232,6 +1312,8 @@ const onUpdateDurationTypeConfirm = ({selectedValues}) => {
 }
 // 创建专辑
 const create = async () => {
+  // 防重复点击：请求在途时忽略后续点击，避免连点产生两条专辑或两次保存
+  if (submitting.value) return;
   // 知识产权承诺是硬门槛：创建与编辑保存都必须先勾选，否则内容合规无从追溯
   if (!draftAlbumInfo.value.intellectualPromise) {
     promiseError.value = true;
@@ -1243,6 +1325,8 @@ const create = async () => {
     showToast("请填写大于 0 的专辑价格");
     return;
   }
+  submitting.value = true;
+  try {
   const trialEpisodeCount = Math.min(maxCoveredTrialEpisodes(), maxTrialEpisodes.value);
   draftAlbumInfo.value.trialEpisodeCount = trialEpisodeCount;
   draftAlbumInfo.value.trialType = trialEpisodeCount > 0 ? 'EPISODE' : 'NONE';
@@ -1265,7 +1349,10 @@ const create = async () => {
   albumCreate.voiceType=draftAlbumInfo.value.voiceType;
   albumCreate.durationType=draftAlbumInfo.value.durationType;
   albumCreate.updateFrequencyType=draftAlbumInfo.value.updateFrequencyType;
-  albumCreate.contentType="audiobook";
+  albumCreate.contentType=draftAlbumInfo.value.contentType || 'audiobook';
+  albumCreate.speechType=draftAlbumInfo.value.speechType;
+  // 限免仅对收费专辑有意义：免费专辑即使开关被误置，提交时兜底为 false
+  albumCreate.isFreeLimit=albumCreate.paid && Boolean(draftAlbumInfo.value.isFreeLimit);
   albumCreate.permissions = draftAlbumInfo.value.permissions;
   albumCreate.company = "";
   albumCreate.copyright = "";
@@ -1310,6 +1397,10 @@ const create = async () => {
       durationType: draft.durationType,
       updateFrequencyType: draft.updateFrequencyType,
       contentType: draft.contentType,
+      contentTypeText: contentTypeOptions.find(o => o.value === draft.contentType)?.text || '',
+      speechType: draft.speechType,
+      speechTypeText: speechTypeOptions.find(o => o.value === draft.speechType)?.text || '',
+      isFreeLimit: Boolean(draft.isFreeLimit),
       permissions: draft.permissions,
       original: draft.original,
       intellectualPromise: draft.intellectualPromise,
@@ -1346,6 +1437,9 @@ const create = async () => {
     return;
   }
   await router.push({name: Pages.creativeCenter, replace: true});
+  } finally {
+    submitting.value = false;
+  }
 }
 
 // 编辑模式：把已保存的专辑数据回填到草稿
@@ -1382,6 +1476,16 @@ const loadAlbumForEdit = async () => {
     if (freqOpt) {
       draftAlbumInfo.value.updateFrequencyTypeText = freqOpt.text;
       selectedUpdatePreference.value = [freqOpt.value];
+    }
+    const ctOpt = contentTypeOptions.find(o => o.value === info.contentType);
+    if (ctOpt) {
+      draftAlbumInfo.value.contentTypeText = ctOpt.text;
+      selectedContentType.value = [ctOpt.value];
+    }
+    const speechOpt = speechTypeOptions.find(o => o.value === info.speechType);
+    if (speechOpt) {
+      draftAlbumInfo.value.speechTypeText = speechOpt.text;
+      selectedSpeechType.value = [speechOpt.value];
     }
     // 分类：响应带 channelId 但无 channelName，用频道列表补名称并同步弹窗选中态
     const channel = allChannels.value.find((c: any) => String(c.id) === String(info.channelId));
@@ -1447,6 +1551,8 @@ const resetLocalForm = () => {
   selectedChannelName.value = null;
   selectedUpdatePreference.value = [updatePreferenceOptions[0].value];
   selectedVoiceType.value = [voiceTypeOptions[0].value];
+  selectedContentType.value = [contentTypeOptions[0].value];
+  selectedSpeechType.value = [speechTypeOptions[0].value];
   selectedDurationType.value = [durationTypeOptions[0].value];
   trialStrategy.value = createDefaultTrialStrategy();
   showCategoryDialog.value = false;
@@ -1456,6 +1562,8 @@ const resetLocalForm = () => {
   showTrialStrategyPicker.value = false;
   showUpdatePicker.value = false;
   showUpdateVoicePicker.value = false;
+  showUpdateContentTypePicker.value = false;
+  showUpdateSpeechPicker.value = false;
   showUpdateDurationPicker.value = false;
 };
 
@@ -1849,6 +1957,29 @@ const onChange = (val: boolean) => {
       color: #fff;
       background-color: var(--ac-primary);
       box-shadow: 0 0.1rem 0.45rem rgba(247, 91, 82, 0.3);
+    }
+
+    /* 提交按钮：与原 p 主按钮同款；提交在途禁用并置灰，避免连点重复提交 */
+    .album-create__submit {
+      flex: 1;
+      height: 2.35rem;
+      line-height: 2.35rem;
+      text-align: center;
+      font-size: $font-size;
+      font-weight: 500;
+      border: 0;
+      border-radius: 999px;
+      color: #fff;
+      background-color: var(--ac-primary);
+      box-shadow: 0 0.1rem 0.45rem rgba(247, 91, 82, 0.3);
+      transition: opacity $transition-time-fast;
+      cursor: pointer;
+
+      &:disabled,
+      &.is-loading {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
     }
   }
 

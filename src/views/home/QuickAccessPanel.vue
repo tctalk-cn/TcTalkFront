@@ -32,6 +32,10 @@
           >
             <span class="shortcut__icon" :style="{background: item.bg}">
               <van-icon :name="item.icon" size="20"/>
+              <!-- 消息通知带未读红点：入驻初审结果也从这里进来，红点能让用户知道有新结论 -->
+              <em v-if="item.key === 'message' && unread > 0" class="shortcut__badge">
+                {{ unread > 99 ? '99+' : unread }}
+              </em>
             </span>
             <span class="shortcut__text">{{ item.text }}</span>
           </button>
@@ -88,11 +92,12 @@
 </template>
 
 <script setup lang="ts">
-import {computed, ref} from "vue";
+import {computed, onBeforeUnmount, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import {showToast} from "vant";
 import {storeToRefs} from "pinia";
 import {MEMBER_AVATAR_SKELETON, useProfileStore} from "@/stores/member_store.ts";
+import {useUnreadCount} from "@/api/member/member_message_api.ts";
 import defaultAvatar from "@/assets/images/avatar_default.png";
 
 const props = defineProps<{ show: boolean }>();
@@ -114,6 +119,30 @@ const displayName = computed(
 );
 
 const close = () => emit('update:show', false);
+
+/** 未读消息数：面板每次被打开时刷新一次，失败按 0 处理（不显示红点比显示错的数字安全） */
+const unread = ref(0);
+const loadUnread = async () => {
+  if (!memberInfo.value?.id) {
+    unread.value = 0;
+    return;
+  }
+  try {
+    const {data} = await useUnreadCount();
+    unread.value = Number(data ?? 0);
+  } catch (e) {
+    unread.value = 0;
+  }
+};
+// 面板是全屏的，底部「个人中心」按钮会被全局「你有新消息」气泡压住；
+// 气泡在别的组件里，拿不到面板状态，这里用全局事件通知它让位（关闭时也要复位）
+watch(() => props.show, (v: boolean) => {
+  window.dispatchEvent(new CustomEvent('tc-quick-panel', {detail: v}));
+  if (v) loadUnread();
+});
+onBeforeUnmount(() => {
+  window.dispatchEvent(new CustomEvent('tc-quick-panel', {detail: false}));
+});
 
 // 统一跳转：先关面板，再跳页，避免返回时面板还开着
 const go = (to: string) => {
@@ -142,6 +171,8 @@ const functions = [
   {text: '积分商城', icon: 'gift-o', to: '/shop'},
   {text: '创作中心', icon: 'bulb-o', to: '/creative/center'},
   {text: '稿件管理', icon: 'todo-list-o', to: '/manuscripts'},
+  // 招商入驻：首页招募 banner 一关就再也找不到入口，这里常驻一个，用户从任何页返回都能重新进
+  {text: '招商入驻', icon: 'medal-o', to: '/recruit/apply'},
   {text: '服务中心', icon: 'service-o', to: '/service'},
 ];
 
@@ -158,11 +189,15 @@ const handleShortcut = (item: Shortcut) => {
     go('/wallet');
     return;
   }
-  // 扫码、券码、消息中心尚无独立页面，先给出明确提示，避免跳到无关页面
+  // 消息通知直接进站内消息中心：招商入驻初审结果等通知都落在这里，点击可回到对应页面继续
+  if (item.key === 'message') {
+    go('/messageCenter');
+    return;
+  }
+  // 扫码、券码尚无独立页面，先给出明确提示，避免跳到无关页面
   const tips: Record<string, string> = {
     scan: '扫一扫暂未开放，敬请期待',
     coupon: '券码功能建设中，敬请期待',
-    message: '消息通知中心建设中，敬请期待',
   };
   showToast(tips[item.key] || '敬请期待');
 };
@@ -306,6 +341,28 @@ const handleShortcut = (item: Shortcut) => {
       font-size: 0.62rem;
       color: #444;
       white-space: nowrap;
+    }
+
+    /* 未读红点压在图标右上角，和会员页消息角标保持同一套观感 */
+    &__badge {
+      position: absolute;
+      top: -0.22rem;
+      right: 50%;
+      transform: translateX(1.2rem);
+      min-width: 0.62rem;
+      height: 0.62rem;
+      padding: 0 0.14rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.44rem;
+      font-style: normal;
+      line-height: 1;
+      color: #fff;
+      background: #d9432c;
+      border-radius: 0.31rem;
+      border: 1px solid #fff;
+      box-sizing: border-box;
     }
   }
 

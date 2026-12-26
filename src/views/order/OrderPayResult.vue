@@ -107,7 +107,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { usePayStore } from "@/stores/pay_store.ts";
 import { useOrderStore } from "@/stores/order_store.ts";
@@ -116,6 +116,7 @@ import { PaymentRecord } from "@/models/pay_record.ts";
 import { MemberBenefit, VipOrderDTO } from "@/models/order.ts";
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {isOk} from "@/utils/result.ts";
+import {PAY_FUNNEL_STEP, currentPayTraceId, trackPayFunnel} from "@/utils/pay_funnel.ts";
 
 const route = useRoute();
 const router = useRouter();
@@ -197,8 +198,34 @@ const stopPolling = () => {
   }
 };
 
+/**
+ * 上报付费漏斗的最后一步 "pay_success"。
+ *
+ * <p>为什么放在结果页而不是下单页：扫码/跳转支付的最终结果只有结果页（或轮询）才知道，
+ * 下单页上报成功会把"拉起收银台"当成"付款完成"，转化率会虚高。
+ * 用 paySuccessTracked 去重，避免轮询多次命中把成功量刷成多条。</p>
+ */
+const paySuccessTracked = ref(false);
+
+const trackPaySuccess = () => {
+  if (paySuccessTracked.value) return;
+  paySuccessTracked.value = true;
+  trackPayFunnel('member_pay_success', {
+    step: PAY_FUNNEL_STEP.PAY_SUCCESS,
+    orderId: vipOrder.value?.id ?? paymentRecord.value?.orderId,
+    amount: vipOrder.value?.payAmount ?? paymentRecord.value?.amount,
+    channel: paymentRecord.value?.channel,
+    traceId: currentPayTraceId() || undefined,
+  });
+};
+
 onMounted(() => {
   fetchPayment();
+});
+
+// 支付成功既可能来自首次查询，也可能来自轮询，统一在这里收口上报
+watch(status, (current) => {
+  if (current === 'success') trackPaySuccess();
 });
 
 const benefits = computed<MemberBenefit[]>(

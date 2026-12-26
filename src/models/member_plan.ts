@@ -62,6 +62,10 @@ export interface MemberPlanModel {
      */
     promotionDesc: string;
     /**
+     * 活动价限购次数：0=不限购，1=活动期内每人一次
+     */
+    promotionLimitPerMember?: number;
+    /**
      * 有效期天数
      */
     durationDays: number;

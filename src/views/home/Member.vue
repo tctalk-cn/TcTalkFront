@@ -87,14 +87,34 @@
           <div v-else class="plan__flag">已选</div>
           <div v-if="showType(p.memberPlan)" class="plan__type">{{ p.memberPlan.planType }}</div>
           <div class="plan__name">{{ p.memberPlan.planName }}</div>
+          <!-- 首月优惠：用首月价主展示，划线价仍是原促销价，避免"点进去价格变了"的落差 -->
           <div class="plan__price">
             <span class="sym">￥</span>
-            <span class="num">{{ p.memberPlan.promotionPrice }}</span>
-            <span v-if="p.memberPlan.originalPrice" class="orig">￥{{ p.memberPlan.originalPrice }}</span>
+            <span class="num">{{ planDisplayPrice(p) }}</span>
+            <span v-if="isFirstMonthPlan(p)" class="plan__first">首月价</span>
+            <span
+                v-if="p.memberPlan.originalPrice || isFirstMonthPlan(p)"
+                class="orig"
+            >￥{{ isFirstMonthPlan(p) ? p.memberPlan.promotionPrice : p.memberPlan.originalPrice }}</span>
+          </div>
+          <div v-if="planTrialDays(p)" class="plan__trial" @click.stop="onStartTrial(p)">
+            可免费试用 {{ planTrialDays(p) }} 天
+          </div>
+          <!-- 券后价：优惠券不用在这里显示，用户就感知不到"已经便宜了"，等于白发券 -->
+          <div v-if="!isOwnedCategory && planCouponPrice(p)" class="plan__coupon">
+            券后 <span class="plan__coupon-price">￥{{ planCouponPrice(p) }}</span>
           </div>
           <div v-if="showRenew(p.memberPlan)" class="plan__renew">续费价 ￥{{ p.memberPlan.renewPrice }}</div>
           <div v-if="p.memberPlan.promotionLabelDesc && !isOwnedCategory" class="plan__promo">{{ p.memberPlan.promotionLabelDesc }}</div>
+          <!-- 限时折扣倒计时：活动价必须有"什么时候结束"的明确时间感，否则用户不会现在下单 -->
+          <div v-if="promoCountdown(p)" class="plan__countdown">
+            <span class="plan__countdown-tag">限时</span>
+            <span class="plan__countdown-time">{{ promoCountdown(p) }}</span>
+            <span class="plan__countdown-suffix">后恢复 ￥{{ p.memberPlan.originalPrice }}</span>
+          </div>
           <div v-if="p.memberPlan.priceHintDesc && !isOwnedCategory" class="plan__hint">{{ p.memberPlan.priceHintDesc }}</div>
+          <!-- 限购说明：活动价限次是硬规则，写在卡片上比等到下单被拒更好 -->
+          <div v-if="promoLimitText(p) && !isOwnedCategory" class="plan__limit">{{ promoLimitText(p) }}</div>
         </div>
       </div>
       <van-empty v-else description="该分类暂无可开通的会员方案"/>
@@ -224,13 +244,47 @@
       <div class="pay-sheet__inner">
         <div class="pay-sheet__head">
           <span class="pay-sheet__title">确认开通</span>
-          <van-icon name="cross" class="pay-sheet__close" @click="payPanelVisible = false"/>
+          <van-icon name="cross" class="pay-sheet__close" @click="closePayPanel"/>
         </div>
         <div class="pay-sheet__plan">
           <div class="pay-sheet__name">{{ selectedPlanName }}</div>
+          <!-- 券后价直显：不能等到收银台才让用户看到优惠，否则用户会以为"要多付"而放弃 -->
           <div class="pay-sheet__price">
-            <span class="sym">￥</span>{{ selectedPlan?.memberPlan?.promotionPrice }}
+            <span class="sym">￥</span>{{ payablePrice }}
+            <span
+                v-if="bestCouponDiscount > 0 || isFirstMonthPlan(selectedPlan)"
+                class="pay-sheet__orig"
+            >￥{{ isFirstMonthPlan(selectedPlan) ? selectedPlan?.memberPlan?.promotionPrice : selectedPlan?.memberPlan?.promotionPrice }}</span>
           </div>
+          <p v-if="isFirstMonthPlan(selectedPlan)" class="pay-sheet__coupon">
+            首月优惠价，次月起按续费价扣费
+          </p>
+          <p v-if="bestCouponDiscount > 0" class="pay-sheet__coupon">
+            已自动使用最优优惠券，立减 ￥{{ bestCouponDiscount }}
+            <span v-if="couponLoading" class="pay-sheet__coupon-loading">（正在校验可用券…）</span>
+          </p>
+          <!-- 券没生效也要说清楚：静默按原价是最容易被投诉成"骗领券"的做法 -->
+          <p v-else-if="!couponLoading && !vipCoupons.length" class="pay-sheet__coupon pay-sheet__coupon--empty">
+            当前账户暂无可用优惠券
+          </p>
+          <p v-else-if="!couponLoading" class="pay-sheet__coupon pay-sheet__coupon--empty">
+            有券但未达使用门槛，本单不抵扣
+          </p>
+          <p v-if="promoCountdown(selectedPlan)" class="pay-sheet__countdown">
+            <span class="pay-sheet__countdown-tag">限时折扣</span>
+            距结束 {{ promoCountdown(selectedPlan) }}，结束后恢复 ￥{{ selectedPlan?.memberPlan?.originalPrice }}
+          </p>
+          <!-- 试用入口放在收起银台之前：能免费体验的人不该先看到"付款" -->
+          <van-button
+              v-if="planTrialDays(selectedPlan)"
+              plain
+              round
+              block
+              size="small"
+              class="pay-sheet__trial"
+              :loading="trialSubmitting"
+              @click="onStartTrial(selectedPlan)"
+          >免费试用 {{ planTrialDays(selectedPlan) }} 天，到期不自动扣费</van-button>
         </div>
         <p v-if="selectedPlan?.memberPlan?.promotionLabelDesc" class="pay-sheet__promo">
           {{ selectedPlan?.memberPlan?.promotionLabelDesc }}
@@ -239,6 +293,8 @@
           <input type="checkbox" v-model="checkedAgreement"/>
           <span>我已阅读并同意</span>
           <button class="link" type="button" @click.stop="goProtocol">《会员服务协议》</button>
+          <button class="link" type="button" @click.stop="goAgreement('user')">《用户协议》</button>
+          <button class="link" type="button" @click.stop="goAgreement('privacy')">《隐私政策》</button>
         </label>
         <van-button
             type="primary"
@@ -256,14 +312,20 @@
 </template>
 
 <script setup lang="ts">
-import {computed, nextTick, onMounted, reactive, ref, watch} from 'vue';
+import {computed, nextTick, onMounted, onUnmounted, reactive, ref, watch} from 'vue';
 import {storeToRefs} from 'pinia';
 import {useRoute, useRouter} from 'vue-router';
 import {format} from 'date-fns';
 import {showToast} from 'vant';
 import {useProfileStore} from '@/stores/member_store.ts';
 import {useOrderStore} from '@/stores/order_store.ts';
-import {useMemberVipCurrent, useMemberVipList} from '@/api/member/member_api.ts';
+import {
+  useMemberVipCurrent,
+  useMemberVipList,
+  useOfferEligibility,
+  useStartTrial,
+  type MemberOfferEligibility,
+} from '@/api/member/member_api.ts';
 import {useAvailableCoupons} from '@/api/order/coupon_api.ts';
 import {
   useGuessYouLikeChildrenRecommendAlbums,
@@ -273,6 +335,13 @@ import MemberBenefitsCompare from '@/views/member/plans/MemberBenefitsCompare.vu
 import defaultAvatarUrl from '@/assets/images/avatar_default.png';
 import {isOk, resultMessage} from '@/utils/result.ts';
 import {Pages} from '@/router/pages.ts';
+import {
+  currentPayTraceId,
+  PAY_FUNNEL_STEP,
+  startPayTrace,
+  trackPayFunnel,
+  trackVipExposure,
+} from '@/utils/pay_funnel.ts';
 import type {MemberPlanCategory} from '@/models/member_plan_category.ts';
 import type {MemberPlanRespModel} from '@/models/member_plan.ts';
 import type {MemberVipCurrent} from '@/models/member_vip.ts';
@@ -287,6 +356,10 @@ const {memberInfo} = storeToRefs(useProfileStore());
 const categories = ref<MemberPlanCategory[]>([]);
 const activeCategoryCode = ref<string>('');
 const plans = ref<MemberPlanRespModel[]>([]);
+// 限时折扣倒计时用：nowTick 每秒推进驱动 UI；hasPromoWindow 记录当前是否有活动在跑（没有就不必启动计时器）
+const nowTick = ref(Date.now());
+const hasPromoWindow = ref(false);
+let countdownTimer = 0;
 const activeIndex = ref(0);
 const loadingPlans = ref(false);
 const loadingVip = ref(true);
@@ -464,10 +537,276 @@ const selectedPlanName = computed(() => selectedPlan.value?.memberPlan?.planName
 const currentBenefits = computed(() => selectedPlan.value?.benefits || []);
 
 const ctaText = computed(() => {
-  const price = selectedPlan.value?.memberPlan?.promotionPrice;
+  const price = payablePrice.value;
   const verb = vip.vip ? '立即续费' : '立即开通';
   return price ? `${verb} ￥${price}` : verb;
 });
+
+/* ---------------- 首月优惠 / 免费试用 ---------------- */
+/**
+ * 优惠资格（首单才能享首月价、一人一次试用）。
+ * 未登录/接口失败时保持 null，页面按"没有优惠"展示，绝不阻断正常购买。
+ */
+const offerEligibility = ref<MemberOfferEligibility | null>(null);
+const trialSubmitting = ref(false);
+
+const loadOfferEligibility = async () => {
+  try {
+    const res = await useOfferEligibility();
+    offerEligibility.value = res?.data ?? null;
+  } catch (e) {
+    offerEligibility.value = null;
+  }
+};
+
+/**
+ * 该方案是否适用首月价。
+ * 判定同时要求"会员首单"和"首月价确实低于现价"——运营把首月价配高了的时候不能再显示一个更贵的价格。
+ */
+const isFirstMonthPlan = (plan) => {
+  const firstMonth = Number(plan?.memberPlan?.firstMonthPrice || 0);
+  const price = Number(plan?.memberPlan?.promotionPrice || 0);
+  if (!offerEligibility.value?.firstVipOrder || firstMonth <= 0) return false;
+  return price <= 0 || firstMonth < price;
+};
+
+/** 卡片/收银台实际展示与下单的价格：首单用首月价，其余用促销价 */
+const planDisplayPrice = (plan) => {
+  if (isFirstMonthPlan(plan)) return Number(plan?.memberPlan?.firstMonthPrice || 0);
+  return plan?.memberPlan?.promotionPrice;
+};
+
+/** 该方案的试用天数：仅在有试用资格且方案配置了 trial_days 时返回 */
+const planTrialDays = (plan) => {
+  if (!offerEligibility.value?.trialAvailable) return 0;
+  const days = Number(plan?.memberPlan?.trialDays || 0);
+  return days > 0 ? days : 0;
+};
+
+/**
+ * 全量可用券（按 VIP 类型拉一次，不带金额）。
+ *
+ * <p>为什么只拉一次：套餐卡有多个价位，逐个调 /coupon/available 会打多次接口，弱网下首屏明显变慢。
+ * 这里拿一次列表，门槛（minAmount）在前端按每个方案价格本地匹配；最终抵扣金额仍由服务端在创单时重算，
+ * 前端只负责"让用户看见优惠存在"。</p>
+ */
+const vipCoupons = ref<Array<{ code?: string; discountAmount?: number; minAmount?: number }>>([]);
+
+/** 拉取一次可用券，失败静默（券服务抖动不能拖慢会员页首屏） */
+const loadVipCoupons = async () => {
+  try {
+    const {data} = await useAvailableCoupons('VIP');
+    vipCoupons.value = (Array.isArray(data) ? data : [])
+        .filter((item) => item?.usable !== false)
+        .map((item) => ({
+          code: item.couponCode,
+          discountAmount: Number(item.discountAmount ?? 0),
+          minAmount: Number(item.minAmount ?? 0),
+        }));
+  } catch (e) {
+    console.info(e);
+    vipCoupons.value = [];
+  }
+};
+
+/**
+ * 活动价限购说明：只有“配了次数 + 活动在跑”才提示，活动结束后这行必须消失（否则用户以为还能薅）。
+ *
+ * @param plan 方案
+ * @returns 提示文案；不限购或不在活动期返回空串
+ */
+const promoLimitText = (plan) => {
+  const limit = Number(plan?.memberPlan?.promotionLimitPerMember || 0);
+  if (limit <= 0) return '';
+  if (!promoCountdown(plan)) return '';
+  return `活动价每位用户限购 ${limit} 次`;
+};
+
+/**
+ * 限时折扣倒计时：按方案的活动结束时间渲染剩余时长。
+ *
+ * <p>判定口径与后端一致：只有"配置了活动窗口 + 当前已在窗口内 + 结束时间在未来"才展示倒计时。
+ * 未配结束时间（长期促销）不展示，避免出现一个永远不动的倒计时。</p>
+ *
+ * @param plan 方案
+ * @returns 形如 "2天03:12:45"；不在活动窗口返回空串
+ */
+const promoCountdown = (plan) => {
+  const p = plan?.memberPlan;
+  if (!p?.promotionEndTime) return '';
+  const startTs = p.promotionStartTime ? parseTime(p.promotionStartTime) : 0;
+  const endTs = parseTime(p.promotionEndTime);
+  if (!Number.isFinite(endTs)) return '';
+  // nowTick 是响应式依赖，1 秒变一次，倒计时才会自己走
+  const now = nowTick.value;
+  if (startTs && now < startTs) return '';
+  const rest = endTs - now;
+  if (rest <= 0) return '';
+  return formatCountdown(rest);
+};
+
+const parseTime = (v) => {
+  if (!v) return NaN;
+  const ts = typeof v === 'number' ? v : new Date(String(v).replace(/-/g, '/')).getTime();
+  return Number.isFinite(ts) ? ts : NaN;
+};
+
+const pad2 = (n) => String(n).padStart(2, '0');
+
+const formatCountdown = (ms) => {
+  const total = Math.floor(ms / 1000);
+  const days = Math.floor(total / 86400);
+  const hours = Math.floor((total % 86400) / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const hms = `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}`;
+  return days > 0 ? `${days}天${hms}` : hms;
+};
+
+/**
+ * 计时器：只在存在"进行中的活动"时才启动，页面销毁时清掉。
+ * 活动到点后刷新方案列表，让价格从活动价回落成原价 —— 否则页面会一直显示已失效的活动价。
+ */
+const startCountdownTicker = () => {
+  stopCountdownTicker();
+  countdownTimer = window.setInterval(() => {
+    nowTick.value = Date.now();
+    const running = plans.value.some((p) => promoCountdown(p));
+    if (!running && hasPromoWindow.value) {
+      // 活动刚刚结束：重拉一次方案，价格由后端按窗口重新给
+      hasPromoWindow.value = false;
+      stopCountdownTicker();
+      void loadPlans(activeCategoryCode.value);
+    }
+  }, 1000);
+};
+
+const stopCountdownTicker = () => {
+  if (countdownTimer) {
+    window.clearInterval(countdownTimer);
+    countdownTimer = 0;
+  }
+};
+
+/**
+ * 按最新方案列表决定是否跑计时器：有进行中的活动才跑，没有就停掉，避免空转的 setInterval。
+ */
+const syncPromoTicker = () => {
+  hasPromoWindow.value = plans.value.some((p) => !!promoCountdown(p));
+  if (hasPromoWindow.value) {
+    nowTick.value = Date.now();
+    startCountdownTicker();
+  } else {
+    stopCountdownTicker();
+  }
+};
+
+/**
+ * 某个方案用最优券后的实付金额。
+ *
+ * @param plan 方案
+ * @returns 券后价（元，字符串）；无可用券返回空串，卡片就不显示这一行
+ */
+const planCouponPrice = (plan) => {
+  const price = Number(planDisplayPrice(plan) || 0);
+  if (!price || !vipCoupons.value.length) return '';
+  const best = vipCoupons.value
+      .filter((c) => (c.discountAmount || 0) > 0 && price >= (c.minAmount || 0))
+      .sort((a, b) => (b.discountAmount || 0) - (a.discountAmount || 0))[0];
+  if (!best) return '';
+  // 券面额可能大于低价方案：下限取 0，不能出现负价
+  const payable = Math.max(0, price - (best.discountAmount || 0));
+  return payable.toFixed(2).replace(/\.00$/, '');
+};
+
+/**
+ * 开通免费试用。
+ * 与购买的差别只在"0 元、不绑卡、不自动续费"，所以走独立接口而不是造一个 0 元订单，
+ * 避免订单/资金流水里出现一堆金额为 0 的脏数据。
+ */
+const onStartTrial = async (plan) => {
+  if (isOwnedCategory.value) {
+    showToast('该类型已开通，试用到期后再来吧');
+    return;
+  }
+  trialSubmitting.value = true;
+  trackPayFunnel('member_trial_click', {
+    step: PAY_FUNNEL_STEP.PLAN_CLICK,
+    planId: plan?.memberPlan?.id,
+    categoryCode: activeCategoryCode.value,
+    traceId: startPayTrace(plan?.memberPlan?.id),
+  });
+  try {
+    const res = await useStartTrial(plan?.memberPlan?.id);
+    if (res?.code !== 200) {
+      showToast(res?.message || '试用开通失败');
+      return;
+    }
+    const end = res?.data?.endTime || '';
+    showToast(end ? `试用已开通，${String(end).slice(0, 10)} 到期` : '试用已开通');
+    payPanelVisible.value = false;
+    trackPayFunnel('member_trial_success', {
+      step: PAY_FUNNEL_STEP.PAY_SUCCESS,
+      planId: plan?.memberPlan?.id,
+      traceId: currentPayTraceId(),
+    });
+    // 试用开通后资格与会员状态都变了，一起刷新，否则页面还显示"可试用"
+    await Promise.all([loadOfferEligibility(), loadVip()]);
+  } catch (e: any) {
+    showToast(e?.message || '试用开通失败');
+  } finally {
+    trialSubmitting.value = false;
+  }
+};
+
+/* ---------------- 券后价与埋点 ---------------- *//** 当前方案可用的最优券（点开面板时预取，下单时直接复用，避免两次请求结果不一致） */
+const bestCoupon = ref<{ code?: string; discountAmount?: number } | null>(null);
+const couponLoading = ref(false);
+
+/** 最优券面额（元），无券或不可用为 0 */
+const bestCouponDiscount = computed(() => Number(bestCoupon.value?.discountAmount || 0));
+
+/**
+ * 应付金额：现价 - 最优券面额（不低于 0）。
+ * 注意这里只是展示金额，实际抵扣由服务端按券规则重算，前端不参与定价。
+ */
+const payablePrice = computed(() => {
+  const price = Number(planDisplayPrice(selectedPlan.value) || 0);
+  const discount = bestCouponDiscount.value;
+  const payable = Math.max(0, price - (discount > 0 ? discount : 0));
+  return payable ? payable.toFixed(2).replace(/\.00$/, '') : price;
+});
+
+/**
+ * 预取当前方案的最优券（面额最大且可用）。
+ * 失败一律当作"没有券"，绝不阻塞下单流程 —— 券接口抖动不能变成用户买不了会员。
+ */
+const prefetchBestCoupon = async (price?: string | number | null) => {
+  couponLoading.value = true;
+  bestCoupon.value = null;
+  try {
+    const result = await pickBestCoupon(price);
+    bestCoupon.value = result;
+  } finally {
+    couponLoading.value = false;
+  }
+};
+
+/** 与 pickBestCouponCode 同源逻辑，但把整张券返回，供券后价展示 */
+const pickBestCoupon = async (price?: string | number | null) => {
+  const amount = Number(price ?? 0);
+  if (!amount) return null;
+  try {
+    const {data} = await useAvailableCoupons('VIP', amount);
+    const best = (Array.isArray(data) ? data : [])
+        .filter((item) => item?.usable)
+        .sort((a, b) => Number(b.discountAmount ?? 0) - Number(a.discountAmount ?? 0))[0];
+    return best ? {code: best.couponCode, discountAmount: Number(best.discountAmount ?? 0)} : null;
+  } catch (e) {
+    console.info(e);
+    return null;
+  }
+};
 
 // 与 VipDetail 保持一致：续费价与现价相同时不重复展示
 const showRenew = (plan: any) => {
@@ -514,10 +853,22 @@ const loadPlans = async (code: string) => {
     // 已开通类型默认选中"当前正在生效"的套餐，权益区展示的才是用户真正买到的东西
     const ownedIdx = plans.value.findIndex((p) => isCurrentPlan(p));
     activeIndex.value = ownedIdx >= 0 ? ownedIdx : 0;
+    syncPromoTicker();
   } catch (e) {
     console.info(e);
-    plans.value = [];
-    showToast('会员方案加载失败');
+    // 首次失败静默重试一次：网关偶发 502 / 冷启动超时非常常见，
+    // 直接给用户弹"加载失败"会让人以为会员买不了，白白丢掉一单
+    try {
+      plans.value = (await listEnabledPlans(code)) || [];
+      recommendPlansMap[code] = plans.value;
+      const ownedIdx = plans.value.findIndex((p) => isCurrentPlan(p));
+      activeIndex.value = ownedIdx >= 0 ? ownedIdx : 0;
+      syncPromoTicker();
+    } catch (retryError) {
+      console.info(retryError);
+      plans.value = [];
+      showToast('会员方案加载失败，请下拉刷新重试');
+    }
   } finally {
     loadingPlans.value = false;
   }
@@ -539,8 +890,40 @@ const onSelectPlan = (idx: number) => {
     return;
   }
   activeIndex.value = idx;
+  const plan = plans.value[idx]?.memberPlan;
+  // 开始一次购买链路：traceId 会带到"打开收银台/创建订单/支付成功"，漏斗才能串起来
+  const traceId = startPayTrace(plan?.id);
+  const price = planDisplayPrice(plans.value[idx]);
+  trackPayFunnel('member_plan_click', {
+    step: PAY_FUNNEL_STEP.PLAN_CLICK,
+    planId: plan?.id,
+    categoryCode: activeCategoryCode.value,
+    amount: price,
+    traceId,
+  });
   // 选中即弹支付面板，用户不用再往下找支付入口
   payPanelVisible.value = true;
+  // 预取最优券，让面板里直接显示券后价（失败不影响下单，只是不显示优惠）
+  void prefetchBestCoupon(price);
+  trackPayFunnel('member_cashier_open', {
+    step: PAY_FUNNEL_STEP.CASHIER_OPEN,
+    planId: plan?.id,
+    categoryCode: activeCategoryCode.value,
+    amount: price,
+    traceId,
+  });
+};
+
+/** 关闭支付面板：用户主动放弃也是漏斗的一环（取消率高时先查这一步） */
+const closePayPanel = () => {
+  if (!payPanelVisible.value) return;
+  payPanelVisible.value = false;
+  trackPayFunnel('member_cashier_cancel', {
+    step: PAY_FUNNEL_STEP.CASHIER_CANCEL,
+    planId: selectedPlan.value?.memberPlan?.id,
+    categoryCode: activeCategoryCode.value,
+    traceId: currentPayTraceId(),
+  });
 };
 
 // 推荐卡点击：切到目标分类并滚到套餐区，用户不必自己找 tab
@@ -570,6 +953,15 @@ const loadCategories = async () => {
 
 const goProtocol = () => {
   router.push({name: Pages.vipProtocol});
+};
+
+/**
+ * 打开用户协议 / 隐私政策。
+ * 带上 from 让协议页的返回键回到会员页而不是设置页 —— 用户是在购买流程里点进来的，
+ * 返回后应该继续完成购买，被甩到设置页会直接丢掉这次转化。
+ */
+const goAgreement = (docType: 'user' | 'privacy') => {
+  router.push({path: `/member/agreement/${docType}`, query: {from: '/home/member'}});
 };
 
 const goAlbum = (album: Album) => {
@@ -658,15 +1050,23 @@ const onSubscribe = async () => {
     const planId = memberPlan.id;
     // oms SPU 创建者是审核通过该方案的管理员（auditBy），createBy 未必有值
     const creatorMemberId = memberPlan.auditBy || memberPlan.createBy || undefined;
-    // 会员购买支持用券：本页不放开选券交互（详情页可选），直接带上当前最优的一张，
+    // 会员购买支持用券：面板里已经预取了最优券，这里直接复用，避免再请求一次拿到不同结果；
     // 服务端仍会重判归属/门槛/适用范围，不可用时自动按原价下单并给出提示
-    const couponCode = await pickBestCouponCode(memberPlan.promotionPrice);
+    const couponCode = bestCoupon.value?.code || (await pickBestCouponCode(planDisplayPrice(selectedPlan.value)));
     const res = await createVipOrder({creatorMemberId, planId, couponCode});
     // 后端 code 是数字 200，必须按字符串归一化后比较，否则下单成功也会被判失败（不跳转）
     if (!isOk(res)) {
       showToast(resultMessage(res, '创建订单失败'));
       return;
     }
+    trackPayFunnel('member_order_created', {
+      step: PAY_FUNNEL_STEP.ORDER_CREATED,
+      planId,
+      categoryCode: activeCategoryCode.value,
+      orderId: res.data.id,
+      amount: payablePrice.value,
+      traceId: currentPayTraceId(),
+    });
     await router.push({
       path: '/vipOrder/confirm',
       query: {orderId: res.data.id, orderNo: res.data.orderNo},
@@ -697,11 +1097,23 @@ const loadRecommendPlans = async () => {
   );
 };
 
+/**
+ * 首屏加载顺序：
+ * 1) 会员态与专辑区互不依赖，并行发起，用户先看到状态卡与内容，不必等所有接口串完；
+ * 2) 方案列表要依赖会员态里的 categoryCode 决定默认选中哪个分类，所以放最后 await；
+ * 3) 埋点曝光在方案列表出图后上报，否则上报的"曝光"其实是空页面。
+ */
 onMounted(async () => {
-  await loadVip();
-  // 会员专享与抢先听对会员/非会员都展示（会员看"已解锁"，非会员看"解锁入口"）
-  loadVipAlbums().then(() => loadLatestAlbums());
-  await loadCategories();
+  const vipTask = loadVip()
+  const albumTask = loadVipAlbums().then(() => loadLatestAlbums())
+  // 资格与套餐并行拉：资格只影响价格展示，晚到一点也不会卡住首屏
+  void loadOfferEligibility()
+  // 可用券也在首屏拉一次：套餐卡要直接显示"券后价"，晚到只是短暂不显示优惠行
+  void loadVipCoupons()
+  await vipTask
+  await loadCategories()
+  void albumTask
+  trackVipExposure('member_page', plans.value.map((p) => p?.memberPlan?.id))
 });
 
 // 分类加载完成 / 切换 tab / 会员态变化都会改变推荐集合，联动补齐推荐方案
@@ -710,6 +1122,11 @@ watch(
     () => loadRecommendPlans(),
     {immediate: true},
 );
+
+// 离开页面必须停掉 1 秒一次的分秒计时器，否则每次进出都留下一个空转的 interval
+onUnmounted(() => {
+  stopCountdownTicker();
+});
 </script>
 
 <style lang="scss" scoped>
@@ -1102,6 +1519,76 @@ watch(
     font-size: 0.6rem;
     color: $ink-400;
   }
+
+  /* 限时折扣倒计时：数字用等宽，避免每秒跳动时宽度抖动把人眼带跑 */
+  &__countdown {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 5px;
+    font-size: 0.6rem;
+    color: $ink-500;
+  }
+
+  &__countdown-tag {
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: #fff;
+    background: $brand-600;
+  }
+
+  &__countdown-time {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 600;
+    color: $brand-600;
+  }
+
+  &__countdown-suffix {
+    color: $ink-400;
+  }
+
+  /* 限购说明：弱化处理，不跟价格抢注意力 */
+  &__limit {
+    margin-top: 4px;
+    font-size: 0.6rem;
+    color: $ink-400;
+  }
+
+  /* 首月价角标：跟在价格后面，不抢价格的视觉主位 */
+  &__first {
+    margin-left: 5px;
+    padding: 1px 5px;
+    font-size: 0.56rem;
+    line-height: 1.5;
+    border-radius: 4px;
+    color: #fff;
+    background: $brand-600;
+    vertical-align: middle;
+  }
+
+  /* 试用提示做成可点的文字链：一行说清天数，点一下即开通（不绑卡、不扣费） */
+  &__trial {
+    display: inline-block;
+    margin-top: 5px;
+    font-size: 0.6rem;
+    color: $brand-600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  /* 券后价：比原价小一号，放在试用提示上方，让"有券可用"这件事在列表层就能看见 */
+  &__coupon {
+    margin-top: 4px;
+    font-size: 0.58rem;
+    color: #9b5b12;
+    line-height: 1.4;
+
+    &-price {
+      font-weight: 600;
+      color: $brand-600;
+    }
+  }
 }
 
 /* 其它会员类型推荐（已开通时承接购买入口） */
@@ -1444,11 +1931,38 @@ watch(
     font-weight: 800;
     color: $brand-600;
     line-height: 1;
+    display: flex;
+    align-items: baseline;
 
     .sym {
       font-size: 0.72rem;
       margin-right: 1px;
     }
+  }
+
+  /* 券后价旁边的原价：删除线弱化，只作对比，不抢券后价的视觉 */
+  &__orig {
+    margin-left: 6px;
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: $ink-400;
+    text-decoration: line-through;
+  }
+
+  /* 优惠提示：一眼看到"省了多少"，是转化关键信息，用品牌色底 */
+  &__coupon {
+    margin: 6px 0 0;
+    font-size: 0.64rem;
+    color: $brand-600;
+  }
+
+  &__coupon-loading {
+    color: $ink-400;
+  }
+
+  /* 券未生效的提示：弱化但不省略，避免用户以为"我的券被吞了" */
+  &__coupon--empty {
+    color: $ink-400;
   }
 
   &__promo {
@@ -1459,6 +1973,32 @@ watch(
     border-radius: 6px;
     color: $brand-600;
     background: $brand-100;
+  }
+
+  /* 银台里的倒计时：比卡片上更醒目一点，付款前最后再提醒一次"这个价是有期限的" */
+  &__countdown {
+    margin-top: 8px;
+    font-size: 0.64rem;
+    line-height: 1.5;
+    color: $ink-500;
+  }
+
+  &__countdown-tag {
+    margin-right: 4px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    color: #fff;
+    background: $brand-600;
+  }
+
+  /* 试用入口：虚线弱化，避免和主 CTA "立即开通"抢注意力 */
+  &__trial {
+    margin-top: 10px;
+
+    :deep(.van-button) {
+      border-style: dashed;
+      color: $brand-600;
+    }
   }
 
   .agreement {

@@ -319,6 +319,26 @@ export class AlbumCreator {
     contentType: string;
 
     /**
+     * 内容类型-文本
+     */
+    contentTypeText: string;
+
+    /**
+     * 播讲形式：single单人/duet双人/multi多人
+     */
+    speechType: string;
+
+    /**
+     * 播讲形式-文本
+     */
+    speechTypeText: string;
+
+    /**
+     * 是否限免：true=收费专辑参与限时免费活动
+     */
+    isFreeLimit: boolean;
+
+    /**
      * 属性值列表
      */
     attributeValues: AlbumAlbumAttributeValueCreator[];
@@ -626,6 +646,26 @@ export interface Album {
     contentType: string;
 
     /**
+     * 内容类型-文本
+     */
+    contentTypeText: string;
+
+    /**
+     * 播讲形式：single单人/duet双人/multi多人
+     */
+    speechType: string;
+
+    /**
+     * 播讲形式-文本
+     */
+    speechTypeText: string;
+
+    /**
+     * 是否限免：true=收费专辑参与限时免费活动
+     */
+    isFreeLimit: boolean;
+
+    /**
      * 属性值列表
      */
     attributeValues: AlbumAlbumAttributeValueCreator[];
@@ -782,6 +822,15 @@ export class AlbumForRecallResp {
      * 推广有效权重（0~100，已含时间/预算衰减），仅调试与运营对账用，不参与前端排序。
      */
     promotionWeight?: number;
+
+    /** 专辑总集数（作品数），卡片展示「共 N 集」；后端未透出时为 undefined */
+    worksCount?: number;
+
+    /** 好评率（后端口径 0~100，兼容历史 0~1 小数），卡片展示「好评 xx%」；后端未透出时为 undefined */
+    recommendPercent?: number;
+
+    /** 是否完结（true=已完结，false/空=连载中）；后端未透出时为 undefined，卡片不展示完结角标 */
+    finished?: boolean;
 
 }
 

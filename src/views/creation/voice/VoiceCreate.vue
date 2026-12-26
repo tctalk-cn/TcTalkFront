@@ -134,7 +134,7 @@
         >
           完成录制
         </van-button>
-        <van-button round @click="resetRecord(true)">重录</van-button>
+        <van-button v-if="recorderState !== 'idle'" round :disabled="uploading" @click="resetRecord(true)">重录</van-button>
       </div>
 
       <div v-if="uploading" class="vc-recorder__uploading">
@@ -518,8 +518,10 @@ const resetRecord = (confirmDiscard = false) => {
   clearTimer();
   stopWaveform();
   pauseTeleprompter();
-  if (isActive.value) recorder.cancel();
-  recorderState.value = recorder.getState();
+  // 停录后 recorder 内部仍停在 stopped：这里无条件复位到 idle。
+  // 若只在录音中 cancel，停录后重录会让 hasRecording 恒为 true，界面卡在“已录制”按钮组，看起来重录没生效
+  recorder.cancel();
+  recorderState.value = 'idle';
   elapsedMs.value = 0;
   teleProgress.value = 0;
   currentParagraph.value = 0;

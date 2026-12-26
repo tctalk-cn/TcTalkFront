@@ -267,6 +267,18 @@ const router = createRouter({
                                 name: Pages.profileSetPassword,
                                 component: () => import("@/views/member/children/SetPassword.vue"),
                             },
+                            {
+                                // 我的订阅：历史订阅 + 自动续费开关 + 开票/退款入口
+                                path: 'subscriptions',
+                                name: Pages.subscriptions,
+                                component: () => import("@/views/member/children/Subscriptions.vue"),
+                            },
+                            {
+                                // 用户协议 / 隐私政策（docType=user|privacy）
+                                path: 'agreement/:docType',
+                                name: Pages.agreement,
+                                component: () => import("@/views/member/children/Agreement.vue"),
+                            },
                         ]
                     },
                     // 创作中心
@@ -572,11 +584,12 @@ const router = createRouter({
                         name: Pages.bookShelf,
                         component: () => import("@/views/mall/BookShelf.vue"),
                     },
-                    // 我的-服务中心
+                    // 我的-服务中心：二级页带返回头，底部 tabbar 会压住客服/FAQ 内容，按全屏处理
                     {
                         path: '/service',
                         name: Pages.serviceCenter,
                         component: () => import("@/views/service/ServiceCenter.vue"),
+                        meta: {showTabBar: false},
                     },
                     // 我的-稿件管理
                     {
@@ -688,6 +701,20 @@ const router = createRouter({
                         path: '/promotion',
                         name: Pages.promotion,
                         component: () => import("@/views/promotion/Promotion.vue"),
+                        meta: {showTabBar: false},
+                    },
+                    // 频道分类全量页：左侧一级分类树 + 右侧题材网格（含三级分类）
+                    {
+                        path: '/category-all/:channelId',
+                        name: Pages.allCategory,
+                        component: () => import("@/views/category/AllCategory.vue"),
+                        meta: {showTabBar: false},
+                    },
+                    // 频道题材落地页：?channelId=&categoryId=&name=，独立页面展示该分类作品（点击题材不就地过滤）
+                    {
+                        path: '/category-channel',
+                        name: Pages.categoryChannel,
+                        component: () => import("@/views/category/Index.vue"),
                         meta: {showTabBar: false},
                     },
                     // 首页分类页（有声小说/儿童故事等，路由只带英文 code）

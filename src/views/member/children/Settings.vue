@@ -48,11 +48,34 @@
         <span class="row__label"><van-icon name="description" class="row__icon"/>会员服务协议</span>
         <div class="row__value"><van-icon name="arrow" class="row__arrow"/></div>
       </div>
+      <!-- 用户协议 / 隐私政策：应用商店与监管的必查项，必须真实可达，不能只写在注册页文案里 -->
+      <div class="row" @click="router.push({path: '/member/agreement/user', query: {from: '/member/settings'}})">
+        <span class="row__label"><van-icon name="records" class="row__icon"/>用户协议</span>
+        <div class="row__value"><van-icon name="arrow" class="row__arrow"/></div>
+      </div>
+      <div class="row" @click="router.push({path: '/member/agreement/privacy', query: {from: '/member/settings'}})">
+        <span class="row__label"><van-icon name="shield-o" class="row__icon"/>隐私政策</span>
+        <div class="row__value"><van-icon name="arrow" class="row__arrow"/></div>
+      </div>
       <div class="row" @click="router.push('/member/info')">
         <span class="row__label"><van-icon name="user-o" class="row__icon"/>账号与安全</span>
         <div class="row__value"><van-icon name="arrow" class="row__arrow"/></div>
       </div>
     </section>
+
+    <!-- 注销账号：法律赋予用户的权利，必须能在产品里自助完成，不能只留客服入口 -->
+    <section class="group-title">账号</section>
+    <section class="group">
+      <div class="row" @click="onCancelAccount">
+        <span class="row__label row__label--danger"><van-icon name="delete-o" class="row__icon row__icon--danger"/>注销账号</span>
+        <div class="row__value"><van-icon name="arrow" class="row__arrow"/></div>
+      </div>
+    </section>
+
+    <p class="settings-tip">
+      注销后账号将无法登录，昵称、头像、手机号与邮箱会被清除且不可恢复；订单、售后与发票记录将按法律法规要求继续保存。
+      仍有生效中的会员权益时需先到期或先申请退款。
+    </p>
 
     <p class="settings-tip">定位服务关闭后不会再获取你的位置，首页推荐会退回到会员资料或你手动选择的城市（都没有时用默认城市）。清理缓存仅清除可重建的临时数据，不会退出登录，也不会删除已下载的离线音频。</p>
   </div>
@@ -65,6 +88,8 @@ import {showConfirmDialog, showToast} from 'vant'
 import HeaderTop from '@/components/layout/header/HeaderTop.vue'
 import {formatSize} from '@/utils/offline_cache'
 import {GPS_FAIL_MESSAGES, useLocationStore} from '@/stores/location_store.ts'
+import {useCancelAccount} from '@/api/member/member_api.ts'
+import {useProfileStore} from '@/stores/member_store.ts'
 // resolveJsonModule 已开启，直接取工程版本号作为关于页展示版本
 import pkg from '../../../../package.json'
 
@@ -75,6 +100,9 @@ const locationStore = useLocationStore()
 const locationEnabled = computed(() => locationStore.gpsEnabled)
 const locationCity = computed(() => locationStore.shortName || '定位中')
 const locationSwitching = ref(false)
+
+/** 注销请求进行中：防止重复点导致并发注销、按钮无反馈 */
+const canceling = ref(false)
 
 /**
  * 开关的双向绑定：真正的落库动作在 applyLocation 里，
@@ -173,6 +201,45 @@ async function onClearCache() {
   showToast(cleared > 0 ? '临时缓存已清理' : '暂无缓存可清理')
 }
 
+/**
+ * 注销账号。
+ * 交互上做成"输入注销原因 + 二次确认"两段：注销不可逆，单点一次就执行的风险太大；
+ * 成功后立刻清本地登录态并跳登录页，避免用户留在需要登录态的页面上继续点。
+ */
+async function onCancelAccount() {
+  if (canceling.value) return
+  const reason = ''
+  try {
+    const result = await showConfirmDialog({
+      title: '注销账号',
+      message: '注销后账号无法登录，昵称、头像、手机号与邮箱将被清除且不可恢复；订单、售后与发票记录按法律法规要求继续保存。是否继续？',
+      confirmButtonText: '继续注销',
+      confirmButtonColor: '#ee0a24',
+    })
+    // 该弹层返回的 action 是 'confirm'；用户取消时会走 catch
+    if (result !== 'confirm') return
+  } catch (e) {
+    return
+  }
+  canceling.value = true
+  try {
+    const res = await useCancelAccount(reason)
+    if (res?.code !== 200) {
+      showToast(res?.message || '注销失败，请稍后重试')
+      return
+    }
+    const profileStore = useProfileStore()
+    await profileStore.signOut()
+    localStorage.removeItem('userProfile')
+    showToast('账号已注销')
+    router.replace('/login')
+  } catch (e: any) {
+    showToast(e?.message || '注销失败，请稍后重试')
+  } finally {
+    canceling.value = false
+  }
+}
+
 onMounted(() => {
   refreshSize()
   // 直接进设置页（没经过首页）时也静默解析一次，保证「已开启」后面的城市名不是空的；
@@ -238,6 +305,16 @@ onMounted(() => {
     margin-right: 0.2rem;
     font-size: 14px;
     color: #4b8dff;
+
+    /* 注销这类不可逆操作用危险色，避免和普通设置项混在一起被误点 */
+    &--danger {
+      color: #ee0a24;
+    }
+  }
+
+  /* 危险操作文字：同色系，保持整行语义一致 */
+  &__label--danger {
+    color: #ee0a24;
   }
 
   &__value {

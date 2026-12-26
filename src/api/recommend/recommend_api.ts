@@ -260,15 +260,27 @@ export async function useUnsolvedMysteryRecommend(channelId: string, pageNum: nu
 
 /**
  * 根据类目推荐
+ * @param filterType   付费过滤：0 全部 / 2 付费 / 3 免费
+ * @param finishedType 完本过滤：0 全部 / 1 完结 / 2 连载
  */
-export async function useAlbumsRecommendByCategory(channelId: string, categoryId: string, pageNum: number, pageSize: number) {
+export async function useAlbumsRecommendByCategory(channelId: string, categoryId: string, pageNum: number, pageSize: number,
+                                                   filterType = 0, finishedType = 0,
+                                                   speechType = 0, contentType = '', freeLimit = 0, newAlbum = 0,
+                                                   sortType = 0) {
     return await http.get<{
         code: number;
         message: string;
         data: CommonPage<Album>
     }>("/recommend_api/recommend/album/albumsRecommendByCategory", {
         channelId: channelId,
-        categoryId: categoryId,
+        categoryId: categoryId || undefined,
+        filterType: filterType,
+        finishedType: finishedType,
+        speechType: speechType,
+        contentType: contentType,
+        freeLimit: freeLimit,
+        newAlbum: newAlbum,
+        sortType: sortType,
         pageNum: pageNum, pageSize: pageSize,
     });
 }

@@ -78,6 +78,11 @@ export default defineConfig({
                 changeOrigin: true,
                 ws: true,
             },
+            // 招商入驻：网关转发到 talk-recruit（8903）
+            '/recruit_api': {
+                target: 'http://127.0.0.1:8000',
+                changeOrigin: true,
+            },
             // 广告位：talk-advertise（8892）直连，去掉 /ads_api 前缀
             '/ads_api': {
                 target: 'http://127.0.0.1:8892',

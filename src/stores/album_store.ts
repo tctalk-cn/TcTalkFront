@@ -107,6 +107,10 @@ function createEmptyAlbum(): Album {
         updateFrequencyType: '', // 最终字符串
         updateFrequencyTypeText:'',
         contentType: '',
+        contentTypeText: '',
+        speechType: '',
+        speechTypeText: '',
+        isFreeLimit: false,
         attributeValues: [] as AlbumAlbumAttributeValueCreator[],
         price: 0,
         priceUnit: 'ALBUM',

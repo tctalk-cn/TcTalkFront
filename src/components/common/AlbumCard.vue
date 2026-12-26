@@ -35,6 +35,9 @@
             <IconPark :icon="Rss" theme="filled" :size="11"/>
             <span>{{ useNumberFormat(Number(album.subscriptionCount) || 0) }}</span>
           </p>
+          <p v-if="worksText" class="album-card__ep">{{ worksText }}</p>
+          <p v-if="percentText" class="album-card__rate">好评 {{ percentText }}</p>
+          <p v-if="finishedText" class="album-card__finished">{{ finishedText }}</p>
         </div>
       </div>
     </div>
@@ -47,7 +50,7 @@ import { Play, Rss, Vip} from '@icon-park/vue-next'
 import IconPark from '@/components/common/IconPark.vue'
 import {useNumberFormat} from '@/utils/number.ts'
 import {useRouter} from 'vue-router'
-import {defineProps, getCurrentInstance, onBeforeUnmount, onMounted, ref} from "vue";
+import {computed, defineProps, getCurrentInstance, onBeforeUnmount, onMounted, ref} from "vue";
 import {AlbumForRecallResp} from "@/models/album.ts";
 import {observeExposure, trackClick} from "@/utils/behavior_tracking.ts";
 import {useAudioPlayerStore} from "@/stores/audio_player_store.ts";
@@ -67,6 +70,18 @@ const root = ref<HTMLElement | null>(null);
 let stopExposure: (() => void) | null = null;
 
 const emit = defineEmits<{ (e: 'play', album: AlbumForRecallResp): void }>();
+
+/** 集数文案：后端未透出或为 0 时不展示 */
+const worksText = computed(() => (props.album.worksCount ? `共 ${props.album.worksCount} 集` : ""));
+/** 好评率文案：后端口径 0~100，兼容历史 0~1 小数；无数据不展示 */
+const percentText = computed(() => {
+  const raw = Number(props.album.recommendPercent ?? 0);
+  if (!Number.isFinite(raw) || raw <= 0) return "";
+  const pct = raw > 0 && raw <= 1 ? raw * 100 : raw;
+  return `${Math.round(pct)}%`;
+});
+/** 完结角标：仅后端明确标记完结时展示；连载中/无数据不标，避免卡片标签过满 */
+const finishedText = computed(() => (props.album.finished === true ? "完结" : ""));
 
 onMounted(() => {
   if (root.value) {
@@ -249,6 +264,17 @@ const play = () => {
     max-width: 4.4rem;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* 集数标签沿用 stats 底色；好评率用暖色，与普通标签区分 */
+  &__rate {
+    color: #ee5b3f !important;
+  }
+
+  /* 完结标：冷色底，区别于暖色好评率 */
+  &__finished {
+    background: #e8f4ea !important;
+    color: #2e8b57 !important;
   }
 }
 </style>

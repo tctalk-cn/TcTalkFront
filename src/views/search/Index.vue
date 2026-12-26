@@ -5,7 +5,7 @@
       <van-search
           v-model="realQuery"
           show-action
-          placeholder="搜索有声书、主播、专辑"
+          :placeholder="searchPlaceholder"
           @input="onInput"
           @cancel="onCancel"
           @search="onSearch"
@@ -46,7 +46,8 @@
         </div>
       </section>
 
-      <section class="block block--board">
+      <!-- 热门榜单只在全站搜索语境展示：发现页进来自的是"找内容"，直接给历史+推荐，避免把运营热搜塞进内容浏览路径 -->
+      <section class="block block--board" v-if="!isDiscoverScope">
         <div class="block__head">
           <h2>热门榜单</h2>
           <span class="block__sub">实时热搜</span>
@@ -78,7 +79,7 @@
     <!-- ③ 结果页 -->
     <div class="search-body search-body--result" v-else-if="doRealQuery">
       <AdSlot slot-code="search_result_banner" layout="text"/>
-      <SearchResult :do-real-query="doRealQuery" title="专辑"></SearchResult>
+      <SearchResult :do-real-query="doRealQuery" title="专辑" :channel-id="searchChannelId"></SearchResult>
     </div>
 
     <!-- 语音搜索面板：识别结果直接填入搜索框并发起搜索 -->
@@ -88,7 +89,7 @@
 
 <script setup lang="ts">
 import {SearchHotDetail} from "@/models/search_hot_detail.ts";
-import {onMounted, ref, watch} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
 import {useSearchStore} from "@/stores/search_store.ts";
 import {useRoute, useRouter} from "vue-router";
 import {Pages} from "@/router/pages.ts";
@@ -113,6 +114,19 @@ const router = useRouter();
 const searchAutoCompleteResult = ref<Album[]>([]);
 const realQuery = ref("");
 const doRealQuery = ref("");
+
+/**
+ * 搜索语境：同一个搜索页要服务两个入口，限制条件不应一致。
+ * - discover：从发现页进来，只当"内容搜索"用（只有专辑结果，面板不出热搜榜、placeholder 不提主播）
+ * - 其它（首页/收藏页/直接打开）：全站搜索，保留热搜榜单
+ */
+const searchScope = computed(() => String(route.query.scope || ""));
+const isDiscoverScope = computed(() => searchScope.value === "discover");
+const searchPlaceholder = computed(() => isDiscoverScope.value
+    ? "搜索有声书、专辑"
+    : "搜索有声书、主播、专辑");
+/** 可选频道限定：带 channelId 进入时只在该频道内召回（-1/空表示全站） */
+const searchChannelId = computed(() => String(route.query.channelId || ""));
 
 // 使用 lodash.debounce 创建一个防抖的搜索函数
 const debouncedSearch = debounce(async () => {
@@ -149,9 +163,29 @@ const onClear = () => {
   router.replace({path: route.path, query: {...route.query, keyword: undefined}});
 }
 
+/**
+ * 取消/返回：按来源回到原页面，而不是一律重置到首页推荐。
+ * from 由入口传（home / discover）；没有来源时优先走浏览器返回，避免把用户从发现页踢到 /home/recommend。
+ */
 const onCancel = () => {
   realQuery.value = "";
-  router.push({name: Pages.home});
+  doRealQuery.value = "";
+  searchAutoCompleteResult.value = [];
+  const from = String(route.query.from || "");
+  if (from === "discover") {
+    router.replace({name: Pages.discover});
+    return;
+  }
+  if (from === "home") {
+    router.replace({name: Pages.home});
+    return;
+  }
+  // 历史里还有上一页就退回去，否则兜底首页
+  if (window.history.state?.back) {
+    router.back();
+    return;
+  }
+  router.replace({name: Pages.home});
 }
 
 /** 语音搜索面板开关 */

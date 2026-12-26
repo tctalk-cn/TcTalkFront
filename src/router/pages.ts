@@ -41,6 +41,10 @@ export const Pages = {
     profileSetSignature: 'profileSetSignature',
     profileSetPhone: 'profileSetPhone',
     profileSetPassword: 'profileSetPassword',
+    // 我的订阅（含历史订阅、自动续费开关、开票与退款入口）
+    subscriptions: 'subscriptions',
+    // 用户协议 / 隐私政策（docType=user|privacy）
+    agreement: 'agreement',
     planCategory: 'planCategory',
     vipPlatinumDetail: 'vipPlatinumDetail',
     courseDetail: 'courseDetail',
@@ -153,6 +157,10 @@ export const Pages = {
     promotion:'promotion',
     // 首页分类页
     categoryHome:'categoryHome',
+    // 频道分类全量页：左侧树 + 右侧题材网格（含三级分类）
+    allCategory:'allCategory',
+    // 频道题材落地页：宫格/全量页点题材进入，按 channelId+categoryId 展示作品
+    categoryChannel:'categoryChannel',
     // 首页热门榜单-完整榜单页
     rankingBoard:'rankingBoard',
     // 我的-历史记录 / 积分 / 权益 / 余额

@@ -62,7 +62,8 @@ export function useManuscriptPublish(buildDraft: (status: 2 | 3) => MemberManusc
             await videoStore.updateCreationMedia({...mediaPayload, id: existingMediaId.value} as any);
             mediaId = existingMediaId.value;
         } else {
-            mediaId = await videoStore.videoCreator(mediaPayload as any);
+            // 带上稿件ID：后端按稿件做幂等查重，发布超时重试时复用已有作品，不会重复落库
+            mediaId = await videoStore.videoCreator({...mediaPayload, manuscriptId: manuscriptId.value || undefined} as any);
             if (mediaId == null || Number(mediaId) <= 0) {
                 throw new Error("作品创建失败，请重试");
             }
