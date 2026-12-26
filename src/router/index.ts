@@ -617,6 +617,20 @@ const router = createRouter({
                         name: Pages.myVotes,
                         component: () => import("@/views/member/MyVotes.vue"),
                     },
+                    // 我的成长：等级/成长值概览 + 成长值流水 + 权益发放流水
+                    {
+                        path: '/member/growth',
+                        name: 'memberGrowth',
+                        component: () => import("@/views/member/Growth.vue"),
+                        meta: {showTabBar: false, title: '我的成长'},
+                    },
+                    // 邀请好友裂变：邀请码、邀请链接与奖励记录
+                    {
+                        path: '/member/invite',
+                        name: 'memberInvite',
+                        component: () => import("@/views/member/Invite.vue"),
+                        meta: {showTabBar: false, title: '邀请好友'},
+                    },
                     // 会员二维码名片的落地页（二维码内容 = indexPre + memberId）
                     {
                         path: '/member/card/:memberId',

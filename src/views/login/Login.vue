@@ -692,11 +692,15 @@ const handleRegister = async () => {
   try {
     clearToken();
     resetProfile();
+    const inviteCode = typeof route.query.inviteCode === "string" && route.query.inviteCode.trim()
+      ? route.query.inviteCode.trim()
+      : undefined;
     const result = await useEmailRegister({
       username: regUsername.value,
       email: email.value,
       code: emailCode.value,
       password: regPassword.value,
+      inviteCode,
     });
     if (result && String(result.code) === "200" && result.data?.token) {
       // 注册即登录：后端已签发 token，不用再跑一次登录接口；记住的是用户名，不是邮箱

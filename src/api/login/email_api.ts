@@ -42,6 +42,8 @@ export async function useEmailRegister(payload: {
     code: string,
     password: string,
     nickname?: string,
+    /** 邀请码（拉新归因，可选），来自注册页 URL 的 inviteCode 参数 */
+    inviteCode?: string,
 }) {
     return await http.post<{
         code: number | string,

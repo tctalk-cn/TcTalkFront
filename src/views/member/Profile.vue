@@ -152,7 +152,7 @@ import {computed, markRaw, onMounted, ref} from "vue";
 import {MEMBER_AVATAR_SKELETON, useProfileStore} from "@/stores/member_store.ts";
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {storeToRefs} from "pinia";
-import {Application, Balance, GoldMedal, Like, Order, Phone, Right, SixPoints, Vip} from "@icon-park/vue-next";
+import {Application, Balance, GoldMedal, Like, Order, Phone, Right, Share, SixPoints, Vip} from "@icon-park/vue-next";
 import IconPark from "@/components/common/IconPark.vue";
 import {useRoute, useRouter} from "vue-router";
 import {showToast} from "vant";
@@ -468,6 +468,8 @@ const actionList = ref([
   {to: '/member/subscriptions', icon: markRaw(Vip), text: '我的订阅', isLink: true, isSvg: true},
   {to: '/shop', icon: markRaw(SixPoints), text: '积分商城', isLink: true, isSvg: true},
   {to: '/benefit', icon: markRaw(Balance), text: '我的权益', isLink: true, isSvg: true},
+  {to: '/member/growth', icon: markRaw(SixPoints), text: '我的成长', isLink: true, isSvg: true},
+  {to: '/member/invite', icon: markRaw(Share), text: '邀请好友', isLink: true, isSvg: true},
   {to: '/vipcard', icon: markRaw(Vip), text: '会员卡', isLink: true, isSvg: true},
   {to: '/charity', icon: markRaw(Like), text: '同辰公益', isLink: true, isSvg: true},
   // 招商入驻：之前只有首页招募 banner 一个入口，banner 轮换下去用户就再也找不到，
