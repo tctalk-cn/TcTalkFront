@@ -63,12 +63,21 @@ export const useSearchStore = defineStore("search", {
                 }
             },
             async realSearchByKeyword(keyword: string, channelId: string, pageNum: number, pageSize: number) {
-                const page = await withEmptyFallback(
+                const page = await this.realSearchPage(keyword, channelId, pageNum, pageSize);
+                return (page as any)?.list || [];
+            },
+            /**
+             * 搜专辑并返回整页（含 total）。
+             *
+             * 搜索结果页要展示"专辑（12）"这类命中数，并据此判断默认落在哪个维度，
+             * 只拿 list 拿不到总数，所以单独留一个返回整页的入口。
+             */
+            async realSearchPage(keyword: string, channelId: string, pageNum: number, pageSize: number) {
+                return await withEmptyFallback(
                     async () => (await useRealSearchByKeyword(keyword, channelId, pageNum, pageSize)).data,
                     // 与分页响应同结构，调用方拿 page.list 不会拿到 undefined
                     () => ({list: [] as any[], total: 0, pageNum, pageSize}),
                 );
-                return (page as any)?.list || [];
             },
             async bestSearchByKeyword(keyword: string, channelId: string) {
                 return withEmptyFallback(

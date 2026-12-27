@@ -406,9 +406,9 @@
         <div class="qc-result__body">
           <div class="qc-result__player" :class="`qc-result__player--${resultRatioClass}`">
             <video
-                v-if="result.videoUrl"
+                v-if="result.playUrl"
                 ref="resultVideoRef"
-                :src="result.videoUrl"
+                :src="result.playUrl"
                 :poster="result.coverUrl"
                 controls
                 playsinline
@@ -996,7 +996,8 @@ const buildDraft = (status: 2 | 3): MemberManuscriptDraft => ({
   title: (title.value.trim() || "我的成片").slice(0, 100),
   description: "",
   coverUrl: result.value?.coverUrl || selectedAlbum.value?.coverUrl || "",
-  playUrl: result.value?.videoUrl || "",
+  // 服务端不再下发桶地址：稿件存对象路径，发布时由后端补成对外地址
+  playUrl: result.value?.objectKey || "",
   fullHlsUrl: "",
   albumId: selectedAlbum.value?.id ?? null,
   albumName: selectedAlbum.value?.name || "",
@@ -1202,7 +1203,7 @@ const onCompose = async () => {
       subtitles,
       fontKey: fontKey.value || undefined,
     });
-    if (Number(res.code) !== 200 || !res.data?.videoUrl) {
+    if (Number(res.code) !== 200 || !res.data?.objectKey) {
       throw new Error(res.message || "成片失败，请重试");
     }
     result.value = res.data;
@@ -1308,7 +1309,7 @@ const onQuickAlbumClose = async (action: string): Promise<boolean> => {
 };
 
 const onPublish = async () => {
-  if (!result.value?.videoUrl) {
+  if (!result.value?.objectKey) {
     showToast("还没有成片");
     return;
   }
@@ -1325,7 +1326,7 @@ const onPublish = async () => {
       title: (title.value.trim() || "我的成片").slice(0, 40),
       description: "",
       coverUrl: result.value.coverUrl || album.coverUrl || "",
-      playUrl: result.value.videoUrl,
+      playUrl: result.value.objectKey,
       height: result.value.height || 0,
       width: result.value.width || 0,
       sizeInBytes: result.value.sizeInBytes || 0,

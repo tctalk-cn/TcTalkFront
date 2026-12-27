@@ -315,8 +315,8 @@
         <div class="book__field">
           <label>试播视频<span>选填，≤200MB，上传后运营可直接在线看</span></label>
           <div v-if="videoAttachment" class="media-item">
-            <van-icon name="play-circle-o" @click="openSample(videoAttachment.url)"/>
-            <span class="media-item__name" @click="openSample(videoAttachment.url)">{{ videoAttachment.name }}</span>
+            <van-icon name="play-circle-o" @click="openSample(videoAttachment.playUrl || videoAttachment.url)"/>
+            <span class="media-item__name" @click="openSample(videoAttachment.playUrl || videoAttachment.url)">{{ videoAttachment.name }}</span>
             <em class="media-item__del" @click="removeAttachment(videoAttachment.url)">删除</em>
           </div>
           <label v-else class="upload-box">
@@ -381,6 +381,7 @@ import {
   type RecruitApplicationLog,
 } from '@/api/recruit/apply_api.ts'
 import {useUploadVideo} from '@/api/creation/video_api.ts'
+import {useUploadPlayUrl} from '@/api/creation/media_upload_preview_api.ts'
 import {useUploadChatImage} from '@/api/member/member_api.ts'
 import http from '@/utils/http.ts'
 
@@ -636,8 +637,13 @@ const openBooking = () => {
   bookingShow.value = true
 }
 
-/** 预约附件：试播视频 / 资料截图，存 JSON 交给后端 attachments 字段 */
-type InterviewAttachment = { type: 'video' | 'image', name: string, url: string }
+/**
+ * 预约附件：试播视频 / 资料截图，存 JSON 交给后端 attachments 字段
+ *
+ * url 存对象路径（无域名，桶已私有化），playUrl 是当场可用的受鉴权代理地址，
+ * 只用来回填页面里的即时预览，不写进 attachments。
+ */
+type InterviewAttachment = { type: 'video' | 'image', name: string, url: string, playUrl?: string }
 
 const bookingAttachments = ref<InterviewAttachment[]>([])
 const uploadingVideo = ref(false)
@@ -682,12 +688,14 @@ const onPickVideo = async (e: Event) => {
     const fd = new FormData()
     fd.append('file', file)
     const res: any = await useUploadVideo(fd, (p) => (videoPercent.value = p))
-    const url = res?.data?.videoUrl
+    // 上传接口不再下发桶直链：附件里存对象路径（服务端与运营侧按路径换票播放），
+    // 当场预览用受鉴权代理地址
+    const url = res?.data?.objectKey
     if (!url) throw new Error('上传未返回地址')
     // 只留一条试播视频：多份视频意义不大，还容易让运营不知道看哪个
     bookingAttachments.value = [
       ...bookingAttachments.value.filter((a) => a.type !== 'video'),
-      {type: 'video', name: file.name, url},
+      {type: 'video', name: file.name, url, playUrl: res?.data?.playUrl || ''},
     ]
     showToast('试播视频已上传')
   } catch (err: any) {
@@ -750,8 +758,11 @@ const submitBooking = async () => {
       interviewType: booking.type,
       sampleUrl: booking.sampleUrl.trim(),
       interviewNote: booking.note.trim(),
-      // 空数组传空串，后端按"没传附件"处理，不要把 "[]" 落库
-      attachments: bookingAttachments.value.length ? JSON.stringify(bookingAttachments.value) : '',
+      // 空数组传空串，后端按"没传附件"处理，不要把 "[]" 落库；
+      // playUrl 只是本页即时预览用的短时效票据，不写进库
+      attachments: bookingAttachments.value.length
+          ? JSON.stringify(bookingAttachments.value.map(({type, name, url}) => ({type, name, url})))
+          : '',
     })
     showToast(isReBooking.value ? '已改约' : '已进入面谈 / 试播阶段')
     bookingShow.value = false
@@ -763,9 +774,25 @@ const submitBooking = async () => {
   }
 }
 
-/** 试播链接可能是外链，统一新窗口打开，别把入驻页顶掉 */
-const openSample = (url?: string) => {
-  if (url) window.open(url, '_blank', 'noopener')
+/**
+ * 试播链接可能是外链，统一新窗口打开，别把入驻页顶掉。
+ * 附件里存的是对象路径（桶已私有），没有协议头时先按本人归属换一条票据地址再打开。
+ */
+const openSample = async (url?: string) => {
+  if (!url) return
+  if (!/^https?:\/\//i.test(url)) {
+    try {
+      const res = await useUploadPlayUrl(url)
+      const ticket = res?.data
+      if (!ticket) throw new Error('素材地址已失效')
+      window.open(ticket, '_blank', 'noopener')
+      return
+    } catch (e: any) {
+      showToast(e?.message || '素材打开失败')
+      return
+    }
+  }
+  window.open(url, '_blank', 'noopener')
 }
 
 const signText = (sign?: string) => {

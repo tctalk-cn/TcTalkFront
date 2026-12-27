@@ -24,6 +24,8 @@
               :title="item.title"
               :description="item.description"
               :cover-url="item.coverUrl"
+              :media-id="item._draft ? '' : item.id"
+              :play-url="item._draft ? '' : item.playUrl"
               show-comment-count
               :comment-count="item.commentCount || 0"
               :play-count="item.playCount || 0"
@@ -35,8 +37,9 @@
               :status-badge="item._draft ? statusText(item.status) : ''"
               :status-badge-cls="item.status===3 ? 'chip--uploading' : 'chip--draft'"
               :hide-pin="!!item._draft"
+              :readonly="!isCreator"
               :on-play="() => item._draft ? continueEdit(item) : goPlay(item)"
-              :on-pin2-top="() => {if(!item._draft) pin2Top(route.query.albumId as string,item.id)}"
+              :on-pin2-top="() => {if(!item._draft) pinMedia2Top(item)}"
               :on-edit="()=> item._draft ? continueEdit(item) : router.push({path:'/creative/videoUpload',query:{mediaId:item.id,creatorMemberId:item.creatorMemberId}})"
               :on-delete="() => item._draft ? deleteDraft(item) : deletePublished(item)"
           />
@@ -48,9 +51,11 @@
 
 <script setup lang="ts">
 import {computed, ref} from "vue";
+import {storeToRefs} from "pinia";
+import {useProfileStore} from "@/stores/member_store.ts";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useRoute, useRouter} from "vue-router";
-import {showToast} from "vant";
+import {showConfirmDialog, showToast} from "vant";
 import Show from "@/components/common/Show.vue";
 import {useVideoStore} from "@/stores/video_store.ts";
 import {
@@ -66,8 +71,19 @@ const loading = ref(false);
 const finished = ref(false);
 const route = useRoute();
 const router = useRouter();
-// 防止并发标志
+// 防并发标志
 const loadingInProgress = ref(false);
+// 置顶请求进行中：面板可以连点，置顶是独占语义，重复发只会互相覆盖
+const pinning = ref(false);
+
+// 是否专辑作者本人：当前登录人和专辑归属人比对。
+// 编辑/删除/置顶/下载都是作者操作，非作者进来（别人分享的创作侧链接）只能看，不能改；
+// 后端 delete/update/pin2Top 也各自按 creatorMemberId 强校验，前端隐藏只是不误给入口
+const {memberInfo} = storeToRefs(useProfileStore());
+const isCreator = computed(() => {
+  const owner = route.query.albumCreatorMemberId;
+  return !!memberInfo.value?.id && !!owner && String(memberInfo.value.id) === String(owner);
+});
 
 const searchParam = {
   albumId: route.query.albumId as string,
@@ -248,10 +264,58 @@ const deleteDraft = async (item: MemberManuscript) => {
   }
 };
 
-// 删除已发布作品：沿用原作品删除，成功后刷新
-const deletePublished = async (id: number | string) => {
-  await deleteMediaById(String(id));
-  await loadMediaData('refresh');
+// 置顶到专辑首位：置顶是"独占"语义（后端会把同专辑其它作品 position 清 0）。
+// 成功后就地改本地 position 让 computed 重排，不再整表 refresh：
+// refresh 会把游标重置回第一页、把草稿重新拉一遍，作者翻了几页的列表会瞬间只剩首屏，看着就像"排序被打乱了"
+const pinMedia2Top = async (item: any) => {
+  if (!item?.id || pinning.value) {
+    return;
+  }
+  pinning.value = true;
+  try {
+    await pin2Top(route.query.albumId as string, String(item.id));
+    // 与后端同口径：本专辑内一条 position=1，其余归 0，角标和顺序立刻生效
+    mediaList.value = mediaList.value.map((row: any) => ({
+      ...row,
+      position: String(row.id) === String(item.id) ? 1 : 0,
+    }));
+    showToast('已置顶到专辑首位');
+  } catch (err) {
+    showToast('置顶失败，请稍后重试');
+  } finally {
+    pinning.value = false;
+  }
+};
+
+// 删除已发布作品：先二次确认，误点一次直接删掉作者的作品是不可接受的。
+// 入参必须是整条作品对象（模板里传的就是 item），取 id 只能从 item.id 拿：
+// 之前签名写的是 id 却按对象调用，String(对象) 拼出 mediaId=[object Object]，接口直接 400
+const deletePublished = async (item: any) => {
+  const mediaId = item?.id;
+  if (mediaId === undefined || mediaId === null || mediaId === '') {
+    showToast('作品ID缺失，请刷新后重试');
+    return;
+  }
+  try {
+    await showConfirmDialog({
+      title: '删除作品',
+      message: `「${item.title || '未命名节目'}」将从专辑下架并移入回收站，确定删除？`,
+      confirmButtonText: '删除',
+      confirmButtonColor: '#e5484d',
+    });
+  } catch (cancel) {
+    return;
+  }
+  try {
+    await deleteMediaById(String(mediaId));
+    // 只在本地摘掉这一条：delete 成功后整表 refresh 会把分页打回第一页、草稿重排到最前，
+    // 作者看到的就是"删一条，整个列表顺序都变了"。数量同步减 1，列表顺序保持原样
+    mediaList.value = mediaList.value.filter((row: any) => String(row.id) !== String(mediaId));
+    totalCount.value = Math.max(0, totalCount.value - 1);
+    showToast('已删除');
+  } catch (err) {
+    showToast('删除失败，请稍后重试');
+  }
 };
 </script>
 

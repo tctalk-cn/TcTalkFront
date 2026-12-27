@@ -24,8 +24,8 @@
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {useRouter} from "vue-router";
 import {storeToRefs} from "pinia";
-import {Pages} from "@/router/pages.ts";
 import {useAlbumStore} from "@/stores/album_store.ts";
+import {backToAlbumForm} from "@/utils/album_form_nav.ts";
 import {showToast} from "vant";
 
 const router = useRouter();
@@ -35,7 +35,8 @@ const confirm = () => {
     showToast('标题不可以为空');
     return;
   }
-  router.push({name: Pages.albumCreate,});
+  // 退回原来那条表单记录，不要 push 新的 albumCreate（否则返回会再退回本页）
+  backToAlbumForm(router);
 }
 </script>
 
@@ -52,6 +53,9 @@ const confirm = () => {
   z-index: 9999;
   display: flex;
   flex-direction: column;
+  // fixed 全屏容器不吃 #app 的 padding-top（--st-top），必须自己让出状态栏，
+  // 否则顶栏的返回箭头会被系统状态栏盖住，用户退不出这一页
+  padding-top: var(--st-top, 0px);
   // 与创建专辑页、简介页统一的浅蓝白渐变底色
   background-color: #f5f8fc;
   background-image:

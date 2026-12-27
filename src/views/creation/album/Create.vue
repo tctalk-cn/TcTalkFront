@@ -185,10 +185,13 @@
         <span class="form-row__label">是否原创</span>
         <van-switch v-model="draftAlbumInfo.original" size="1.1rem"/>
       </header>
-      <header class="form-row">
+      <header class="form-row" @click="onFreeLimitTap">
         <span class="form-row__label">参与限免活动</span>
         <van-switch v-model="draftAlbumInfo.isFreeLimit" size="1.1rem" :disabled="!isCharge"/>
       </header>
+      <!-- 免费专辑下开关是禁用的，禁用的开关不会给任何反馈：用户会以为按钮点不动（截图反馈就是点了没反应）。
+           这里补一行原因说明，让"点不了"变成"知道为什么点不了" -->
+      <p class="fee-tip" v-if="!isCharge">限免活动只对付费专辑开放：先在下方「收费方式」选择付费，再回来开启。</p>
       <header class="form-row" @click="showPermissions = !showPermissions">
         <span class="form-row__label">设为私密</span>
         <span class="form-row__value ellipsis">
@@ -913,6 +916,17 @@ const isCharge = computed(() => currentFeeType.value !== 'FREE');
 const chargeLocked = computed(() => Boolean(isEdit.value && isCharge.value && !qualification.value?.eligible));
 const qualificationRules = computed(() => qualification.value?.rules || []);
 const maxTrialEpisodes = computed(() => qualification.value?.maxTrialEpisodes || 10);
+
+/**
+ * 「参与限免活动」在免费专辑下是禁用的开关，点它不会有任何反应，
+ * 用户只会觉得按钮坏了。禁用时点整行给一句原因提示（收费专辑下开关自己会响应）。
+ */
+function onFreeLimitTap() {
+    if (isCharge.value) {
+        return;
+    }
+    showToast('限免活动只对付费专辑开放，请先在「收费方式」里选择付费');
+}
 
 // ---------------- 试听引流策略 ----------------
 type TrialStrategyType = 'NONE' | 'FIRST_N' | 'RANGE' | 'WEEKLY';

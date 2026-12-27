@@ -79,7 +79,18 @@
     <!-- ③ 结果页 -->
     <div class="search-body search-body--result" v-else-if="doRealQuery">
       <AdSlot slot-code="search_result_banner" layout="text"/>
-      <SearchResult :do-real-query="doRealQuery" title="专辑" :channel-id="searchChannelId"></SearchResult>
+      <!-- 专辑 / 作品两个维度：搜单集标题时命中在作品上，只给专辑会让用户以为"没搜到" -->
+      <van-tabs v-model:active="resultTab" class="result-tabs" shrink :border="false" lazy-render
+                @change="onResultTabChange">
+        <van-tab name="album" :title="albumTabTitle">
+          <SearchResult :do-real-query="doRealQuery" title="专辑" :channel-id="searchChannelId"
+                        @total="onAlbumTotal"></SearchResult>
+        </van-tab>
+        <van-tab name="media" :title="mediaTabTitle">
+          <MediaSearchResult :do-real-query="doRealQuery" :channel-id="searchChannelId"
+                             @total="onMediaTotal"></MediaSearchResult>
+        </van-tab>
+      </van-tabs>
     </div>
 
     <!-- 语音搜索面板：识别结果直接填入搜索框并发起搜索 -->
@@ -97,6 +108,8 @@ import {Album} from "@/models/album.ts";
 import {debounce} from "lodash";
 import {useProfileStore} from "@/stores/member_store.ts";
 import SearchResult from "@/views/search/components/SearchResult.vue";
+import MediaSearchResult from "@/views/search/components/MediaSearchResult.vue";
+import {useSearchPublishedMedia} from "@/api/creation/media_search_api.ts";
 import AdSlot from "@/components/ad/AdSlot.vue";
 import VoiceSearchPopup from "@/views/search/components/VoiceSearchPopup.vue";
 
@@ -127,6 +140,70 @@ const searchPlaceholder = computed(() => isDiscoverScope.value
     : "搜索有声书、主播、专辑");
 /** 可选频道限定：带 channelId 进入时只在该频道内召回（-1/空表示全站） */
 const searchChannelId = computed(() => String(route.query.channelId || ""));
+
+/**
+ * 结果维度切换：专辑 / 作品。
+ * 默认专辑，保持老用户习惯；搜单集标题时用户点"作品"，不会因为专辑页没有命中就以为搜不到。
+ */
+const resultTab = ref<'album' | 'media'>('album');
+/** 专辑命中数（null 表示这一轮还没拿到，未拿到前不参与默认 tab 判断） */
+const albumTotal = ref<number | null>(null);
+/** 作品命中数（进入结果页时用 size=1 的探测请求拿，避免为拿数字渲染整个作品列表） */
+const mediaTotal = ref<number | null>(null);
+/** 用户手动切过 tab 之后不再自动跳，避免"我点了专辑又被弹走" */
+const tabTouched = ref(false);
+
+const albumTabTitle = computed(() => albumTotal.value ? `专辑（${albumTotal.value}）` : '专辑');
+const mediaTabTitle = computed(() => mediaTotal.value ? `作品（${mediaTotal.value}）` : '作品');
+
+/**
+ * 默认维度决策：专辑一条都没命中、作品有命中 → 直接进作品。
+ *
+ * <p>只在"用户没手动切过"并且一侧结论已明确时执行：专辑结论来自 SearchResult 的 total 回调，
+ * 作品结论来自探测请求，两个都到齐才判断，避免专辑接口慢返回时把用户先弹到作品又弹回来。</p>
+ */
+const maybeAutoFocusResult = () => {
+  if (tabTouched.value) return;
+  if (albumTotal.value === null || mediaTotal.value === null) return;
+  if (albumTotal.value === 0 && mediaTotal.value > 0) {
+    resultTab.value = 'media';
+  }
+};
+
+const onResultTabChange = () => {
+  // 用户手动切换后锁定，不再自动跳转（程序化赋值也会触发这里，但此时判断已无意义）
+  tabTouched.value = true;
+};
+
+const onAlbumTotal = (value: number) => {
+  albumTotal.value = Number(value) || 0;
+  maybeAutoFocusResult();
+};
+
+const onMediaTotal = (value: number) => {
+  mediaTotal.value = Number(value) || 0;
+  maybeAutoFocusResult();
+};
+
+/**
+ * 探测作品维度命中数（只取 1 条，够拿 total）。
+ *
+ * @param keyword 已确认执行搜索的关键词
+ */
+const probeMediaTotal = async (keyword: string) => {
+  if (!keyword) {
+    mediaTotal.value = 0;
+    return;
+  }
+  try {
+    const res = await useSearchPublishedMedia(keyword, 1, 1);
+    mediaTotal.value = Number(res?.data?.total || 0);
+  } catch {
+    // 搜索服务不可用时按"无作品结果"处理，不影响专辑维度正常展示
+    mediaTotal.value = 0;
+  }
+  maybeAutoFocusResult();
+};
 
 // 使用 lodash.debounce 创建一个防抖的搜索函数
 const debouncedSearch = debounce(async () => {
@@ -223,6 +300,19 @@ watch(
     }
 );
 
+/**
+ * 新一轮搜索：重置两个维度的命中数与"用户已手动切 tab"标记，再探测作品命中数。
+ *
+ * @param keyword 新一轮关键词
+ */
+const resetResultDimension = (keyword: string) => {
+  resultTab.value = 'album';
+  tabTouched.value = false;
+  albumTotal.value = null;
+  mediaTotal.value = null;
+  probeMediaTotal(keyword);
+};
+
 // 支持首页/外部带关键词进入：/search?keyword=xxx
 watch(
     () => route.query.keyword,
@@ -232,11 +322,16 @@ watch(
         realQuery.value = keyword;
         doRealQuery.value = keyword;
         searchAutoCompleteResult.value = [];
+        resetResultDimension(keyword);
       } else {
         // 从结果页返回热搜页时重置输入
         realQuery.value = '';
         doRealQuery.value = '';
         searchAutoCompleteResult.value = [];
+        albumTotal.value = null;
+        mediaTotal.value = null;
+        tabTouched.value = false;
+        resultTab.value = 'album';
       }
     },
     {immediate: true}
@@ -335,6 +430,45 @@ onMounted(async () => {
 
 .search-body--result {
   padding-top: 0.2rem;
+}
+
+/* 结果维度切换：轻量文字 tab，和榜单 tabs 同一套视觉 */
+.result-tabs {
+  :deep(.van-tabs__wrap) {
+    height: 2rem;
+    margin-bottom: 0.45rem;
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow: 0 2px 10px rgba(23, 28, 38, 0.04);
+  }
+
+  :deep(.van-tabs__nav) {
+    padding: 0 0.6rem;
+    gap: 1.1rem;
+    background: transparent;
+  }
+
+  :deep(.van-tab) {
+    flex: none;
+    padding: 0 0.05rem;
+    font-size: 0.78rem;
+    line-height: 2rem;
+    color: #9aa4b2;
+  }
+
+  :deep(.van-tab--active) {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #1f2b3d;
+  }
+
+  :deep(.van-tabs__line) {
+    bottom: 4px;
+    width: 1.1rem;
+    height: 3px;
+    border-radius: 2px;
+    background: linear-gradient(135deg, #ffb27a 0%, #ff7a1a 100%);
+  }
 }
 
 /* 通用分区卡片 */

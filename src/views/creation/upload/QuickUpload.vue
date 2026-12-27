@@ -541,16 +541,18 @@
         </div>
       </section>
 
-      <!-- 封面：视频可直接从画面里截一帧，也支持本地上传 -->
+      <!-- 封面：视频可直接从画面里截一帧，也支持本地上传；一张图都没有时可以 AI 生成几张挑一张 -->
       <section class="qu-card">
         <div class="qu-card__row">
           <span class="qu-card__label">封面</span>
           <div class="qu-card__value">
             <template v-if="coverUrl">
               <img class="qu-card__cover" :src="coverUrl" alt=""/>
-              <span class="qu-cover__meta">{{ coverSource === "video" ? `视频第 ${coverFromSec.toFixed(1)} 秒` : "已上传" }}</span>
+              <span class="qu-cover__meta">{{ coverMetaText }}</span>
             </template>
-            <span v-else class="qu-card__placeholder">{{ isAudio ? '建议上传一张封面，不传则沿用专辑封面' : '自动截取视频画面，或用专辑封面' }}</span>
+            <span v-else class="qu-card__placeholder">
+              {{ isAudio ? '没现成的图？可以让 AI 生成一张，或不传沿用专辑封面' : '自动截取视频画面；也可以 AI 生成一张' }}
+            </span>
           </div>
         </div>
         <div class="qu-cover__actions">
@@ -562,6 +564,11 @@
           >
             <van-icon name="video-o"/>
             <span>{{ coverSource === "video" ? "换一帧" : "从视频截取" }}</span>
+          </div>
+          <!-- AI 生成：直接在本页出图并回填，用户不必跑去 AI 创作工作台再跳回来 -->
+          <div class="qu-cover__btn" @click="showAiCover = true">
+            <van-icon name="brush-o"/>
+            <span>{{ coverUrl ? "AI 换一张" : "AI 生成" }}</span>
           </div>
           <van-uploader v-model="coverList" accept="image/*" :max-count="1" :after-read="afterReadCover">
             <div class="qu-cover__btn qu-cover__btn--plain">
@@ -660,6 +667,15 @@
       </div>
     </van-popup>
 
+    <!-- AI 生成封面：标题/简介默认带本页已填内容，选定后直接回填封面 -->
+    <AiCoverPanel
+        v-model:show="showAiCover"
+        :title="title"
+        :description="description"
+        :album-name="selectedAlbum?.name || ''"
+        @use="applyAiCover"
+    />
+
     <!-- 专辑选择 -->
     <van-popup v-model:show="showAlbumPicker" round position="bottom" :style="{height: '60%'}">
       <div class="qu-picker">
@@ -702,6 +718,7 @@ import {useVideoStore} from "@/stores/video_store.ts";
 import {type BgmTrack, useMixFromUrl, usePreviewWithBgm, usePreviewWithBgmFromUrl} from "@/api/creation/bgm_api.ts";
 import {type TranscriptPreview, usePreviewTranscript} from "@/api/creation/transcript_api.ts";
 import BgmPicker from "@/views/creation/components/BgmPicker.vue";
+import AiCoverPanel from "@/views/creation/components/AiCoverPanel.vue";
 import {stashComposeFiles} from "@/views/creation/compose/compose_draft.ts";
 import {
   MANUSCRIPT_STATUS,
@@ -709,6 +726,7 @@ import {
 } from "@/api/creation/media_api.ts";
 import type {MemberManuscript, MemberManuscriptDraft} from "@/api/creation/media_api.ts";
 import {useManuscriptPublish} from "@/composables/useManuscriptPublish.ts";
+import {useUploadPlayUrl} from "@/api/creation/media_upload_preview_api.ts";
 
 const route = useRoute();
 const router = useRouter();
@@ -732,11 +750,34 @@ const showAlbumPicker = ref(false);
 const title = ref("");
 const description = ref("");
 const playUrl = ref("");
+/**
+ * 播放用的可直连地址：音视频桶已私有化，库里存的裸 playUrl 浏览器直连会 401，
+ * 这里存后端按"上传归属"现签的短期地址；存库仍然用 playUrl（必须是裸地址）。
+ */
+const playPreviewUrl = ref("");
 const coverUrl = ref("");
 const sizeInBytes = ref(0);
 const durationInMs = ref(0);
 const uploading = ref(false);
 const submitting = ref(false);
+
+/**
+ * 按当前 playUrl 换一条可播地址（音视频桶私有，裸地址直连 401）。
+ * 签名失败时退回 playUrl：本地公共读环境仍能播，不要因为一次签名失败整块不可播。
+ */
+const refreshPlayPreview = async () => {
+  const raw = playUrl.value;
+  if (!raw) {
+    playPreviewUrl.value = "";
+    return;
+  }
+  try {
+    const res = await useUploadPlayUrl(raw);
+    playPreviewUrl.value = res?.data || raw;
+  } catch (e) {
+    playPreviewUrl.value = raw;
+  }
+};
 
 /** 根容器引用：用于按底部固定操作栏高度同步下留白 */
 const rootRef = ref<HTMLElement>();
@@ -919,7 +960,7 @@ const audioCurrent = ref(0);
 const audioTotal = ref(0);
 /** 上传中先听本地文件；有合成试听时优先听试听；上传完成后听线上成品（可能已混入背景音乐） */
 const audioSrc = computed(() => previewMixUrl.value
-    || (playUrl.value && !uploading.value ? playUrl.value : audioPreviewUrl.value));
+    || (playUrl.value && !uploading.value ? (playPreviewUrl.value || playUrl.value) : audioPreviewUrl.value));
 
 const releaseAudioUrl = () => {
   if (audioPreviewUrl.value) {
@@ -1268,7 +1309,7 @@ const clipTouched = ref(false);
 /** 自动同步试听开关 */
 const autoPreview = ref(true);
 /** 同一组参数复用上次生成的片段，来回拖动不用反复跑 ffmpeg */
-const clipCache = new Map<string, { url: string, size: number }>();
+const clipCache = new Map<string, { url: string, objectKey?: string, size: number }>();
 const clipCacheKey = () => [
   selectedBgm.value?.id || "",
   bgmVolume.value.toFixed(2),
@@ -1289,8 +1330,8 @@ const rtPlaying = ref(false);
 /** 浏览器拦截了自动播放或视频源异常时，退化成原生控件让用户自己点 */
 const rtBlocked = ref(false);
 const rtBlockedTip = ref("");
-/** 预听用的源：优先用原始文件，避免把已合成的音乐再叠一层 */
-const rtSrc = computed(() => videoOriginUrl.value || playUrl.value);
+/** 预听用的源：优先用原始文件，避免把已合成的音乐再叠一层；线上源要用签名地址（桶私有） */
+const rtSrc = computed(() => videoOriginUrl.value || playPreviewUrl.value || playUrl.value);
 /** 预听起点，和「试听位置」保持一致 */
 const rtStartSec = ref(0);
 /** 预听状态说明，替代片段试听的体积信息 */
@@ -1445,12 +1486,13 @@ const runPreview = async (silent: boolean) => {
         snapshot.startSec,
         CLIP_SECONDS,
     );
-    if (!res?.videoUrl) {
+    if (!res?.objectKey) {
       throw new Error("试听生成失败");
     }
     const size = Number(res.sizeInBytes || 0);
-    clipCache.set(key, {url: res.videoUrl, size});
-    await applyClip(res.videoUrl, size);
+    // 缓存对象路径（用于入库）+ 受鉴权播放地址（用于试听），都不含桶直链
+    clipCache.set(key, {url: res.playUrl, objectKey: res.objectKey, size});
+    await applyClip(res.playUrl, size);
     if (!silent) showToast("试听片段已生成，点播放查看效果");
   } catch (e: any) {
     if (!silent) {
@@ -1517,10 +1559,15 @@ const applyBgmToVideo = async () => {
         originVolume.value,
         originVolume.value > 0 ? "mix" : "replace",
     );
-    if (!res?.videoUrl) {
+    if (!res?.objectKey) {
       throw new Error("合成失败");
     }
-    playUrl.value = res.videoUrl;
+    // 入库存对象路径，试听直接用后端给的受鉴权地址，省一次换票
+    playUrl.value = res.objectKey;
+    playPreviewUrl.value = res.playUrl || "";
+    if (!playPreviewUrl.value) {
+      await refreshPlayPreview();
+    }
     mergedBgmId.value = res.bgmId || track.id;
     mergedBgmName.value = res.bgmName || track.name;
     clipPreviewUrl.value = "";
@@ -1600,6 +1647,7 @@ const runUpload = async (file: File) => {
   startUploadTicker();
   applyingBgm.value = withBgm;
   playUrl.value = "";
+  playPreviewUrl.value = "";
   mergedBgmId.value = "";
   mergedBgmName.value = "";
   videoOriginUrl.value = "";
@@ -1618,7 +1666,12 @@ const runUpload = async (file: File) => {
           originVolume.value > 0 ? "mix" : "replace",
           onUploadProgress,
       );
-      playUrl.value = res?.videoUrl || "";
+      // 带 BGM 合成走的是 bgm 接口：入库存对象路径，试听用后端给的受鉴权地址
+      playUrl.value = res?.objectKey || "";
+      playPreviewUrl.value = res?.playUrl || "";
+      if (!playPreviewUrl.value) {
+        await refreshPlayPreview();
+      }
       sizeInBytes.value = res?.sizeInBytes || file.size || 0;
       durationInMs.value = res?.durationInSec ? Math.round(res.durationInSec * 1000) : Math.round(localDuration);
       mergedBgmId.value = res?.bgmId || track.id;
@@ -1626,7 +1679,13 @@ const runUpload = async (file: File) => {
       showToast(`已合成「${track.name}」并上传`);
     } else {
       const res = await videoStore.uploadVideo(file, onUploadProgress);
-      playUrl.value = res?.videoUrl || "";
+      // 服务端只给对象路径（不含域名），库里的地址由发布/草稿接口补全
+      playUrl.value = res?.objectKey || "";
+      // 上传接口直接给了受鉴权的播放地址，省掉一次换票请求；没给再自己去换
+      playPreviewUrl.value = res?.playUrl || "";
+      if (!playPreviewUrl.value) {
+        await refreshPlayPreview();
+      }
       sizeInBytes.value = res?.sizeInBytes || file.size || 0;
       durationInMs.value = res?.durationInSec ? Math.round(res.durationInSec * 1000) : Math.round(localDuration);
       showToast("上传成功");
@@ -1682,14 +1741,15 @@ const previewMerge = async () => {
         originVolume.value,
         originVolume.value > 0 ? "mix" : "replace",
     );
-    if (!res?.videoUrl) {
+    if (!res?.objectKey) {
       throw new Error("试听生成失败");
     }
     const el = audioRef.value;
     if (el && !el.paused) {
       el.pause();
     }
-    previewMixUrl.value = res.videoUrl;
+    // 试听地址用后端下发的受鉴权代理地址（playUrl），对象桶直链已不再下发
+    previewMixUrl.value = res.playUrl;
     await nextTick();
     resetAudioPlayer();
     showToast(`已按「${track.name}」合成试听，点播放键试听`);
@@ -1722,6 +1782,7 @@ watch([selectedBgm, bgmVolume, originVolume, clipStartSec], () => {
 
 const onRemoveFile = () => {
   playUrl.value = "";
+  playPreviewUrl.value = "";
   sizeInBytes.value = 0;
   durationInMs.value = 0;
   mergedBgmId.value = "";
@@ -1756,6 +1817,22 @@ const afterReadCover = async (item: any) => {
   }
 };
 
+/* ------------------------------ AI 生成封面 ------------------------------ */
+/** AI 生成封面弹层开关（组件内部负责出图与上传，本页只接收最终地址） */
+const showAiCover = ref(false);
+
+/**
+ * AI 封面回填。
+ * 来源必须标成 ai：换文件时只作废"视频截帧"那种封面，AI 图是用户资产要留着；
+ * 同时清空本地上传组件里的旧预览，避免界面上同时出现两张"当前封面"。
+ */
+const applyAiCover = (url: string) => {
+  if (!url) return;
+  coverUrl.value = url;
+  coverSource.value = "ai";
+  coverList.value = [];
+};
+
 /* ------------------------------ 从视频截取封面 ------------------------------ */
 const frameVideoRef = ref<HTMLVideoElement | null>(null);
 const videoObjectUrl = ref("");
@@ -1765,10 +1842,25 @@ const frameMax = ref(0);
 const framePreview = ref("");
 const frameBlob = ref<Blob | null>(null);
 const applyingCover = ref(false);
-/** 封面来源：video-视频截帧，file-本地上传 */
-const coverSource = ref<"" | "video" | "file">("");
+/** 封面来源：video-视频截帧，file-本地上传，ai-AI 创作工作台生成后带过来的 */
+const coverSource = ref<"" | "video" | "file" | "ai">("");
 const coverFromSec = ref(0);
 const coverAutoTried = ref(false);
+
+/** 封面的来源说明：让用户知道这张图是截的帧、自己传的、还是 AI 工作台生成的 */
+const coverMetaText = computed(() => {
+  if (coverSource.value === "video") return `视频第 ${coverFromSec.value.toFixed(1)} 秒`;
+  if (coverSource.value === "ai") return "AI 生成";
+  return "已上传";
+});
+
+// AI 创作工作台「用作封面」会带 ?coverUrl= 过来：直接当成用户已有的封面。
+// 来源标成 ai 而不是 video，换文件时不会被"旧视频截帧"那条清理逻辑清掉（见 afterRead）
+const presetCoverUrl = String(route.query.coverUrl || "");
+if (presetCoverUrl && !coverUrl.value) {
+  coverUrl.value = presetCoverUrl;
+  coverSource.value = "ai";
+}
 
 const releaseVideoUrl = () => {
   if (videoObjectUrl.value) {
@@ -1782,7 +1874,7 @@ const videoLocalPreview = computed(() => !playUrl.value || uploading.value);
 /** 视频预览地址：上传中看本地文件，上传完成后切到线上成品（可能已混入背景音乐） */
 const videoPreviewSrc = computed(() => {
   if (isAudio.value) return "";
-  return (videoLocalPreview.value ? videoObjectUrl.value : playUrl.value) || "";
+  return (videoLocalPreview.value ? videoObjectUrl.value : (playPreviewUrl.value || playUrl.value)) || "";
 });
 
 const ensureVideoMeta = () => new Promise<void>((resolve) => {
@@ -2101,6 +2193,8 @@ const loadExistingManuscript = async () => {
       return;
     }
     playUrl.value = item.playUrl || "";
+    // 稿件里存的是裸地址，桶私有后要换一条可播的签名地址
+    await refreshPlayPreview();
     // 还原上次保存的字幕：开关状态 + 逐句内容都要回来，否则用户改过的字幕等于白存
     restoreSubtitles(item);
     if (item.albumId) {
@@ -2387,8 +2481,14 @@ onBeforeUnmount(() => {
   &__actions {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.45rem;
     margin-top: 0.5rem;
+
+    // 截帧 / AI 生成 / 本地上传三个入口等分一行；不给极值宽度，小屏上文字会被挤成两行
+    .van-uploader {
+      flex: 1 1 0;
+      min-width: 0;
+    }
 
     .van-uploader__wrapper {
       width: 100%;
@@ -2396,10 +2496,13 @@ onBeforeUnmount(() => {
   }
 
   &__btn {
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 0.25rem;
-    padding: 0.4rem 0.7rem;
+    padding: 0.4rem 0.35rem;
     border-radius: 0.5rem;
     border: 1px dashed #e6b39f;
     color: #ee5b3f;

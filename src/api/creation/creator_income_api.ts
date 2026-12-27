@@ -162,6 +162,8 @@ export interface CreatorAccount {
     payoutChannelText?: string;
     /** 默认收款账户摘要（脱敏），如「支付宝 138****8888」 */
     payoutAccountInfo?: string;
+    /** 待抵扣欠款：退款时作者已提走的分成，会用后续收益按时间先后自动抵扣 */
+    debtAmount?: string;
 }
 
 /** 提现申请结果 */

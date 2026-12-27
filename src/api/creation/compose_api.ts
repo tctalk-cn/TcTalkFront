@@ -2,7 +2,12 @@ import axios from "axios";
 
 /** 一键成片结果 */
 export interface ComposeResult {
-    videoUrl: string;
+    /** 对象路径（桶名/object key，不含域名）：只用于回传给发布/草稿接口入库 */
+    objectKey: string;
+    /** 受鉴权的代理播放地址：预览成片用它 */
+    playUrl: string;
+    /** 历史字段，后端已不再下发（桶已私有），不要再用 */
+    videoUrl?: string;
     coverUrl: string;
     durationInSec: number;
     width: number;

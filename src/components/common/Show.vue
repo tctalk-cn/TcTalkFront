@@ -79,19 +79,48 @@
       </div>
     </div>
 
-  <!--更多操作弹出框-->
-  <van-popup v-if="!readonly" v-model:show="showMoreDialog" teleport="body" round position="bottom" :style="{height:'60%'}"
-             closeable
-             close-icon="close"
-             :close-on-click-overlay="false">
-    <div class="show-popup-content">
-      <van-cell-group inset>
-        <van-cell v-if="!hidePin" title="置顶" icon="back-top" @click="handlePin2Top"/>
-        <van-cell :title="statusBadge ? '继续编辑' : '编辑'" icon="edit" @click="handleEdit"/>
-        <van-cell v-if="!hidePin" title="下载" icon="down"/>
-        <van-cell title="删除" icon="delete-o" @click="handleDelete"/>
-      </van-cell-group>
+  <!--更多操作：底部动作面板（原来是写死 60% 高的空白弹层，只有几行字，空一大片）-->
+  <van-popup
+      v-if="!readonly"
+      v-model:show="showMoreDialog"
+      teleport="body"
+      round
+      position="bottom"
+      safe-area-inset-bottom
+      class="show-actions"
+  >
+    <!-- 头部交代"你正要操作哪一条"，避免列表里点错作品还不自知 -->
+    <div class="show-actions__head">
+      <p class="show-actions__title">{{ title || '未命名节目' }}</p>
+      <div class="show-actions__sub">
+        <span class="chip">{{ isVideo ? '视频' : '音频' }}</span>
+        <span v-if="pin2Top" class="chip chip--pin">已置顶</span>
+        <span v-if="displayDate" class="show-actions__date">{{ displayDate }}</span>
+      </div>
     </div>
+
+    <div class="show-actions__group">
+      <button v-if="!hidePin && !pin2Top" type="button" class="show-actions__item" @click="handlePin2Top">
+        <van-icon name="back-top" class="show-actions__icon"/>
+        <span class="show-actions__label">置顶到专辑首位</span>
+      </button>
+      <button type="button" class="show-actions__item" @click="handleEdit">
+        <van-icon name="edit" class="show-actions__icon"/>
+        <span class="show-actions__label">{{ statusBadge ? '继续编辑' : '编辑作品' }}</span>
+      </button>
+      <button v-if="!hidePin" type="button" class="show-actions__item" :disabled="!playUrl"
+              @click="handleDownload">
+        <van-icon name="down" class="show-actions__icon"/>
+        <span class="show-actions__label">下载原文件</span>
+        <span v-if="!playUrl" class="show-actions__hint">暂无可下载文件</span>
+      </button>
+      <button type="button" class="show-actions__item show-actions__item--danger" @click="handleDelete">
+        <van-icon name="delete-o" class="show-actions__icon"/>
+        <span class="show-actions__label">删除作品</span>
+      </button>
+    </div>
+
+    <button type="button" class="show-actions__cancel" @click="showMoreDialog = false">取消</button>
   </van-popup>
   </div>
 </template>
@@ -100,7 +129,12 @@
 import {useFormatDuring, useNumberFormat} from "@/utils/number.ts";
 import {formatDate} from "@/utils/date.ts";
 import {computed, ref} from "vue";
-import {showToast} from "vant";
+import {showToast, closeToast} from "vant";
+import {useRouter} from "vue-router";
+import {Pages} from "@/router/pages.ts";
+import {useMediaDownloadInfo} from "@/api/creation/media_download_api.ts";
+
+const router = useRouter();
 
 const props = defineProps<{
   playCount?: number
@@ -108,6 +142,10 @@ const props = defineProps<{
   title?: string
   description?: string
   coverUrl?: string
+  // 作品ID：下载原文件要向服务端申请短期签名地址，必须带 id（源文件在私有桶里，不能拼 URL 直连）
+  mediaId?: number | string
+  // 源文件地址：仅用于判断"有没有可下载的源文件"（按钮可用态），实际下载走后端签名
+  playUrl?: string
   showPlayCount?: boolean
   showCommentCount?: boolean
   onPlay?: () => void,
@@ -162,12 +200,11 @@ const handlePlay = () => {
   props.onPlay?.();
 }
 
+// 置顶：成功后要不要刷新列表、提示什么，交给调用方决定（只有它知道列表怎么重排），
+// 这里只负责收起面板。原来的写法是无条件 toast"已置顶"，接口失败也照样提示成功，作者会以为置顶没生效
 const handlePin2Top = () => {
-  if (props.onPin2Top) {
-    props.onPin2Top();
-    showMoreDialog.value = false;
-    showToast('此声音已置顶');
-  }
+  showMoreDialog.value = false;
+  props.onPin2Top?.();
 }
 
 const handleEdit = () => {
@@ -178,6 +215,79 @@ const handleEdit = () => {
 const handleDelete = () => {
   showMoreDialog.value = false;
   props.onDelete?.();
+}
+
+// 下载原文件（会员专享，只有作者本人能走通）
+// 流程：先向后端申请签名地址 → 拿到短时效 URL 再取 blob 落盘。
+// 为什么不直接用 playUrl：源文件在私有桶里，裸地址直连会 403；后端还要校验作者身份与会员权益。
+// 也不直接用 a[href]：对象存储与站点不同源，a[download] 会被忽略、变成导航播放，所以先 fetch 成 blob。
+const downloading = ref(false);
+
+/**
+ * 兜底文件名：后端没给 fileName 时按 URL 扩展名 + 作品标题拼一个。
+ *
+ * @param url 下载地址
+ */
+const fileNameOf = (url: string) => {
+  const matched = /\.([A-Za-z0-9]{1,8})(?:[?#]|$)/.exec(url || '');
+  const ext = (matched ? matched[1] : (isVideo.value ? 'mp4' : 'mp3')).toLowerCase();
+  // 文件名里不能有路径分隔符和 Windows 保留字符，标题里的斜杠/冒号一律替换掉
+  const base = (props.title || '作品').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60);
+  return `${base}.${ext}`;
+}
+
+const handleDownload = async () => {
+  if (downloading.value) {
+    return;
+  }
+  // 没有作品 id 就没法申请签名地址（草稿、外部调用方可能没传）
+  if (props.mediaId === undefined || props.mediaId === null || props.mediaId === '') {
+    showToast('缺少作品信息，无法下载');
+    return;
+  }
+  downloading.value = true;
+  showToast({type: 'loading', message: '正在准备文件…', duration: 0});
+  try {
+    const res = await useMediaDownloadInfo(props.mediaId);
+    const info = res?.data;
+    if (!info?.allowed || !info.downloadUrl) {
+      closeToast();
+      // needVip=true 表示"不是会员"：直接引导去购买会员页，而不是让他反复点
+      if (info?.needVip) {
+        showMoreDialog.value = false;
+        showToast(info.message || '源文件下载为会员专享');
+        router.push({name: Pages.vipCard});
+        return;
+      }
+      showToast(info?.message || '暂时无法下载该文件');
+      return;
+    }
+    const resp = await fetch(info.downloadUrl);
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+    const blob = await resp.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    // 文件名由后端按"作品标题 + 源文件扩展名"给出，前端不再猜
+    link.download = info.fileName || fileNameOf(info.downloadUrl);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    // 立刻 revoke 会让部分浏览器取消下载，等下载真正开始后再释放
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+    showMoreDialog.value = false;
+    closeToast();
+    showToast('已开始下载');
+  } catch (e) {
+    // 签名地址本身可直连，取 blob 失败（多为对象存储未配 CORS）就交给浏览器处理
+    console.warn('下载失败：', e);
+    closeToast();
+    showToast('下载失败，请稍后重试');
+  } finally {
+    downloading.value = false;
+  }
 }
 </script>
 
@@ -623,7 +733,126 @@ const handleDelete = () => {
   }
 }
 
-.show-popup-content {
-  padding: 16px 0;
+/* 底部动作面板：头部说明 + 分组列表 + 独立取消按钮。
+   高度随内容走（原来写死 60%，4 行字占满一屏，下面全空），危险操作用红色单列一行 */
+.show-actions {
+  background: #f5f6f8;
+  overflow: hidden;
+  /* 底部留安全区，iPhone 上没有这条,"取消"会被小白条压住 */
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+
+  &__head {
+    padding: 16px 18px 12px;
+    background: #fff;
+    border-bottom: 1px solid #f0f1f4;
+  }
+
+  &__title {
+    margin: 0;
+    color: #1f2329;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  &__sub {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  &__date {
+    margin-left: auto;
+    color: #b0b6be;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__group {
+    margin-top: 8px;
+    background: #fff;
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  &__item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 18px;
+    height: 52px;
+    border: 0;
+    border-bottom: 1px solid #f4f5f7;
+    background: #fff;
+    color: #1f2329;
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+
+    &:last-child {
+      border-bottom: 0;
+    }
+
+    &:active {
+      background: #f7f8fa;
+    }
+
+    &:disabled {
+      color: #b7bcc3;
+      cursor: not-allowed;
+    }
+
+    &--danger {
+      color: #e5484d;
+    }
+  }
+
+  &__icon {
+    flex: none;
+    font-size: 18px;
+    color: #6b7280;
+  }
+
+  &__item--danger &__icon {
+    color: #e5484d;
+  }
+
+  &__label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__hint {
+    flex: none;
+    color: #b7bcc3;
+    font-size: 12px;
+  }
+
+  &__cancel {
+    width: 100%;
+    height: 50px;
+    margin-top: 8px;
+    padding: 0 18px;
+    border: 0;
+    background: #fff;
+    color: #4e5969;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:active {
+      background: #f7f8fa;
+    }
+  }
 }
 </style>

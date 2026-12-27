@@ -340,7 +340,11 @@ const loadAlbumData = async (type = 'refresh') => {
   if (type === 'refresh') {
     albumList.value = albums;
   } else {
-    albumList.value = albumList.value.concat(albums);
+    // 续拉按 id 去重：游标偶发重入时同一本专辑会被拉两次，卡片 key 是 id，重复会渲染成两张一样的卡
+    const loadedIds = new Set(albumList.value.map((album) => String(album.id)));
+    albumList.value = albumList.value.concat(
+        albums.filter((album) => !loadedIds.has(String(album.id))),
+    );
   }
 
   searchParam.beginAlbumId = albums[albums.length - 1].id;
@@ -356,8 +360,13 @@ const loadAlbumData = async (type = 'refresh') => {
 const onRefresh = () => {
   // 清空数据
   finished.value = false;
-  // 重新加载
-  loading.value = false;
+  /**
+   * 刷新期间必须把 van-list 的 loading 占住：
+   * 上面刚把 finished 置回 false，van-list 一旦看到「未加载完 + 不在加载中」，
+   * 会在 list 更新后自己再触发一次 @load，那次走的是 'load' 分支（append），
+   * 两个请求都以 beginAlbumId=0 拉第一页，结果同一本专辑在列表里出现两次。
+   */
+  loading.value = true;
   // 刷新
   refreshing.value = true;
   // 刷新后原来的高亮/定位任务已经过期，清掉避免滚到错的地方

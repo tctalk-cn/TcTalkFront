@@ -117,7 +117,7 @@
         <div v-if="!loading && finished && !realSearchResult.length" class="empty-panel">
           <van-icon name="search"/>
           <p>没有找到相关专辑</p>
-          <span>换个关键词试试，或查看下面的热搜</span>
+          <span>换个关键词，或切到「作品」看看单集命中</span>
         </div>
       </van-pull-refresh>
     </section>
@@ -156,8 +156,13 @@ const props = defineProps<{
   channelId?: string,
 }>();
 
+/**
+ * 命中总数上抛：搜索结果页用它显示"专辑（12）"，并在专辑零命中时把默认 tab 让给作品。
+ */
+const emit = defineEmits<{ (e: 'total', value: number): void }>();
+
 const {
-  realSearchByKeyword,
+  realSearchPage,
   bestSearchByKeyword
 } = useSearchStore();
 
@@ -184,9 +189,12 @@ const loadSearchResultData = async (type = 'refresh') => {
   // 开始加载数据
   loading.value = true;
   try {
-    const albums = await realSearchByKeyword(props.doRealQuery, props.channelId || "", searchParam.pageNum, searchParam.pageSize);
+    const page: any = await realSearchPage(props.doRealQuery, props.channelId || "", searchParam.pageNum, searchParam.pageSize);
+    const albums: Album[] = page?.list || [];
     if (type === 'refresh') {
       realSearchResult.value = albums;
+      // 只有刷新（新关键词）时才回传总数，翻页时总数不变，避免重复通知
+      emit('total', Number(page?.total || 0));
     } else {
       realSearchResult.value = realSearchResult.value.concat(albums);
     }
@@ -199,6 +207,10 @@ const loadSearchResultData = async (type = 'refresh') => {
     console.error("加载数据失败：", error);
     if (type !== 'refresh') {
       searchParam.pageNum--; // 回滚页码，避免跳过页
+    }
+    // 专辑侧挂了也要让结果页知道"这维度没有结果"，否则不会把默认 tab 让给作品
+    if (type === 'refresh') {
+      emit('total', 0);
     }
     finished.value = true;
   } finally {

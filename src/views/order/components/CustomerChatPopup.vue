@@ -911,7 +911,13 @@ function handleWsMessage(payload: any) {
       break
     case 'TYPING':
       if (payload.data?.role === 'AGENT') {
-        showTyping('客服正在输入…')
+        // typing=false 是后端「停止输入」帧：会话结束/推理失败/转人工时发出，
+        // 必须立刻撤掉提示，否则只能等本地定时器超时，看上去像一直在输入
+        if (payload.data?.typing === false) {
+          clearTyping()
+        } else {
+          showTyping('客服正在输入…')
+        }
       }
       break
     case 'STREAM':
@@ -1062,6 +1068,8 @@ function updateSession(next?: CsSession) {
   if (sessionClosed.value) {
     // 会话已结束：撤掉兜底计时，避免多余的等待提示
     clearFallbackTimer()
+    // 会话结束后不可能还有人在输入：留着「客服正在输入…」会一直赖在输入区
+    clearTyping()
   } else {
     // 排队人工才补排队提示；AI 托管与人工等待统一走兜底计时
     pushQueueTipIfNeeded()

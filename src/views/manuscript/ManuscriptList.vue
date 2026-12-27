@@ -40,37 +40,20 @@
           shape="round"
       />
 
-      <!-- 排序：new/old 走ID游标，play/praise 走 offset，切换时重载列表 -->
-      <div class="sort-bar">
-        <button
-            v-for="item in sortOptions"
-            :key="item.value"
-            type="button"
-            class="sort-bar__item"
-            :class="{'is-active': sort === item.value}"
-            @click="onSortChange(item.value)"
-        >{{ item.label }}
-        </button>
-      </div>
+      <!-- 筛选区收成一行：左边类型（全部/视频/音频），右边两个下拉（排序 / 状态）。
+           原来"排序栏 + 状态栏 + 类型 tabs"三行叠着，纯按钮就吃掉首屏一大截 -->
+      <div class="filter-bar">
+        <van-tabs v-model:active="activeTab" class="filter-bar__types" shrink @change="onTabChange">
+          <van-tab name="all" title="全部"/>
+          <van-tab :name="0" title="视频"/>
+          <van-tab :name="1" title="音频"/>
+        </van-tabs>
 
-      <!-- 状态筛选：上传中/草稿是未发布的稿件，点进去继续编辑而不是新建一条数据 -->
-      <div class="status-bar">
-        <button
-            v-for="item in statusOptions"
-            :key="item.value"
-            type="button"
-            class="status-bar__item"
-            :class="{'is-active': statusFilter === item.value}"
-            @click="onStatusChange(item.value)"
-        >{{ item.label }}
-        </button>
+        <van-dropdown-menu class="filter-bar__dropdown" active-color="#ee5b3f">
+          <van-dropdown-item v-model="sortModel" :options="sortDropdownOptions"/>
+          <van-dropdown-item v-model="statusModel" :options="statusDropdownOptions"/>
+        </van-dropdown-menu>
       </div>
-
-      <van-tabs v-model:active="activeTab" shrink @change="onTabChange">
-        <van-tab name="all" title="全部"/>
-        <van-tab :name="0" title="视频"/>
-        <van-tab :name="1" title="音频"/>
-      </van-tabs>
 
       <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
         <van-list
@@ -192,15 +175,47 @@
         @select="onPublishSelect"
     />
 
-    <!-- 单条「…」菜单：已发布的收「可见性 / 下线 / 删除」，未发布的只有删除 -->
-    <van-action-sheet
+    <!-- 单条「…」菜单：已发布的收「可见性 / 下线 / 删除」，未发布的只有删除。
+         不用 van-action-sheet 的 actions（纯文字居中堆叠、无分隔、底部一片空白），
+         改成和作品动作面板同一套结构：头部交代操作对象 + 分组列表 + 独立取消 -->
+    <van-popup
         v-model:show="showMore"
-        :title="moreItem?.title || '稿件操作'"
-        :actions="moreActions"
-        cancel-text="取消"
-        close-on-click-action
-        @select="onMoreSelect"
-    />
+        teleport="body"
+        round
+        position="bottom"
+        safe-area-inset-bottom
+        class="more-sheet"
+    >
+      <div class="more-sheet__head">
+        <p class="more-sheet__title">{{ moreItem?.title || '未命名稿件' }}</p>
+        <div class="more-sheet__sub">
+          <span class="more-sheet__chip">{{ moreItem?.mediaType === 0 ? '视频' : '音频' }}</span>
+          <span v-if="moreItem" class="more-sheet__chip" :class="statusClass(moreItem)">{{ statusText(moreItem) }}</span>
+          <span v-if="moreItem?.createTime" class="more-sheet__date">{{ formatTime(moreItem.createTime) }}</span>
+        </div>
+      </div>
+
+      <div class="more-sheet__group">
+        <button v-if="moreItem && isPublished(moreItem)" type="button" class="more-sheet__item"
+                @click="onMoreVisibility">
+          <van-icon name="eye-o" class="more-sheet__icon"/>
+          <span class="more-sheet__label">修改可见性</span>
+          <van-icon name="arrow" class="more-sheet__arrow"/>
+        </button>
+        <button v-if="moreItem && isPublished(moreItem)" type="button" class="more-sheet__item"
+                @click="onMoreOffline">
+          <van-icon name="down" class="more-sheet__icon"/>
+          <span class="more-sheet__label">下线</span>
+          <span class="more-sheet__hint">仅自己可见</span>
+        </button>
+        <button type="button" class="more-sheet__item more-sheet__item--danger" @click="onMoreDelete">
+          <van-icon name="delete-o" class="more-sheet__icon"/>
+          <span class="more-sheet__label">删除稿件</span>
+        </button>
+      </div>
+
+      <button type="button" class="more-sheet__cancel" @click="showMore = false">取消</button>
+    </van-popup>
 
     <!-- 可见范围面板：公开 / 仅自己 / 仅好友；下线就是这里的「仅自己可见」 -->
     <van-action-sheet
@@ -671,6 +686,30 @@ const onSortChange = (value: ManuscriptSort) => {
     reload()
 }
 
+/** 下拉菜单的选项：vant 需要 {text, value}；状态里"全部"要区分于排序的"全部"，改叫"全部状态" */
+const sortDropdownOptions = sortOptions.map((item) => ({text: item.label, value: item.value}))
+const statusDropdownOptions = statusOptions.map((item) => ({
+    text: item.value === 'all' ? '全部状态' : item.label,
+    value: item.value,
+}))
+
+/**
+ * 下拉的 v-model 代理：选中值变化直接走既有的 onSortChange/onStatusChange，
+ * 排序/状态的加载口径（ID 游标 vs offset）只在一个地方实现，避免下拉和原来的按钮两条路径算得不一样。
+ */
+const sortModel = computed<ManuscriptSort>({
+    get: () => sort.value,
+    set: (value) => {
+        if (value !== sort.value) onSortChange(value)
+    },
+})
+const statusModel = computed<'all' | number>({
+    get: () => statusFilter.value,
+    set: (value) => {
+        if (value !== statusFilter.value) onStatusChange(value)
+    },
+})
+
 onMounted(async () => {
     listLoading.value = true
     try {
@@ -841,31 +880,29 @@ const openMore = (item: MemberManuscript) => {
 }
 
 /**
- * 菜单项按稿件状态给：已发布的作品只允许"改可见性 / 下线 / 删除"，
- * 未发布的没什么可管，只剩删除；删除永远放最后且标红。
+ * 三个动作各自一个入口：面板先收起再执行，避免"改可见性"面板叠在动作面板上面。
+ * 删除仍走二次确认（onDelete 内部弹确认框），不因为点了菜单就直接删。
  */
-const moreActions = computed(() => {
-    const list: { name: string; key: string; color?: string }[] = []
-    if (moreItem.value && isPublished(moreItem.value)) {
-        list.push({name: '修改可见性', key: 'visibility'})
-        // 下线不改审核态，只是把作品收回成仅自己可见，可随时再放开
-        list.push({name: '下线（仅自己可见）', key: 'offline'})
-    }
-    list.push({name: '删除稿件', key: 'delete', color: '#ee5b3f'})
-    return list
-})
-
-const onMoreSelect = (action: { key: string }) => {
+const onMoreVisibility = () => {
     const item = moreItem.value
-    if (!item) {
-        return
-    }
-    if (action.key === 'visibility') {
+    showMore.value = false
+    if (item) {
         void openVisibility(item)
-    } else if (action.key === 'offline') {
+    }
+}
+
+const onMoreOffline = () => {
+    const item = moreItem.value
+    showMore.value = false
+    if (item) {
         void onOffline(item)
-    } else if (action.key === 'delete') {
-        // 删除仍是二次确认：菜单只负责收起来，避免误触直接删
+    }
+}
+
+const onMoreDelete = () => {
+    const item = moreItem.value
+    showMore.value = false
+    if (item) {
         void onDelete(item)
     }
 }
@@ -1095,14 +1132,6 @@ const onBatchDelete = async () => {
     padding: 0.25rem 0.5rem 0;
     border-radius: 0.8rem;
     background: var(--module-bg, #fff);
-
-    :deep(.van-tabs__wrap) {
-        height: 2.2rem;
-    }
-
-    :deep(.van-tab) {
-        font-size: 0.7rem;
-    }
 }
 
 .manuscript-search {
@@ -1117,52 +1146,77 @@ const onBatchDelete = async () => {
     }
 }
 
-.sort-bar {
+/* 筛选区：类型 tabs 与排序/状态下拉同处一行。
+   排序是展示口径、状态是工作流口径，靠"文字下拉"而不是两排按钮区分，省掉原来两行高度 */
+.filter-bar {
     display: flex;
-    gap: 0.45rem;
-    padding: 0.2rem 0 0.5rem;
-    overflow-x: auto;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.15rem 0 0.2rem;
+    border-bottom: 1px solid var(--border, #f4f5f7);
 
-    &__item {
-        flex: none;
-        padding: 0.2rem 0.6rem;
-        border: none;
-        border-radius: 999px;
-        background: var(--body-bg, #f0f0f0);
-        color: var(--text-secondary, #666);
-        font-size: 0.62rem;
-        line-height: 1.5;
+    &__types {
+        flex: 1;
+        min-width: 0;
 
-        &.is-active {
-            background: rgba(238, 91, 63, 0.12);
+        :deep(.van-tabs__wrap) {
+            height: 1.9rem;
+        }
+
+        :deep(.van-tabs__nav) {
+            background: transparent;
+        }
+
+        :deep(.van-tab) {
+            flex: none;
+            padding: 0 0.45rem;
+            font-size: 0.68rem;
+            line-height: 1.9rem;
+            color: var(--text-secondary, #666);
+        }
+
+        :deep(.van-tab--active) {
             color: #ee5b3f;
             font-weight: 600;
         }
+
+        :deep(.van-tabs__line) {
+            width: 0.9rem;
+            height: 2px;
+            border-radius: 2px;
+            background: #ee5b3f;
+        }
     }
-}
 
-// 状态筛选与排序分开两行：状态是工作流口径，排序是展示口径，混在一起用户分不清
-.status-bar {
-    display: flex;
-    gap: 0.45rem;
-    padding: 0 0 0.65rem;
-    overflow-x: auto;
-
-    &__item {
+    &__dropdown {
         flex: none;
-        padding: 0.2rem 0.65rem;
-        border: 1px solid var(--border, #e5e5e5);
-        border-radius: 999px;
-        background: transparent;
-        color: var(--text-secondary, #666);
-        font-size: 0.62rem;
-        line-height: 1.5;
+        width: 7.4rem;
 
-        &.is-active {
-            border-color: rgba(238, 91, 63, 0.4);
-            background: rgba(238, 91, 63, 0.08);
-            color: #ee5b3f;
-            font-weight: 600;
+        :deep(.van-dropdown-menu__bar) {
+            height: 1.9rem;
+            gap: 0.15rem;
+            background: transparent;
+            box-shadow: none;
+        }
+
+        :deep(.van-dropdown-menu__item) {
+            flex: none;
+            min-width: 0;
+        }
+
+        :deep(.van-dropdown-menu__title) {
+            padding: 0 0.22rem;
+            font-size: 0.66rem;
+            color: var(--text-secondary, #666);
+
+            &::after {
+                right: 0.05rem;
+                border-color: currentColor transparent transparent;
+            }
+
+            &.van-dropdown-menu__title--active {
+                color: #ee5b3f;
+            }
         }
     }
 }
@@ -1499,6 +1553,138 @@ const onBatchDelete = async () => {
     color: var(--text-secondary, #999);
     font-size: 0.58rem;
     text-align: center;
+}
+
+/* 单条「…」动作面板：头部说明操作对象 + 分组列表 + 独立取消。
+   高度随内容走（不再像 van-action-sheet 那样把三行字铺满一屏、下面全空），
+   删除单列一行标红，和列表里"误触即毁"的操作拉开距离 */
+.more-sheet {
+    background: var(--page-bg, #f5f6f8);
+    overflow: hidden;
+    /* 底部安全区：iPhone 上没有这条，"取消"会被小白条压住 */
+    padding-bottom: calc(0.25rem + env(safe-area-inset-bottom, 0px));
+
+    &__head {
+        padding: 0.7rem 0.85rem 0.55rem;
+        background: var(--module-bg, #fff);
+        border-bottom: 1px solid var(--border, #f0f1f4);
+    }
+
+    &__title {
+        margin: 0;
+        color: var(--text, #1f2329);
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1.4;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+    }
+
+    &__sub {
+        display: flex;
+        align-items: center;
+        gap: 0.3rem;
+        margin-top: 0.35rem;
+    }
+
+    &__chip {
+        flex: none;
+        padding: 0.06rem 0.34rem;
+        border-radius: 0.3rem;
+        background: var(--page-bg, #f2f3f5);
+        color: var(--text-secondary, #6b7280);
+        font-size: 0.58rem;
+        line-height: 1.5;
+    }
+
+    &__date {
+        margin-left: auto;
+        color: var(--text-secondary, #b0b6be);
+        font-size: 0.58rem;
+        font-variant-numeric: tabular-nums;
+    }
+
+    &__group {
+        margin-top: 0.35rem;
+        background: var(--module-bg, #fff);
+        border-radius: 0.7rem;
+        overflow: hidden;
+    }
+
+    &__item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        height: 2.6rem;
+        padding: 0 0.85rem;
+        border: 0;
+        border-bottom: 1px solid var(--border, #f4f5f7);
+        background: var(--module-bg, #fff);
+        color: var(--text, #1f2329);
+        font-size: 0.75rem;
+        text-align: left;
+
+        &:last-child {
+            border-bottom: 0;
+        }
+
+        &:active {
+            background: var(--page-bg, #f7f8fa);
+        }
+
+        &--danger {
+            color: #ee5b3f;
+        }
+    }
+
+    &__icon {
+        flex: none;
+        font-size: 0.9rem;
+        color: var(--text-secondary, #6b7280);
+    }
+
+    &__item--danger &__icon {
+        color: #ee5b3f;
+    }
+
+    &__label {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &__hint {
+        flex: none;
+        color: var(--text-secondary, #b7bcc3);
+        font-size: 0.6rem;
+    }
+
+    &__arrow {
+        flex: none;
+        color: var(--text-secondary, #d5dbe4);
+        font-size: 0.7rem;
+    }
+
+    &__cancel {
+        width: 100%;
+        height: 2.5rem;
+        margin-top: 0.35rem;
+        padding: 0 0.85rem;
+        border: 0;
+        background: var(--module-bg, #fff);
+        color: var(--text, #4e5969);
+        font-size: 0.75rem;
+        font-weight: 600;
+
+        &:active {
+            background: var(--page-bg, #f7f8fa);
+        }
+    }
 }
 
 :global(#root-body.dark) .manuscript-card {

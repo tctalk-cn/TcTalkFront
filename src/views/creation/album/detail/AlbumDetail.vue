@@ -60,8 +60,8 @@
             </van-tag>
           </div>
         </footer>
-        <!-- 常驻专辑客服入口：创作者查收益/上架/播放/广告数据不必再找客服中心 -->
-        <button type="button" class="album-service-pill" @click="showCustomerChat = true">
+        <!-- 常驻专辑客服入口：创作者查收益/上架/播放/广告数据不必再找客服中心；非作者不展示 -->
+        <button v-if="isCreator" type="button" class="album-service-pill" @click="showCustomerChat = true">
           <van-icon name="service-o"/>
           <span class="album-service-pill__label">专辑客服</span>
           <span class="album-service-pill__desc">收益 · 上架 · 播放 · 广告</span>
@@ -156,6 +156,7 @@ import {onMounted, onUnmounted, ref, toRefs, watch, computed} from "vue";
 import {showToast} from "vant";
 import {UmsMember} from "@/models/member.ts";
 import {useRoute, useRouter} from "vue-router";
+import {storeToRefs} from "pinia";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {useProfileStore} from "@/stores/member_store.ts";
 import {useVideoStore} from "@/stores/video_store.ts";
@@ -176,6 +177,8 @@ const tagList = computed(() => String(albumInfo.value?.tagNames || '')
     .map(name => name.trim())
     .filter(name => name));
 const {queryMemberById} = useProfileStore();
+// 当前登录人：用于判断"我是不是这张专辑的作者"，决定要不要渲染作者操作入口
+const {memberInfo} = storeToRefs(useProfileStore());
 const {
   queryAlbum,
   isSubscribedByMember,
@@ -213,6 +216,17 @@ const onCreatorAvatarError = () => {
 };
 const albumId = route.query.albumId as string;
 const albumCreatorMemberId = route.query.albumCreatorMemberId as string;
+
+/**
+ * 是否专辑作者本人。
+ * 创作侧链接可能被分享出去，非作者打开时只能看不能改：编辑专辑/申请完结/版权申诉等入口一律不渲染，
+ * 作品层的编辑/删除/置顶由子列表按同一个 isCreator 隐藏，后端每个写接口还会再按 creatorMemberId 校验一次。
+ */
+const isCreator = computed(() => {
+  const selfId = memberInfo.value?.id;
+  const owner = albumInfo.value?.creatorMemberId ?? albumCreatorMemberId;
+  return !!selfId && !!owner && String(selfId) === String(owner);
+});
 
 /**
  * 完结审核态。
@@ -277,11 +291,22 @@ const shareOptionsBase = [
 
 /**
  * 已完结的专辑不再出现「申请完结」入口：完结是不可逆的，重复给入口只会让作者反复点、反复弹失败。
- * 其余分享/编辑类操作照旧可用。
+ * 另外，作者专属的管理项（申请完结 / 编辑专辑 / 版权申诉 / 跳过头尾）只有作者本人能看到：
+ * 创作侧链接被分享后，别人打开只能看分享/举报这类通用操作。
  */
+const AUTHOR_ONLY_EVENTS = ['applyCompleted', 'albumEdit', 'copyright', 'skipIntro'];
+const AUTHOR_ONLY_NAMES = ['申请完结', '编辑专辑', '版权申诉', '跳过头尾'];
 const shareOptions = computed(() =>
     shareOptionsBase.map((group) =>
-        group.filter((option: any) => !(albumInfo.value.finished && option.event === 'applyCompleted'))
+        group.filter((option: any) => {
+            if (albumInfo.value.finished && option.event === 'applyCompleted') {
+                return false;
+            }
+            if (isCreator.value) {
+                return true;
+            }
+            return !AUTHOR_ONLY_EVENTS.includes(option.event) && !AUTHOR_ONLY_NAMES.includes(option.name);
+        })
     )
 );
 

@@ -6,6 +6,13 @@ export interface AiCoverProposal {
   subtitle: string;
   badge: string;
   style: string;
+  /**
+   * 文本模型把用户情绪转译后的具象画面（主体+场景+光线），两步式出图里就是用户可选择/可编辑的"场景草稿"。
+   * 注意它和 imagePrompt 不同：这里是给人看的中文画面描述，imagePrompt 是给 ComfyUI 的英文提示词。
+   */
+  imageScene?: string;
+  /** 情绪词，如"孤独""释怀" */
+  mood?: string;
   bgFrom: string;
   bgTo: string;
   accent: string;
@@ -80,11 +87,15 @@ function unwrap<T>(res: {code: number | string; message: string; data: T}): T {
   return res.data;
 }
 
-/** 根据标题/简介/风格生成 4 套封面方案（本地 Ollama 推理可能耗时 30s+） */
+/**
+ * 生成 4 套"场景草稿"（文案 + 具象画面 imageScene），是两步式出图的第一步。
+ * 同一标题/简介/风格后端有 10 分钟缓存；refresh=true 表示换一批，后端会让模型避开上一批场景。
+ */
 export async function generateAiCovers(payload: {
   title: string;
   description?: string;
   style?: string;
+  refresh?: boolean;
 }): Promise<AiCoverProposal[]> {
   const res = await axios.post<{code: number; message: string; data: AiCoverProposal[]}>(
     `${AI_BASE}/covers`, payload, {timeout: 180000},
@@ -92,11 +103,16 @@ export async function generateAiCovers(payload: {
   return unwrap(res.data);
 }
 
-/** 提交 ComfyUI 真实文生图封面任务，返回 taskId 供轮询（4 张插画需数分钟） */
+/**
+ * 提交 ComfyUI 真实文生图封面任务，返回 taskId 供轮询。
+ * 传 scenes 表示用户已确认/编辑过场景，后端跳过文本模型直接按这些场景出图（张数 = scenes.length）；
+ * 不传则后端自己生成 4 套再出图。
+ */
 export async function submitAiCovers(payload: {
   title: string;
   description?: string;
   style?: string;
+  scenes?: AiCoverProposal[];
 }): Promise<AiCoverTask> {
   const res = await axios.post<{code: number; message: string; data: AiCoverTask}>(
     `${AI_BASE}/covers/ai`, payload, {timeout: 120000},
@@ -112,9 +128,60 @@ export async function getAiCoverTask(taskId: string): Promise<AiCoverTask> {
   return unwrap(res.data);
 }
 
+/** 文生图能力探活结果：ready=false 时出图只会得到排版封面（没有插画） */
+export interface AiCoverCapability {
+  ready: boolean;
+  reason: string;
+  engine: string;
+}
+
+/**
+ * 探活本机 ComfyUI 是否真的能出图。
+ *
+ * <p>ComfyUI 是独立进程，没启动时后端会静默降级成 Canvas 排版封面，
+ * 用户点完“生成插画”只看到一张纯文字封面，很容易误以为是提示词或模型不行。</p>
+ *
+ * @returns ready=能否出真实插画；reason=不可用原因（ready 时为空串）
+ */
+export async function getAiCoverCapability(): Promise<AiCoverCapability> {
+  const res = await axios.get<{code: number; message: string; data: AiCoverCapability}>(
+    `${AI_BASE}/covers/ai/capability`, {timeout: 15000},
+  );
+  return unwrap(res.data);
+}
+
 /** 拼接 ComfyUI 封面插画地址 */
 export function aiCoverImageUrl(taskId: string, index: number): string {
   return `${AI_BASE}/covers/ai/${encodeURIComponent(taskId)}/image/${index}`;
+}
+
+/**
+ * 以带鉴权的方式取回 ComfyUI 插画字节。
+ *
+ * <p>为什么不能直接把 aiCoverImageUrl 丢给 img.src：网关对 /creation_api/** 除白名单外都要求
+ * Authorization，而 <img>/new Image() 不会带这个头，结果是 401 → onerror → 前端静默降级成
+ * Canvas 渐变，用户看到的就是"AI 画好了但页面上没有猫"。这里走 axios（全局拦截器会补 token），
+ * 再转 Blob URL 交给 Canvas 绘制。</p>
+ *
+ * @param taskId 封面任务 ID
+ * @param index  方案序号
+ * @returns PNG Blob；接口失败或返回的不是图片时返回 null
+ */
+export async function fetchAiCoverImageBlob(taskId: string, index: number): Promise<Blob | null> {
+  try {
+    const res = await axios.get(aiCoverImageUrl(taskId, index), {
+      responseType: 'blob',
+      timeout: 60000,
+    });
+    const blob = res.data as Blob;
+    // 网关报错时也会以 blob 形式回来，按体积与类型挡掉错误体
+    if (!blob || blob.size < 1024 || blob.type.includes('json')) {
+      return null;
+    }
+    return blob;
+  } catch {
+    return null;
+  }
 }
 
 /** 提交异步智能剪辑任务，返回 taskId 供轮询 */

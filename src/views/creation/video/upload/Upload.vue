@@ -338,7 +338,8 @@ const afterRead = async (file) => {
   // 构造发布数据
   publishData.height = videoResp.height;
   publishData.width = videoResp.width;
-  publishData.playUrl = videoResp.videoUrl;
+  // 只存对象路径（不含域名），发布/草稿接口入库时由服务端补成对外地址
+  publishData.playUrl = videoResp.objectKey;
   publishData.durationInMs = videoResp.durationInSec * 1000;
   publishData.sizeInBytes = videoResp.sizeInBytes;
   // 上传完成转草稿，发布时复用同一条稿件

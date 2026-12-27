@@ -615,11 +615,12 @@ const stopRecording = async () => {
     // 开始上传即落一条「上传中」稿件，刷新后稿件页还能看到状态并继续编辑
     await manuscriptFlow.saveDraft(3, true);
     const response = await videoStore.uploadVideo(file);
-    if (!response?.videoUrl) {
+    if (!response?.objectKey) {
       throw new Error('上传失败，未获取到音频地址');
     }
     uploaded.value = true;
-    playUrl.value = response.videoUrl;
+    // 只存对象路径（不含域名），发布/草稿接口入库时由服务端补成对外地址
+    playUrl.value = response.objectKey;
     durationInMs.value = response.durationInSec
         ? Math.round(response.durationInSec * 1000)
         : result.durationMs;

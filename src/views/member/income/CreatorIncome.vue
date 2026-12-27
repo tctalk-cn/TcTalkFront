@@ -57,6 +57,9 @@
       </div>
       <!-- 提现不可用的原因（未到结算期 / 未满门槛 / 今日已申请），直接摊在卡片里，不用点按钮才知道 -->
       <p v-if="account.reason" class="stat-card__reason">{{ account.reason }}</p>
+      <!-- 有退款冲正导致的历史欠款时，必须显式说明"后续收益会先抵扣"，
+           否则作者看到收益入账后又变少，会当成平台少给了钱 -->
+      <p v-if="debtTip" class="stat-card__debt">{{ debtTip }}</p>
     </section>
 
     <!-- 提现记录：申请后立刻能在页面上看到单据，不用再进弹层查 -->
@@ -200,9 +203,9 @@
               </p>
             </div>
             <div class="detail-item__right">
-              <p class="detail-item__amount">+{{ money(record.amount) }}</p>
-              <p class="detail-item__status" :class="record.status === 1 ? 'is-settled' : 'is-pending'">
-                {{ record.status === 1 ? '已结算' : '待结算' }}
+              <p class="detail-item__amount" :class="{ 'is-void': record.status === 2 }">+{{ money(record.amount) }}</p>
+              <p class="detail-item__status" :class="incomeStatusClass(record.status)">
+                {{ incomeStatusText(record.status) }}
               </p>
             </div>
           </div>
@@ -391,10 +394,37 @@ const TYPE_META: Record<string, { label: string; short: string; color: string; s
   paid_album: {label: '付费专辑', short: '专', color: '#f79009', soft: 'rgba(247,144,9,0.12)'},
   reward: {label: '打赏收益', short: '赏', color: '#e0507a', soft: 'rgba(224,80,122,0.12)'},
   ad: {label: '广告分成', short: '广', color: '#2fa87a', soft: 'rgba(47,168,122,0.12)'},
+  // 订单域分账直接写入的三类收益（原来只有打赏能进收益台账，内容收益根本到不了这里）
+  content: {label: '付费内容', short: '内', color: '#d97706', soft: 'rgba(217,119,6,0.12)'},
+  comic: {label: '漫画付费', short: '漫', color: '#c2410c', soft: 'rgba(194,65,12,0.12)'},
+  book: {label: '书籍收益', short: '书', color: '#9a3412', soft: 'rgba(154,52,18,0.12)'},
+  // 会员免费听播放分成：无订单，按月按播放量结算（作者最需要看到"会员听得越多、分成越多"）
+  vip_play: {label: '会员播放分成', short: '会播', color: '#7c3aed', soft: 'rgba(124,58,237,0.12)'},
 }
+
+/**
+ * 收益结算状态文案：2 是"已退款冲正"（订单退款后该笔收益作废），
+ * 游客/作者看到时必须明确区分于「待结算」，否则会以为这笔钱还会到账
+ */
+function incomeStatusText(status: number) {
+  if (Number(status) === 1) return '已结算'
+  if (Number(status) === 2) return '已退款冲正'
+  return '待结算'
+}
+
+function incomeStatusClass(status: number) {
+  if (Number(status) === 1) return 'is-settled'
+  if (Number(status) === 2) return 'is-void'
+  return 'is-pending'
+}
+
 
 const filterOptions = [
   {value: '', label: '全部'},
+  {value: 'content', label: '付费内容'},
+  {value: 'comic', label: '漫画付费'},
+  {value: 'book', label: '书籍收益'},
+  {value: 'vip_play', label: '会员播放分成'},
   {value: 'member_share', label: '会员分成'},
   {value: 'paid_album', label: '付费专辑'},
   {value: 'reward', label: '打赏收益'},
@@ -440,10 +470,21 @@ const account = reactive<CreatorAccount>({
   payoutChannel: '',
   payoutChannelText: '',
   payoutAccountInfo: '',
+  debtAmount: '0',
 })
 
 const withdrawRecords = ref<CreatorWithdrawRecord[]>([])
 const withdrawing = ref(false)
+
+/**
+ * 待抵扣欠款提示：退款冲正时作者已提走的那部分钱会记成欠款，后续收益按时间先后抵扣。
+ * 只有金额 > 0 才出现——没有欠款的作者看不到任何附加说明，避免平白制造疑问。
+ */
+const debtTip = computed(() => {
+  const debt = Number(account.debtAmount || 0)
+  if (!(debt > 0)) return ''
+  return `待抵扣 ¥${money(account.debtAmount)}：此前有订单退款时你已提走该笔分成，后续收益会按时间先后自动抵扣，抵扣完自动消失`
+})
 
 /** 提现详情弹层：展示"这笔钱打到哪、什么时候到、流水号多少" */
 const showDetail = ref(false)
@@ -741,6 +782,7 @@ const fetchAccount = async () => {
       payoutChannel: data.payoutChannel ?? '',
       payoutChannelText: data.payoutChannelText ?? '',
       payoutAccountInfo: data.payoutAccountInfo ?? '',
+      debtAmount: data.debtAmount ?? '0',
     })
   } catch (e) {
     // 账户接口异常不打断收益展示
@@ -939,6 +981,17 @@ onMounted(async () => {
   font-size: 0.5rem;
   line-height: 1.6;
   color: #b26a06;
+}
+
+// 待抵扣欠款：用红系底色与"不可提现原因"区分，避免作者把两件事混成一件
+.stat-card__debt {
+  margin: 0.24rem 0 0;
+  padding: 0.24rem 0.36rem;
+  border-radius: 0.34rem;
+  background: rgba(192, 57, 43, 0.08);
+  font-size: 0.5rem;
+  line-height: 1.6;
+  color: #c0392b;
 }
 
 // 提现记录卡：与其余卡片同一套白底圆角，条目之间用淡分割线而不是边框，保持轻
@@ -1319,6 +1372,12 @@ onMounted(async () => {
     font-size: 0.66rem;
     font-weight: 600;
     color: #2fa87a;
+
+    /* 已退款冲正的收益：金额置灰加删除线，避免作者以为这笔钱还会到账 */
+    &.is-void {
+      color: var(--text-secondary, #a6adbb);
+      text-decoration: line-through;
+    }
   }
 
   &__status {
@@ -1331,6 +1390,10 @@ onMounted(async () => {
 
     &.is-pending {
       color: #e0812a;
+    }
+
+    &.is-void {
+      color: #c0392b;
     }
   }
 }

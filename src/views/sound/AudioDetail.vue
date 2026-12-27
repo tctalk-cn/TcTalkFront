@@ -126,14 +126,20 @@
             <van-icon name="font-o"/>
             <span>弹字幕</span>
           </button>
-          <button type="button" class="toolbar__item" :class="{active: praised}" :disabled="praiseBusy" @click="togglePraise">
-            <van-icon :name="praised ? 'heart' : 'heart-o'"/>
-            <span>{{ numberFormat(praisedCount) }}</span>
+          <!-- 点赞：图标名必须用 vant 真正内置的 like / like-o，
+               写 heart / heart-o 不会报错但渲染为空，这一格就只剩文字，和旁边六格对不上 -->
+          <button
+              type="button"
+              class="toolbar__item"
+              :class="{active: praised}"
+              :disabled="praiseBusy"
+              @click="togglePraise"
+          >
+            <van-icon :name="praised ? 'like' : 'like-o'"/>
+            <span>{{ praised ? '已赞' : '点赞' }}</span>
           </button>
           <button type="button" class="toolbar__item" @click="showComment = true">
-            <van-badge :content="commentBadge" :show-zero="false" class="toolbar__badge">
-              <van-icon name="comment-o"/>
-            </van-badge>
+            <van-icon name="comment-o"/>
             <span>评论</span>
           </button>
           <!-- 稍后再看：与作品详情页同一条链路，加入后可在 /watchLater 列表找到 -->
@@ -950,8 +956,6 @@ const paywallNotice = computed(() => {
 })
 
 // ------------------------------ 播放台转化位派生状态 ------------------------------
-/** 评论角标：原始计数交给 van-badge 做 99+ 截断 */
-const commentBadge = computed(() => Number(media.value.commentCount || 0))
 
 /** 实时在听人数：进入详情与播放中定时上报心跳，后端按 TTL 计数，离开后自然过期 */
 const listenerCount = ref(0)
@@ -2406,11 +2410,6 @@ onBeforeUnmount(() => {
     &.active {
       color: #ee5b3f;
     }
-  }
-
-  /* 评论角标：包在图标外，角标贴右上角，不挤压文字 */
-  &__badge {
-    display: inline-flex;
   }
 }
 

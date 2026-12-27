@@ -279,7 +279,7 @@
 import Loading from "@/components/common/Loading.vue";
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {useRoute, useRouter} from "vue-router";
-import {Pages} from "@/router/pages.ts";
+import {backToAlbumForm} from "@/utils/album_form_nav.ts";
 import {computed, onMounted, ref} from "vue";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {storeToRefs} from "pinia";
@@ -770,7 +770,8 @@ const confirm = () => {
     } as AlbumAlbumAttributeValueCreator;
     attrWithVals.value.push(attrVal);
   }
-  router.push({name: Pages.albumCreate,});
+  // 退回原来那条表单记录，不要 push 新的 albumCreate（否则返回会再退回本页）
+  backToAlbumForm(router);
 }
 </script>
 
@@ -790,7 +791,9 @@ const confirm = () => {
   right: 0;
   bottom: 0;
   // 与创建专辑页保持同一套浅色底：浅蓝白渐变 + 顶部淡蓝光晕
-  padding: 0 0.6rem 4.6rem;
+  // fixed 全屏容器不吃 #app 的 padding-top（--st-top），必须自己让出状态栏：
+  // 否则顶栏会滑到系统状态栏底下，返回箭头点不到（截图反馈"找不到返回"）
+  padding: var(--st-top, 0px) 0.6rem 4.6rem;
   background-color: #f5f8fc;
   background-image:
           radial-gradient(120% 42% at 50% -6%, rgba(49, 144, 232, 0.16) 0%, rgba(49, 144, 232, 0) 72%),

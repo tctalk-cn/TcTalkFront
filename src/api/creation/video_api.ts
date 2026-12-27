@@ -13,7 +13,10 @@ import {MediaSummary} from "@/models/media_summary.ts";
 export async function useUploadVideo(formData: FormData, onProgress?: (percent: number) => void) {
     return await http.upload<{
         data: {
-            videoUrl: string,
+            /** 对象路径（桶名/object key，不含域名）：只用于回传给发布/草稿接口入库，不能当播放地址 */
+            objectKey: string,
+            /** 受鉴权的播放地址（本站代理 + 短时效票据），播放一律用它 */
+            playUrl?: string,
             height: number,
             width: number,
             sizeInBytes: number,

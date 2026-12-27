@@ -31,7 +31,12 @@ export interface BgmFilters {
 
 /** 合成后的成片信息 */
 export interface BgmMixResult {
-    videoUrl: string;
+    /** 对象路径（桶名/object key，不含域名）：只用于回传给发布/草稿接口入库 */
+    objectKey: string;
+    /** 受鉴权的代理播放地址：试听/预览一律用它 */
+    playUrl: string;
+    /** 历史字段，后端已不再下发（桶已私有），不要再用 */
+    videoUrl?: string;
     durationInSec: number;
     sizeInBytes: number;
     width: number;
@@ -47,7 +52,7 @@ export interface BgmMixResult {
 
 /**
  * 后端统一返回 {code, message, data}，http 封装把整包透传上来，
- * 这里统一拆信封并校验成片地址，避免调用方拿到整包去取 videoUrl 恒为 undefined
+ * 这里统一拆信封并校验成片地址，避免调用方拿到整包去取 objectKey 恒为 undefined
  *
  * @param res      原始响应
  * @param fallback 没有成片地址时的兜底错误文案
@@ -57,7 +62,7 @@ const pickMix = (
     fallback: string,
 ): BgmMixResult => {
     const data = res?.data;
-    if (!data || !data.videoUrl) {
+    if (!data || !data.objectKey) {
         throw new Error(res?.message || fallback);
     }
     return data;

@@ -61,7 +61,7 @@
 import HeaderTop from "@/components/layout/header/HeaderTop.vue";
 import {useRouter} from "vue-router";
 import {storeToRefs} from "pinia";
-import {Pages} from "@/router/pages.ts";
+import {backToAlbumForm} from "@/utils/album_form_nav.ts";
 import {computed} from "vue";
 import {useAlbumStore} from "@/stores/album_store.ts";
 import {DESCRIPTION_FONTS, getDescriptionFontFamily} from "@/constants/description_fonts.ts";
@@ -100,7 +100,8 @@ const quickHeadings = [
 
 const confirm = () => {
   draftAlbumInfo.value.description = (draftAlbumInfo.value.description || "").trim();
-  router.push({name: Pages.albumCreate,});
+  // 退回原来那条表单记录，不要 push 新的 albumCreate（否则返回会再退回本页）
+  backToAlbumForm(router);
 };
 
 // 追加小标题：末尾已有内容时换行，避免出现空行堆积
@@ -133,7 +134,10 @@ const insertAllHeadings = () => {
   z-index: 9999;
   display: flex;
   flex-direction: column;
-  padding: 0 0 0;
+  // 这些子页是 position: fixed 铺满屏幕的，不吃 #app 的 padding-top（--st-top），
+  // 必须自己让出状态栏：否则整条顶栏（返回 + 确认）会滑到系统状态栏底下被 #status-scrim 盖住，
+  // 用户既看不到返回也看不到确认，等于卡死在这一页。
+  padding: var(--st-top, 0px) 0 0;
   background-color: #f5f8fc;
   background-image:
           radial-gradient(120% 42% at 50% -6%, rgba(49, 144, 232, 0.16) 0%, rgba(49, 144, 232, 0) 72%),
