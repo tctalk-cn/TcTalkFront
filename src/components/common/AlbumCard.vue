@@ -2,7 +2,7 @@
   <div ref="root" class="album-card">
     <div class="album-card__header">
       <router-link class="album-card__cover"
-                   :to="{ path: '/album/albumDetail', query: { albumId: album.albumId,albumCreatorMemberId:album.creatorMemberId } }"
+                   :to="{ path: '/album/albumDetail', query: { albumId: album.albumId,albumCreatorMemberId:album.creatorMemberId, promoId: album.promoId } }"
                    @click="navigateToDetail">
         <van-image
             :src="album.coverUrl"
@@ -88,29 +88,47 @@ onMounted(() => {
     stopExposure = observeExposure(
         root.value,
         String(props.album.albumId),
-        props.scene || "home",
-        props.position || 1,
+        // 后端已经按区块标好 scene/position（如 home_city 的第 3 位），优先用它，
+        // 否则同一张卡片在不同区块会被统一记成 "home"，商业报表就分不清哪块真的带来付费
+        props.scene || props.album.scene || "home",
+        props.position || props.album.position || 1,
         props.keyword,
         props.album.creatorMemberId,
+        commerceOf(props.album),
     );
   }
 });
 onBeforeUnmount(() => stopExposure?.());
 
+/** 卡片上的商业维度：推广投放 ID、付费钩子、价格（分）。免费内容这些字段都为空 */
+const commerceOf = (album: AlbumForRecallResp) => ({
+  promoId: album.promoId,
+  // hookType 由后端下发，NONE 表示免费内容——免费内容不参与转化归因，直接不传
+  hookType: album.hookType && album.hookType !== "NONE" ? album.hookType : undefined,
+  priceCents: album.priceCents,
+});
+
 const reportClick = () => trackClick({
   event: "MEMBER_CLICK_EVENT",
   albumId: String(props.album.albumId),
   creatorMemberId: props.album.creatorMemberId,
-  scene: props.scene || "home",
-  position: props.position || 1,
+  scene: props.scene || props.album.scene || "home",
+  position: props.position || props.album.position || 1,
   keyword: props.keyword,
+  ...commerceOf(props.album),
 });
 
 const navigateToDetail = () => {
   reportClick();
   router.push({
     path: '/album/albumDetail',
-    query: {albumId: props.album.albumId, albumCreatorMemberId: props.album.creatorMemberId}
+    // promoId 必须跟着跳转带进详情页：详情页的付费墙曝光要归到这次投放，
+    // 否则"投了 1000 次曝光带来多少付费墙 PV"就断在半路
+    query: {
+      albumId: props.album.albumId,
+      albumCreatorMemberId: props.album.creatorMemberId,
+      promoId: props.album.promoId,
+    }
   })
 }
 const play = () => {

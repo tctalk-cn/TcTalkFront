@@ -71,6 +71,13 @@ export interface AlbumAccess {
     entitledReason?: string | null;
     /** 未解锁时是否值得引导购买或开通 */
     payable: boolean;
+    /**
+     * 付费钩子类型：FREE_FIRST_N / TRIAL_SECONDS / VIP / NONE。
+     * 后端统一口径下发，前端只透传给埋点，不自行按试听配置推导。
+     */
+    hookType?: string;
+    /** 单张购买价格（分）。埋点与商业指标统一用分 */
+    priceCents?: number;
 }
 
 /**
@@ -98,6 +105,10 @@ export interface AlbumPlayAuth {
      * false 表示不是"要付费"而是内容本身不可播（专辑已删除、转码未完成等），前端不应引导开通。
      */
     payable?: boolean;
+    /** 付费钩子类型：FREE_FIRST_N / TRIAL_SECONDS / VIP / NONE，与详情页同一口径 */
+    hookType?: string;
+    /** 单张购买价格（分）。埋点统一用分，避免元/分混用 */
+    priceCents?: number;
 }
 
 /**

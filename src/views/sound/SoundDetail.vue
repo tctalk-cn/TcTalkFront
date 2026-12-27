@@ -231,6 +231,10 @@
         :fee-type="playAuth?.feeType || 'VIP'"
         :price="Number(playAuth?.price || 0)"
         :reason="playAuth?.reason"
+        scene="player_trial_end"
+        :promo-id="String(route.query.promoId || '')"
+        :hook-type="playAuth?.hookType"
+        :price-cents="playAuth?.priceCents"
         @purchased="onAlbumPurchased"
     />
   </div>

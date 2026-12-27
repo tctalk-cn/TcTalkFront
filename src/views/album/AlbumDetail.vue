@@ -200,6 +200,10 @@
         :creator-member-id="albumInfo.creatorMemberId"
         :episode-label="albumAccess?.trialHint ? '整张专辑 · ' + albumAccess.trialHint : '整张专辑'"
         reason="购买后长期可听，会员期内无需重复购买"
+        scene="album_detail"
+        :promo-id="promoId"
+        :hook-type="albumAccess?.hookType"
+        :price-cents="albumAccess?.priceCents"
         @purchased="onPurchased"
     />
 
@@ -383,6 +387,11 @@ const loadCreatorTag = async (memberId?: number | string) => {
  */
 const albumId = computed(() => String(route.query.albumId ?? ''));
 const albumCreatorMemberId = computed(() => String(route.query.albumCreatorMemberId ?? ''));
+/**
+ * 付费推广投放 ID：卡片点击时会挂到 query 上带进来（同页面自跳不重新拉接口也能拿到）。
+ * 只用于付费墙埋点归因，页面逻辑不依赖它；为空表示这条内容不是付费投放来的。
+ */
+const promoId = computed(() => String(route.query.promoId ?? ''));
 const shareOptions = [
   [
     {name: '微信', icon: 'wechat'},

@@ -64,13 +64,14 @@
 </template>
 
 <script setup lang="ts">
-import {computed, ref} from 'vue'
+import {computed, ref, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import {closeToast, showLoadingToast, showToast} from 'vant'
 import {Pages} from '@/router/pages.ts'
 import {useAlbumSku, useCreateAlbumOrder} from '@/api/order/order_api.ts'
 import {usePayStore} from '@/stores/pay_store.ts'
 import {openCashier, watchPaymentReturn} from '@/utils/pay.ts'
+import {trackPayWall} from '@/utils/behavior_tracking.ts'
 
 const props = withDefaults(defineProps<{
   show: boolean
@@ -91,6 +92,14 @@ const props = withDefaults(defineProps<{
   /** 是否已经接入购买下单能力 */
   buyable?: boolean
   buyHint?: string
+  /** 付费推广投放记录 ID，来自召回结果；用于把这次付费墙曝光归到具体投放 */
+  promoId?: string | number
+  /** 付费钩子类型：FREE_FIRST_N / TRIAL_SECONDS / VIP / NONE，由后端下发，前端只透传 */
+  hookType?: string
+  /** 专辑价格（分）。埋点统一用分 */
+  priceCents?: number
+  /** 付费墙触发场景：album_detail / player_trial_end 等，用于分场景算转化率 */
+  scene?: string
 }>(), {
   albumName: '',
   coverUrl: '',
@@ -102,6 +111,10 @@ const props = withDefaults(defineProps<{
   creatorMemberId: '',
   buyable: true,
   buyHint: '购买通道筹备中',
+  promoId: '',
+  hookType: '',
+  priceCents: 0,
+  scene: 'album_detail',
 })
 
 const emit = defineEmits<{
@@ -130,6 +143,26 @@ const goVip = () => {
   emit('update:show', false)
   router.push({name: Pages.homeMember})
 }
+
+/**
+ * 付费墙展示即上报一次（同一会话内同专辑去重）。
+ *
+ * <p>这是商业指标的分母：只有「点击」没有「付费墙 PV」，算出来的是点击后转化率，
+ * 会系统性高估免费爆款；把 PV 记在弹层真正可见的时刻（而不是点击购买时），
+ * 才能回答「多少人在付费墙前犹豫后走了」——这个流失才是排版/钩子优化要打的点。</p>
+ */
+watch(() => props.show, (visible) => {
+  if (!visible) return
+  trackPayWall({
+    albumId: props.albumId,
+    creatorMemberId: props.creatorMemberId,
+    // 价格为 0 的挂账专辑不参与定价分析，避免把「还没配价」当成「0 元转化」
+    promoId: props.promoId || undefined,
+    hookType: props.hookType || undefined,
+    priceCents: Number(props.priceCents || 0) || undefined,
+    scene: props.scene,
+  })
+}, {immediate: true})
 
 // 单独购买：下单 → 生成支付单 → 支付，成功后通知父页面刷新鉴权
 const onBuy = async () => {

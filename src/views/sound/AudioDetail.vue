@@ -536,6 +536,10 @@
         :price="paywallPrice"
         :reason="paywallReason"
         :episode-label="episodeIndexLabel"
+        scene="player_trial_end"
+        :promo-id="String(route.query.promoId || '')"
+        :hook-type="playAuth?.hookType"
+        :price-cents="playAuth?.priceCents"
         @purchased="onAlbumPurchased"
     />
 

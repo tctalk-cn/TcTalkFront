@@ -142,6 +142,50 @@ export function trackDislike(payload: {
   })).catch(() => undefined);
 }
 
+/**
+ * 付费墙曝光上报。
+ *
+ * <p>为什么单独一个函数：付费墙 PV 是商业指标的分母——「每千次付费墙曝光带来多少元」
+ * 才是能指导排版/钩子策略的数；只有点击没有付费墙曝光，算出来的是「点击后转化率」，
+ * 会系统性高估免费爆款的价值。</p>
+ *
+ * <p>去重口径：同一次页面停留内同专辑只报一次（sessionStorage + albumId），
+ * 避免用户反复开关弹层把 payWallPv 刷成假的。</p>
+ */
+export function trackPayWall(payload: {
+  albumId: string | number;
+  creatorMemberId?: string | number;
+  promoId?: string | number;
+  hookType?: string;
+  priceCents?: number;
+  scene?: string;
+  position?: number;
+  keyword?: string;
+}) {
+  const albumId = String(payload.albumId ?? "");
+  if (!albumId) return;
+  const dedupeKey = `paywall_reported_${albumId}`;
+  try {
+    if (sessionStorage.getItem(dedupeKey)) return;
+    sessionStorage.setItem(dedupeKey, "1");
+  } catch {
+    // 隐私模式下 sessionStorage 不可用：宁愿多报一条，也不要漏掉整个分母
+  }
+  // 后端校验：非曝光/点击类事件必须带 creatorMemberId，缺了会被判「行为参数不完整」丢弃
+  if (!payload.creatorMemberId) return;
+  void reportMemberBehavior(enrich({
+    event: "MEMBER_PAY_WALL_EVENT",
+    albumId,
+    creatorMemberId: String(payload.creatorMemberId),
+    promoId: payload.promoId,
+    hookType: payload.hookType,
+    priceCents: payload.priceCents,
+    scene: payload.scene || "album_detail",
+    position: payload.position,
+    keyword: payload.keyword,
+  })).catch(() => undefined);
+}
+
 /** 元素进入视口一次后上报曝光，并返回清理函数。 */export function observeExposure(
     element: HTMLElement,
     albumId: string,
@@ -149,6 +193,8 @@ export function trackDislike(payload: {
     position: number,
     keyword?: string,
     creatorMemberId?: string,
+    /** 商业维度：推广投放 ID / 付费钩子 / 价格（分）。列表卡片逐条透传，不传就只是普通曝光 */
+    commerce?: { promoId?: string | number; hookType?: string; priceCents?: number },
 ) {
   if (!albumId || typeof IntersectionObserver === "undefined") return () => undefined;
   let stopped = false;
@@ -163,6 +209,9 @@ export function trackDislike(payload: {
       scene,
       position,
       keyword,
+      promoId: commerce?.promoId,
+      hookType: commerce?.hookType,
+      priceCents: commerce?.priceCents,
     });
   }, {threshold: 0.35});
   observer.observe(element);

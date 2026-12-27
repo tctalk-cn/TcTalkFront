@@ -838,6 +838,33 @@ export class AlbumForRecallResp {
     /** 是否完结（true=已完结，false/空=连载中）；后端未透出时为 undefined，卡片不展示完结角标 */
     finished?: boolean;
 
+    /**
+     * 付费推广投放记录 ID（crms_promotion_record.id）。
+     * 只有付费投放位上的专辑有值，是推广结算与转化归因的唯一凭据。
+     */
+    promoId?: string;
+
+    /**
+     * 付费钩子类型：FREE_FIRST_N / TRIAL_SECONDS / VIP / NONE。
+     * 后端下发，前端只透传上报，不自行推导。
+     */
+    hookType?: string;
+
+    /** 专辑价格（分）。埋点与商业指标统一用分，避免元/分混用 */
+    priceCents?: number;
+
+    /** 这条结果命中的召回场景（home_personal/home_city/search 等），埋点直接透传 */
+    scene?: string;
+
+    /** 该结果在本次列表中的位置，从 1 开始 */
+    position?: number;
+
+    /** 排序时的预估点击率，仅调试与效果核对用，不参与前端展示 */
+    pctr?: number;
+
+    /** 排序时的预估付费转化率，仅调试与效果核对用，不参与前端展示 */
+    pcvr?: number;
+
 }
 
 
