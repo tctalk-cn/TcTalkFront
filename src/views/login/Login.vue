@@ -6,11 +6,12 @@
 
     <div class="login-shell">
       <header class="brand">
+        <!-- 图标本身已经是"浅奶油底 + 橙色辰听字标"，所以直接整枚展示，
+             不再套橙色渐变底块；下面也不再重复写品名，只留 slogan -->
         <div class="brand-logo">
-          <van-icon name="volume-o"/>
+          <img class="brand-mark" :src="brandIcon" alt="辰听"/>
         </div>
-        <h1 class="brand-title">TcTalk</h1>
-        <p class="brand-sub">听见更好的内容</p>
+        <p class="brand-sub">听，也是一种读</p>
       </header>
 
       <section class="login-card">
@@ -302,6 +303,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref} from "vue
 import {useRoute, useRouter} from "vue-router";
 import {showToast} from "vant";
 import {Pages} from "@/router/pages.ts";
+import brandIcon from "@/assets/brand/brand-icon.png";
 import {useProfileStore} from "@/stores/member_store.ts";
 import {useCaptcha, useLogin} from "@/api/login/login_api.ts";
 import {useEmailRegister, useSendEmailCode} from "@/api/login/email_api.ts";
@@ -812,14 +814,21 @@ onBeforeUnmount(() => {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 54px;
-    height: 54px;
-    margin-bottom: 10px;
-    color: #fff;
-    font-size: 26px;
-    background: linear-gradient(135deg, #ff7a45 0%, #d9432c 100%);
-    border-radius: 17px;
-    box-shadow: 0 10px 24px rgba(217, 67, 44, 0.22);
+    width: 68px;
+    height: 68px;
+    margin-bottom: 12px;
+    /* 图标自带浅奶油底，外层不再叠橙色渐变，避免"重色块" */
+    background: transparent;
+    border-radius: 20px;
+    box-shadow: 0 10px 22px rgba(213, 106, 74, 0.16);
+    overflow: hidden;
+
+    // 整枚图标入图（浅底 + 橙字），必须铺满容器，否则 img 会按原始尺寸撑爆圆角块
+    .brand-mark {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
   }
 
   .brand-title {
@@ -831,8 +840,8 @@ onBeforeUnmount(() => {
   }
 
   .brand-sub {
-    margin: 5px 0 0;
-    font-size: 12px;
+    margin: 2px 0 0;
+    font-size: 13px;
     color: #9aa0aa;
     letter-spacing: 0.5px;
   }

@@ -106,8 +106,10 @@
           </div>
           <div v-if="showRenew(p.memberPlan)" class="plan__renew">续费价 ￥{{ p.memberPlan.renewPrice }}</div>
           <div v-if="p.memberPlan.promotionLabelDesc && !isOwnedCategory" class="plan__promo">{{ p.memberPlan.promotionLabelDesc }}</div>
-          <!-- 限时折扣倒计时：活动价必须有"什么时候结束"的明确时间感，否则用户不会现在下单 -->
-          <div v-if="promoCountdown(p)" class="plan__countdown">
+          <!-- 限时折扣倒计时：活动价必须有"什么时候结束"的明确时间感，否则用户不会现在下单。
+               但已开通该类型时不显示：页面顶部已经写明"已开通·无须重复购买"，再挂一个
+               "剩 4 天恢复原价"的倒计时，等于对着已经付过钱的人催单，只会让人怀疑价格 -->
+          <div v-if="promoCountdown(p) && !isOwnedCategory" class="plan__countdown">
             <span class="plan__countdown-tag">限时</span>
             <span class="plan__countdown-time">{{ promoCountdown(p) }}</span>
             <span class="plan__countdown-suffix">后恢复 ￥{{ p.memberPlan.originalPrice }}</span>
@@ -692,7 +694,9 @@ const stopCountdownTicker = () => {
  * 按最新方案列表决定是否跑计时器：有进行中的活动才跑，没有就停掉，避免空转的 setInterval。
  */
 const syncPromoTicker = () => {
-  hasPromoWindow.value = plans.value.some((p) => !!promoCountdown(p));
+  // 已开通该类型时卡片不展示倒计时（页面顶部已声明"无须重复购买"），也就没必要每秒 tick：
+  // 这里跟着一起关掉，避免一个看不见的 setInterval 长期空转
+  hasPromoWindow.value = !isOwnedCategory.value && plans.value.some((p) => !!promoCountdown(p));
   if (hasPromoWindow.value) {
     nowTick.value = Date.now();
     startCountdownTicker();
@@ -700,6 +704,9 @@ const syncPromoTicker = () => {
     stopCountdownTicker();
   }
 };
+
+// 订阅数据比方案晚到时，isOwnedCategory 由 false 变 true，要重算一次计时器开关
+watch(isOwnedCategory, () => syncPromoTicker());
 
 /**
  * 某个方案用最优券后的实付金额。

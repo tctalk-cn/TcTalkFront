@@ -1,6 +1,7 @@
 import axios, {type AxiosRequestConfig} from "axios";
 import qs from "qs";
 import {redirectToLogin} from "@/utils/auth";
+import logger from "@/utils/logger";
 
 axios.defaults.timeout = 20 * 1000;
 axios.defaults.maxBodyLength = 5 * 1024 * 1024;
@@ -46,6 +47,8 @@ axios.interceptors.request.use(
             ...config.params,
             t: Date.now(),
         }
+        // 记下发起时间，响应侧算耗时用（挂在 config 上，不污染请求参数）
+        config.__startedAt = Date.now();
 
         return config;
     },
@@ -76,9 +79,23 @@ const handleAuthFailure = (error: any) => {
 // 添加响应拦截器
 axios.interceptors.response.use(
     (response) => {
+        const cfg: any = response.config || {};
+        const cost = cfg.__startedAt ? Date.now() - cfg.__startedAt : 0;
+        // 超过 3s 单独记一笔：弱网/后端慢是用户体感最差的一类问题，日志里要能一眼看到
+        if (cost > 3000) {
+            logger.warn('http', `慢接口 ${cost}ms ${cfg.method?.toUpperCase()} ${cfg.url}`, {status: response.status});
+        }
         return response;
     },
     function (error) {
+        const cfg: any = error?.config || {};
+        const cost = cfg.__startedAt ? Date.now() - cfg.__startedAt : 0;
+        // 401 交给 handleAuthFailure 走登录跳转，这里只记 warn，避免过期 token 把错误日志刷满
+        logger.warn('http', `请求失败 ${cfg.method?.toUpperCase()} ${cfg.url} ${cost}ms`, {
+            status: error?.response?.status,
+            code: error?.response?.data?.code,
+            message: error?.response?.data?.message,
+        });
         handleAuthFailure(error);
         return Promise.reject(error);
     }

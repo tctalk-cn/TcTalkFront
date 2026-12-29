@@ -1,7 +1,9 @@
 {
   "name": "tctalkfront",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.0.0",
+  "description": "辰听 - 有声书 / 音乐 / 评书 / 短剧 内容平台（内部工程代号 TcTalk）",
+  "name-cn": "辰听",
   "type": "module",
   "scripts": {
     "dev": "vite",

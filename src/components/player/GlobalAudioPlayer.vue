@@ -19,7 +19,7 @@
 
       <div class="player-meta">
         <h2>{{ player.track?.title }}</h2>
-        <p>{{ player.track?.creator || ' TcTalk 听书' }}</p>
+        <p>{{ player.track?.creator || '辰听' }}</p>
       </div>
 
       <div class="player-progress">

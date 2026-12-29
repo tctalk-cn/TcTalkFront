@@ -13,6 +13,7 @@ import {createPinia} from 'pinia';
 import piniaPersistedstate from 'pinia-plugin-persistedstate'
 // 个性装扮：启动即把主题皮肤写成 :root 的 CSS 变量，避免首屏先闪一下默认品牌色
 import {useDressStore} from '@/stores/dress_store.ts';
+import logger from '@/utils/logger';
 
 import ElementPlus from 'element-plus';
 
@@ -64,6 +65,8 @@ import "vant/es/toast/style";
 import locale from 'element-plus/es/locale/lang/zh-cn';
 
 const app = createApp(App);
+// 未捕获异常统一进 logger：白屏/崩溃必须留下证据，dev 看控制台，线上靠 dump() 导出
+logger.installGlobalHandlers(app);
 // element-plus
 app.use(ElementPlus, {locale});
 // 全局注册所有图标组件

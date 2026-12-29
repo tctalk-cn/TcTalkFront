@@ -15,7 +15,7 @@
       <template v-else-if="status === 'success'">
         <van-icon name="passed" class="callback-icon ok"/>
         <p class="callback-title">登录成功</p>
-        <p class="callback-sub">正在进入 {{ nickname || "TcTalk" }}</p>
+        <p class="callback-sub">正在进入 {{ nickname || "辰听" }}</p>
       </template>
 
       <!-- 失败：给出原因和明确出口 -->
