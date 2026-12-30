@@ -454,7 +454,7 @@
               type="button"
               class="tip__amount"
               :class="{'is-active': tipAmount === amount}"
-              @click="tipAmount = amount"
+              @click="selectTipAmount(amount)"
           >
             {{ amount }}元
           </button>
@@ -608,7 +608,7 @@ import {useLearnStore} from '@/stores/learn_store.ts'
 import {useAudioPlayerStore} from '@/stores/audio_player_store.ts'
 import {usePayStore} from '@/stores/pay_store.ts'
 import {useSubmitVote, useVoteStat, type MediaVoteStat, type VoteOptionStat} from '@/api/creation/vote_api.ts'
-import {useCreateRewardOrder, useRewardRecords, type RewardRecord} from '@/api/order/reward_api.ts'
+import {newRewardRequestId, useCreateRewardOrder, useRewardRecords, type RewardRecord} from '@/api/order/reward_api.ts'
 import {useAddWatchLater, useRemoveWatchLater, useWatchLaterCheck, watchLaterConsumedIds} from '@/api/member/watch_later_api.ts'
 import {useProfileStore} from '@/stores/member_store.ts'
 
@@ -801,6 +801,11 @@ const voteTodayCount = ref(0)
 const voting = ref(false)
 const tipAmounts = [1, 5, 10, 20, 50]
 const tipAmount = ref(5)
+/**
+ * 打赏下单幂等键：同一次「点击打赏」的重复提交（双击、弱网重发、支付前重试）必须复用同一个，
+ * 后端才能把重复请求收敛到同一笔订单；而换档位/重开弹层就是另一笔意图，必须换新的键。
+ */
+const tipRequestId = ref(newRewardRequestId())
 const tipping = ref(false)
 const showVote = ref(false)
 const showTip = ref(false)
@@ -1699,7 +1704,20 @@ const openVote = () => {
 }
 
 const openTip = () => {
+  // 每次打开弹层都是一次新的打赏意图，换新幂等键，避免复用上一笔的 requestId 被后端按"金额不一致"拒绝
+  tipRequestId.value = newRewardRequestId()
   showTip.value = true
+}
+
+/**
+ * 选档位：金额变了就是另一笔打赏，幂等键必须跟着换。
+ */
+const selectTipAmount = (amount: number) => {
+  if (tipAmount.value === amount) {
+    return
+  }
+  tipAmount.value = amount
+  tipRequestId.value = newRewardRequestId()
 }
 
 /**
@@ -1726,6 +1744,8 @@ const sendTip = async () => {
       mediaId: mediaId.value || undefined,
       amount: tipAmount.value,
       orderSource: 'DIRECT',
+      // 幂等键随"点击"走：双击/重试只会拿回同一笔订单，不会堆出多笔待支付单
+      requestId: tipRequestId.value,
     })
     if (String(orderRes?.code) !== '200' || !orderRes?.data?.id) {
       closeToast()

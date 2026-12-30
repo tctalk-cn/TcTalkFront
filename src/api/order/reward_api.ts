@@ -13,10 +13,31 @@ export interface CreateRewardOrderParams {
     albumName?: string;
     /** 声音ID，可空 */
     mediaId?: string | number;
-    /** 打赏金额（元），后端限制 1~500 */
+    /** 打赏金额（元），后端只接受档位白名单（默认 1/5/10/20/50） */
     amount: number;
     /** 下单来源 */
     orderSource?: string;
+    /**
+     * 幂等键：一次「用户点击打赏」生成一个，重试/弱网重发必须沿用同一个。
+     *
+     * 服务端按 会员ID + requestId 做 Redis 原子占位，命中时直接返回首次生成的订单，
+     * 所以重复提交不会产生第二笔待支付单。换档位/换作品时要重新生成，
+     * 否则后端会因为「同一 requestId 对应不同打赏」而拒绝。
+     */
+    requestId?: string;
+}
+
+/**
+ * 生成打赏下单的幂等键（UUID，兼容无 crypto.randomUUID 的旧 WebView）。
+ *
+ * 后端只接受 8~64 位字母数字与 `-_`，UUID 正好符合。
+ */
+export function newRewardRequestId(): string {
+    const cryptoObj = globalThis.crypto as Crypto | undefined
+    if (cryptoObj && typeof cryptoObj.randomUUID === 'function') {
+        return cryptoObj.randomUUID()
+    }
+    return `rw${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
 }
 
 /**

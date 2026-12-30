@@ -105,7 +105,7 @@ export class CsMessage {
     senderName?: string;
     senderAvatar?: string;
     /**
-     * TEXT / IMAGE / ORDER / SYSTEM
+     * TEXT / IMAGE / ORDER / ALBUM / REFUND / SYSTEM
      */
     msgType: string;
     content: string;
@@ -350,4 +350,35 @@ export interface CsAlbumCardExt {
      * 最近更新时间
      */
     updateTime?: string;
+}
+
+/**
+ * 退款卡片消息扩展信息，msgType=REFUND 时写入 extJson。
+ * 政策评估为可自助退款后由客服系统下发，退款申请由会员在卡片上自行点击提交，AI 不代客提交。
+ */
+export interface CsRefundCardExt {
+    /**
+     * 订单号，回查订单与提交申请都以它为准
+     */
+    orderNo?: string;
+
+    /**
+     * 订单类型文案（会员/打赏/电子书等）
+     */
+    orderTypeText?: string;
+
+    /**
+     * 商品/作品名，取不到留空
+     */
+    productName?: string;
+
+    /**
+     * 可退金额（元，两位小数字符串）
+     */
+    refundableAmount?: string;
+
+    /**
+     * 政策编码：FAST_REFUND / CONFIRM_REQUIRED，前端据此区分按钮文案
+     */
+    policyCode?: string;
 }

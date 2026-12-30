@@ -186,6 +186,13 @@
                 :content="message.content"
                 :ext-json="message.extJson"
             />
+            <!-- 退款卡片消息：政策评估为可自助退款后下发，申请由会员在卡片上自行提交 -->
+            <CustomerRefundCard
+                v-else-if="message.msgType === 'REFUND'"
+                :content="message.content"
+                :ext-json="message.extJson"
+                @apply="onRefundCardApply"
+            />
             <!-- 图片消息：用户上传的订单截图/实物照片由客服回传，点击可看大图 -->
             <van-image
                 v-else-if="message.msgType === 'IMAGE'"
@@ -375,6 +382,14 @@
         teleport="body"
         @select="onSelectImageSource"
     />
+
+    <!-- 退款申请弹窗：退款卡片点击后复用既有售后表单，由会员本人提交，AI 不代客申请 -->
+    <RefundApplyPopup
+        v-model:show="refundPopupVisible"
+        :order="refundOrder"
+        :submit-loading="refundLoading"
+        @submit="handleRefundSubmit"
+    />
   </van-popup>
 </template>
 
@@ -400,6 +415,12 @@ import { CustomerWsClient, type CustomerWsStatus } from '@/utils/customer_ws.ts'
 import CustomerOrderCard from '@/views/order/components/CustomerOrderCard.vue'
 import CustomerAlbumCard from '@/views/order/components/CustomerAlbumCard.vue'
 import CustomerEvalCard from '@/views/order/components/CustomerEvalCard.vue'
+import CustomerRefundCard from '@/views/order/components/CustomerRefundCard.vue'
+import RefundApplyPopup from '@/views/order/components/RefundApplyPopup.vue'
+import { useOrderStore } from '@/stores/order_store.ts'
+import type { OrderDTO } from '@/models/order.ts'
+import type { ApplyRefundParams } from '@/models/refund.ts'
+import type { CsRefundCardExt } from '@/models/customer.ts'
 
 const props = defineProps<{
   show: boolean
@@ -425,6 +446,66 @@ const emit = defineEmits<{
 }>()
 
 const profileStore = useProfileStore()
+const orderStore = useOrderStore()
+
+// ================== 退款卡片 -> 售后申请弹窗 ==================
+const refundPopupVisible = ref(false)
+const refundLoading = ref(false)
+const refundOrder = ref<OrderDTO | null>(null)
+
+/**
+ * 退款卡片点击：用卡片 ext 与会话上下文组装一笔订单对象，复用既有售后弹窗。
+ * 订单ID 优先用会话锚定订单（props.orderId）；卡片只带订单号，orderId 由进线上下文提供。
+ */
+function onRefundCardApply(ext: CsRefundCardExt) {
+  const orderNo = ext.orderNo || props.orderNo || session.value?.orderNo || ''
+  const orderId = props.orderId || session.value?.orderId || ''
+  refundOrder.value = {
+    id: orderId,
+    orderNo,
+    orderType: props.orderType || session.value?.orderType || '',
+    productName: ext.productName || props.productName || session.value?.productName || '',
+    amountPaid: ext.refundableAmount || props.payAmount || '',
+    amountTotal: ext.refundableAmount || props.payAmount || '',
+    orderImgUrl: props.productImgUrl || '',
+    items: [],
+  } as OrderDTO
+  refundPopupVisible.value = true
+}
+
+/** 提交退款申请：与订单列表/详情同一套 store 接口，成功后由平台审核，不承诺到账时间 */
+async function handleRefundSubmit(payload: ApplyRefundParams) {
+  if (!refundOrder.value) {
+    return
+  }
+  const orderNo = refundOrder.value.orderNo
+  if (!refundOrder.value.id || !orderNo) {
+    showToast('订单信息不完整，请返回订单详情后再申请退款')
+    refundPopupVisible.value = false
+    return
+  }
+  const isReward = refundOrder.value.orderType === 'CONTENT_REWARD'
+  const isVip = ['VIP', 'MEMBERSHIP_OPEN', 'MEMBERSHIP_RENEW']
+      .includes(String(refundOrder.value.orderType || '').toUpperCase())
+  refundLoading.value = true
+  try {
+    const res = await orderStore.applyRefund(refundOrder.value.id, orderNo, payload)
+    if (!res?.code || String(res.code) !== '200') {
+      showToast(res?.message || (isReward ? '申诉提交失败' : '退款申请提交失败'))
+      return
+    }
+    showToast(isReward
+        ? '申诉已提交，平台将在 1-3 个工作日内审核'
+        : isVip
+            ? '退款申请已提交，平台客服审核通过后会员权益立即失效'
+            : '退款申请已提交，平台客服处理中')
+    refundPopupVisible.value = false
+  } catch (e: any) {
+    showToast(e?.message || '提交失败，请稍后重试')
+  } finally {
+    refundLoading.value = false
+  }
+}
 
 const detail = ref<CustomerSessionDetail | null>(null)
 const session = ref<CsSession | null>(null)
@@ -1830,7 +1911,7 @@ function isLongMessage(message: CsMessage) {
   if (message.senderType !== 'AGENT') {
     return false
   }
-  if (message.msgType === 'IMAGE' || message.msgType === 'ALBUM' || message.msgType === 'ORDER') {
+  if (message.msgType === 'IMAGE' || message.msgType === 'ALBUM' || message.msgType === 'ORDER' || message.msgType === 'REFUND') {
     return false
   }
   return plainText(message).length > FOLD_TEXT_LENGTH
