@@ -58,10 +58,11 @@ print("mark bbox", bbox)
 mark = mark.crop(bbox)
 mw, mh = mark.size
 
+FOREGROUND_RATIO = 0.54   # 内容占 foreground 画布的比例（实测压到 0.40 只让桌面外圈换成别的色调，并没消掉，所以回到 0.54）
+
 for d, canvas in FG.items():
-    # 现在是上下构图（耳在上、字在下），近似方形，按最长边取 60% 即可，
-    # 四周仍有留白；横向字标那种"按宽度取 72%"的特例不再需要
-    t = int(canvas * 0.54)
+    # 上下构图（耳在上、字在下），按最长边取比例
+    t = int(canvas * FOREGROUND_RATIO)
     sc = t / max(mw, mh)
     nm = mark.resize((max(1, round(mw * sc)), max(1, round(mh * sc))), Image.LANCZOS)
     out = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 0))

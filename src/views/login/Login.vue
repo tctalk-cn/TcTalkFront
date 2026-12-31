@@ -6,10 +6,10 @@
 
     <div class="login-shell">
       <header class="brand">
-        <!-- 图标本身已经是"浅奶油底 + 橙色辰听字标"，所以直接整枚展示，
+        <!-- 图标本身已经是"浅奶油底 + 橙色翻书声字标"，所以直接整枚展示，
              不再套橙色渐变底块；下面也不再重复写品名，只留 slogan -->
         <div class="brand-logo">
-          <img class="brand-mark" :src="brandIcon" alt="辰听"/>
+          <img class="brand-mark" :src="brandIcon" alt="翻书声"/>
         </div>
         <p class="brand-sub">听，也是一种读</p>
       </header>
@@ -814,13 +814,13 @@ onBeforeUnmount(() => {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 68px;
-    height: 68px;
+    width: 112px;
+    height: 112px;
     margin-bottom: 12px;
-    /* 图标自带浅奶油底，外层不再叠橙色渐变，避免"重色块" */
+    /* 图标自带奶油底，外层不再叠橙色渐变，避免"重色块" */
     background: transparent;
-    border-radius: 20px;
-    box-shadow: 0 10px 22px rgba(213, 106, 74, 0.16);
+    border-radius: 28px;
+    box-shadow: 0 12px 26px rgba(213, 106, 74, 0.18);
     overflow: hidden;
 
     // 整枚图标入图（浅底 + 橙字），必须铺满容器，否则 img 会按原始尺寸撑爆圆角块

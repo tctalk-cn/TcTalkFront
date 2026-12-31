@@ -1,5 +1,9 @@
 apply plugin: 'com.android.application'
 
+// 旧 build/ 目录里有一批子目录被系统层拦截（连 SYSTEM 都 Access denied，删除/改名/读全部失败，
+// 过滤器驱动级别的锁，不是普通 ACL）。这里换用新的输出根绕开它们，恢复后删掉这行即可。
+layout.buildDirectory = file("$projectDir/" + (project.findProperty('bd') ?: 'build-work'))
+
 android {
     namespace "cn.tctalk.app"
     compileSdk rootProject.ext.compileSdkVersion
@@ -20,6 +24,14 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+    // 原 src/main/assets 下 public/books、public/comic、public/mediapipe 被系统 ACL 锁死（读/删/改名全部 Access denied，
+    // cap sync 与 gradle mergeAssets 都会失败）。这里把 Web 资源根指向 assets-web，用一份干净的拷贝参与打包。
+    // 等原目录权限恢复正常，删掉这段即可回到默认 assets。
+    sourceSets {
+        main {
+            assets.srcDirs = ['src/main/assets-web']
         }
     }
 }
@@ -43,7 +55,8 @@ dependencies {
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
-    implementation project(':capacitor-cordova-android-plugins')
+    // cordova 插件工程暂时从构建中摘除（见 android/settings.gradle 注释）
+    // implementation project(':capacitor-cordova-android-plugins')
 }
 
 apply from: 'capacitor.build.gradle'

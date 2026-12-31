@@ -61,7 +61,7 @@ const emit = (level: LogLevel, tag: string, msg: string, extra?: unknown) => {
     if (buffer.length > MAX_BUFFER) buffer.shift();
 
     if (!isDev && !PROD_LEVELS.includes(level)) return;
-    const line = `[辰听][${tag}] ${msg}`;
+    const line = `[翻书声][${tag}] ${msg}`;
     const args = record.extra === undefined ? [line] : [line, record.extra];
     if (level === 'error') console.error(...args);
     else if (level === 'warn') console.warn(...args);

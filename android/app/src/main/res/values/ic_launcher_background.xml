@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 字标版图标是暖米白底 + 橙红「耳＋辰听」，adaptive 背景色必须同款纯白，
-         否则桌面会变成橙底 + 橙字糊成一片 -->
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="ic_launcher_background">#DD3616</color>
 </resources>

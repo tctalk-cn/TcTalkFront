@@ -993,12 +993,14 @@ router.beforeEach((to, from, next) => {
     }
     // token 已过期（JWT exp 到点）时不只是拦截，还要清掉本地登录态，避免页面空白/接口全 401
     if (!token || isTokenExpired(token)) {
-        if (token) {
+        const expired = Boolean(token);
+        if (expired) {
             console.warn('登录已过期，清理本地登录态并跳转登录页');
             profileStore.clearToken();
             clearAuthStorage();
         }
-        return next({name: Pages.login, query: {redirect: to.fullPath, reason: 'expired'}});
+        // 从未登录过（冷启动直接进首页）不提示「已过期」，只有真的掉登录态才提示
+        return next({name: Pages.login, query: expired ? {redirect: to.fullPath, reason: 'expired'} : {redirect: to.fullPath}});
     }
     next();
 });

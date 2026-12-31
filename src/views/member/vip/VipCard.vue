@@ -11,7 +11,7 @@
         <span class="vip-card__sheen" aria-hidden="true"></span>
         <span class="vip-card__watermark" aria-hidden="true">MEMBER</span>
         <div class="vip-card__head">
-          <span class="vip-card__brand">辰听</span>
+          <span class="vip-card__brand">翻书声</span>
           <span class="vip-card__tier">未开通会员</span>
         </div>
         <div class="vip-card__holder">
@@ -39,7 +39,7 @@
         <span class="vip-card__sheen" aria-hidden="true"></span>
         <span class="vip-card__watermark" aria-hidden="true">MEMBER</span>
         <div class="vip-card__head">
-          <span class="vip-card__brand">辰听</span>
+          <span class="vip-card__brand">翻书声</span>
           <span class="vip-card__tier">{{ tierNameOf(sub) }}</span>
         </div>
         <div class="vip-card__holder">

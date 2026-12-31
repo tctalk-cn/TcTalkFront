@@ -7,7 +7,8 @@ android {
   }
 }
 
-apply from: "../capacitor-cordova-android-plugins/cordova.variables.gradle"
+// cordova 插件工程暂时从构建中摘除（见 android/settings.gradle 注释），此处不再引其变量脚本
+// apply from: "../capacitor-cordova-android-plugins/cordova.variables.gradle"
 dependencies {
     implementation project(':capacitor-app')
 

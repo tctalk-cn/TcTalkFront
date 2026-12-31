@@ -1,7 +1,7 @@
 {
-  "name": "辰听",
-  "short_name": "辰听",
-  "description": "辰听 · 听，也是一种读",
+  "name": "翻书声",
+  "short_name": "翻书声",
+  "description": "翻书声 · 听，也是一种读",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

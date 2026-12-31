@@ -30,7 +30,7 @@
               </div>
               <div class="guess-owner-wrapper">
                 <span class="guess-icon-up"/>
-                <span class="owner">{{ item.creatorNickname || '辰听主播' }}</span>
+                <span class="owner">{{ item.creatorNickname || '翻书声主播' }}</span>
               </div>
             </div>
           </router-link>

@@ -10,7 +10,7 @@ import type {CapacitorConfig} from '@capacitor/cli';
  */
 const config: CapacitorConfig = {
   appId: 'cn.tctalk.app',
-  appName: '辰听',
+  appName: '翻书声',
   webDir: 'dist',
   android: {
     allowMixedContent: false,

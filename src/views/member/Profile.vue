@@ -4,11 +4,11 @@
          命中子路由时只渲染子页面，避免"我的"整页挂在上面、子页面被挤到最底部 -->
     <template v-if="isProfileRoot">
     <HeaderTop :head-title="profileTitle">
-      <!-- 品牌位：顶栏左侧常驻「辰听」，让"我的"这类无标题页也有品牌锚点。
+      <!-- 品牌位：顶栏左侧常驻「翻书声」，让"我的"这类无标题页也有品牌锚点。
            新版 logo 是"浅底 + 橙色字标"，放在橙色顶栏上会看不见，所以这里只留字，不挂标志图 -->
       <template #logo>
         <span class="brand-lockup">
-          <span class="brand-lockup__name">辰听</span>
+          <span class="brand-lockup__name">翻书声</span>
         </span>
       </template>
       <!-- 其他插槽内容... -->

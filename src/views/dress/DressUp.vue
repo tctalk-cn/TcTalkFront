@@ -160,7 +160,7 @@ import {
 } from '@/constants/dress_up.ts';
 
 const {memberInfo, isAvatarPending} = storeToRefs(useProfileStore());
-const nickname = computed(() => memberInfo.value?.nickname || memberInfo.value?.username || '同辰听友');
+const nickname = computed(() => memberInfo.value?.nickname || memberInfo.value?.username || '同翻书声友');
 
 // 装扮状态统一放在 store 里：主题要全站生效，页面只负责展示与触发
 const dress = useDressStore();

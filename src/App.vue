@@ -1,7 +1,7 @@
 <template>
   <head>
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-    <title>辰听</title>
+    <title>翻书声</title>
   </head>
   <div id="app">
     <RouterView/>
